@@ -122,6 +122,27 @@ const CHAPTERS = [
     await d.cap("Ink also opens beside the page you're reading", "", "You can also open Ink beside a page, so you can read and write at the same time.");
     await d.click(d.page.locator(".agent-mode button", { hasText: "Ink" }), 1800);
   }],
+  ["Share a note with a friend", "", async (d) => {
+    await d.track("Algebra");
+    await d.click(d.page.getByText("Week 3"), 800);
+    await d.cap("Share makes one file of a note", "There is a Share button on the board too", "To send a note to a friend, press Share. It makes one file, with the maths, pictures and diagrams inside. You can share the whiteboard too.");
+    await d.click(d.button(/^\s*Share/), 1200);
+    await d.cap("Add your name, or leave it empty", "", "Add your name if you want, then save the file.");
+    await d.point(d.page.locator("#share-by"));
+    await d.click(d.button("Save the file"), 1500);
+    await d.cap("Send it on WhatsApp, by email or on a USB stick", "It opens in any browser, on a phone too", "Send it on WhatsApp, by email, or on a USB stick. It opens in any browser, even on a phone, so your friend doesn't need Rhetoric.");
+    await d.hush();
+    await d.click(d.button(/^Done$/), 500);
+    await d.cap("Got a note from a friend? Press Ctrl+N", "Then Add a note from a friend", "If a friend sends you one, press Control N, then Add a note from a friend, and choose the file.");
+    await d.page.keyboard.press("Control+n");
+    await d.wait(700);
+    await d.point(d.button("Add a note from a friend"));
+    await d.hush();
+    await d.open(d.page.locator("input[type=file][accept*=html]"));
+    await d.cap("Read it, choose a Track, and add it", "", "Read it first, choose a Track, and add it to your notes.");
+    await d.wait(1500);
+    await d.point(d.button("Add to my notes"), 1200);
+  }],
   ["Practice", "", async (d) => {
     await d.nav("Practice");
     await d.cap("Practice shows what is due today and this week", "", "Practice shows what is due today, and for the rest of the week.");
@@ -137,18 +158,60 @@ const CHAPTERS = [
     await d.nav("Practice");
     await d.cap("Flashcards come back just before you forget them", "Write Q: and A: lines in any note to make one", "Flashcards come back just before you'd forget them. To make your own, write a line starting with Q, and a line starting with A, in any note.");
     await d.click(d.button(/Flashcards/), 1500);
-    await d.cap("Quizzes holds your question banks and scores", "", "Quizzes holds all your question banks, and your scores.");
-    await d.click(d.button(/^\s*Quizzes/), 1500);
     await d.cap("Mistakes come back after 1, 3, 7 and 21 days", "", "And Mistakes collects what you got wrong. Questions come back after one, three, seven, and twenty-one days, until they stick.");
     await d.click(d.button(/^\s*Mistakes/), 1500);
   }],
+  ["Quizzes", "", async (d) => {
+    await d.track("Algebra");
+    await d.click(d.page.locator(".tabs button", { hasText: "Practice" }), 700);
+    await d.click(d.button(/^\s*Quizzes/), 700);
+    await d.cap("Take a quiz made from your notes", "Open a Track, then Practice, then Quizzes", "The agent can write you a quiz from your notes. Open a Track, then Practice, then Quizzes, and choose five or ten questions.");
+    await d.hush();
+    await d.click(d.button(/^\s*5 questions/), 1000);
+    await d.cap("The questions appear on screen", "This is a sample quiz", "The questions appear on screen, one at a time. This is a sample quiz.");
+    await d.page.locator(".quiz-choices button").first().waitFor({ timeout: 20000 });
+    await d.hush();
+    await d.cap("Pick an answer, type it, or write it by hand", "", "Pick an answer, type it, or write it by hand. If you're stuck, ask for a hint. If you need to stop, press Pause, and your answers are kept.");
+    await d.click(d.page.locator(".quiz-choices button").first(), 900);
+    await d.click(d.button(/^\s*Next/), 500);
+    await d.type("It has no inverse");
+    await d.point(d.button("Write it by hand"), 300);
+    await d.click(d.button(/^\s*Next/), 500);
+    await d.type("x = 2, y = 1");
+    await d.click(d.button(/^\s*Next/), 700);
+    await d.click(d.page.locator(".quiz-choices button").first(), 700);
+    await d.click(d.button(/^\s*Next/), 500);
+    await d.type("1/(ad - bc) times [d, -b; -c, a]");
+    await d.cap("Mark my quiz has the agent mark every answer", "", "At the end, press Mark my quiz. The agent marks every answer, and tells you why.");
+    await d.click(d.button("Mark my quiz"), 5500);
+    await d.show(d.page.locator(".quiz-result.wrong"), 1500);
+    await d.cap("What you got wrong goes to Mistakes", "Explain on the board shows you how to do it", "What you got wrong goes to Mistakes, and you can have it explained on the board. There's also a thirty minute mini exam, in the style of your past papers.");
+    await d.point(d.page.locator(".quiz-result.wrong button", { hasText: "Explain on the board" }), 1500);
+  }],
   ["Today, Schedule, Path and the timer", "", async (d) => {
     await d.cap("Today shows your plan, your exams and what to practise", "", "Today is your first screen. It shows your plan, how long until each exam, and what to practise.");
+    await d.cap("Once a day, Rhetoric asks how much energy you have", "Plan my day opens it at any time", "Once a day, Rhetoric asks how much energy you have. You can also press Plan my day.");
+    await d.click(d.button("Plan my day"), 1200);
+    await d.cap("Low, Steady or Good", "Or press Not today", "Choose low, steady, or good, and it suggests a few sessions that fit. Or press Not today.");
+    await d.click(d.page.locator(".checkin-levels button", { hasText: "Steady" }), 1500);
+    await d.point(d.page.locator(".checkin button", { hasText: "Not today" }));
+    await d.hush();
+    await d.click(d.page.locator(".checkin button", { hasText: "Plan my day" }), 1500);
+    await d.cap("Change anything, then add it to your schedule", "Nothing is added until you press the button", "Change the times, or untick what you don't want. Nothing goes on your schedule until you press Add.");
+    await d.click(d.page.locator(".draft-tick").nth(1), 1200);
+    await d.point(d.page.locator(".draft button", { hasText: "to my schedule" }), 1000);
+    await d.hush();
+    await d.click(d.page.locator(".draft button", { hasText: "to my schedule" }), 900);
     await d.cap("Schedule holds study blocks, classes and exams", "Press + on a day to add one", "Schedule holds your study blocks, classes and exams. Press the plus on any day to add one.");
     await d.nav("Schedule");
-    await d.cap("Plan with the agent fills the week in with you", "Add exam starts a countdown", "Or let the agent plan the week with you. Add exam starts a countdown.");
-    await d.point(d.button("Plan with the agent"), 1800);
-    await d.point(d.button("Add exam"));
+    await d.cap("Add exam starts a countdown", "", "Add exam starts a countdown.");
+    await d.point(d.button("Add exam"), 900);
+    await d.cap("Or have the agent draft your week", "", "Or have the agent draft your week. Say how much you want to study, when you study best, and which days to keep free.");
+    await d.click(d.button("Draft it with the agent"), 1200);
+    await d.click(d.page.locator(".ask-card button", { hasText: "Evening" }), 700);
+    await d.click(d.page.locator(".ask-card button", { hasText: /^Sun$/ }), 700);
+    await d.cap("You check the draft before it is added", "Ask for changes if it isn't right", "Then press Draft it. You get a list to check and change, just like the plan for the day. If it isn't right, ask for changes in your own words.");
+    await d.point(d.page.locator(".ask-card button", { hasText: "Draft it" }), 1500);
     await d.track("Algebra");
     await d.cap("Path is a map of what to learn, in order", "Click a step to practise it or mark it done", "On a Track, Path is a map of what to learn, in order. Click a step to open its notes, practise it, or mark it done.");
     await d.click(d.button(/^\s*Path/), 1800);
@@ -193,8 +256,21 @@ const CHAPTERS = [
     await d.cap("Choose your default agent here too", "", "You can choose your default agent here too.");
     await d.show(d.page.getByText("Reset agent commands"), 1000);
     await d.click(d.button(/^Terminal$/), 300);
+    await d.cap("Animations can be turned off", "If your computer feels slow", "If your computer feels slow, you can turn the animations off.");
+    await d.show(d.page.getByText("Animations, including the logo"), 800);
     await d.cap("Click Bit for a tip, a focus round, or to hide it", "", "And this is Bit. Click it for a tip, to start a focus round, or to hide it.");
     await d.click(d.page.locator(".bit-body"), 1000);
+  }],
+  ["Updates", "?update", async (d) => {
+    await d.nav("Settings");
+    await d.cap("Rhetoric asks before it updates", "This one is an example", "When a new version is out, Rhetoric tells you, and asks if you want it. This one is an example. You can also check by yourself, in Settings.");
+    await d.click(d.button("Check for updates"), 1500);
+    await d.cap("Update, Not now, or Skip this version", "Nothing is installed until you say yes", "Press Update to download it while you keep working. Or press Not now, or skip this version.");
+    await d.point(d.page.locator(".update-card button", { hasText: "Skip this version" }));
+    await d.point(d.page.locator(".update-card button", { hasText: "Not now" }));
+    await d.click(d.page.locator(".update-card button", { hasText: /^\s*Update/ }), 2000);
+    await d.cap("Then press Restart and install", "Your notes stay as they are", "Then press Restart and install. Your notes stay as they are.");
+    await d.point(d.button("Restart and install"), 1200);
     await d.card("Free for Windows and Linux", "kay67l.github.io/rhetoric", "Rhetoric is free, and open source, for Windows and Linux. Download it from the website, and happy studying.");
   }],
 ];
@@ -210,7 +286,7 @@ function director(page, name, misses, voice, spoken) {
   };
   const at = async (l) => {
     await l.first().waitFor({ timeout: 4000 });
-    await l.first().scrollIntoViewIfNeeded();
+    await l.first().scrollIntoViewIfNeeded({ timeout: 1000 }).catch(() => {}); // Bit never stands still
     const r = await l.first().boundingBox();
     return [r.x + Math.min(r.width / 2, 120), r.y + r.height / 2];
   };
@@ -246,6 +322,8 @@ function director(page, name, misses, voice, spoken) {
     point: (l, ms = 600) => attempt(l, () => wait(ms)),
     show: (l, ms) => attempt(l, () => wait(ms)),
     type: async (t) => { await page.keyboard.type(t, { delay: 55 }); await wait(250); },
+    /** Choose the file that Share saved last. */
+    open: async (l) => { if (d.shared) await l.setInputFiles(await d.shared); await wait(1200); },
     fill: (l, t) => attempt(l, async (x, y) => { await page.mouse.click(x, y); await page.keyboard.type(t, { delay: 45 }); await wait(400); }),
     drag: async (x1, y1, x2, y2) => { await move(x1, y1); await page.mouse.move(x1, y1); await page.mouse.down(); await page.mouse.move(x2, y2, { steps: 25 }); await page.mouse.up(); },
     draw: async (strokes) => {
@@ -281,6 +359,11 @@ function director(page, name, misses, voice, spoken) {
       if (name !== CHAPTERS.at(-1)[0]) await page.evaluate(() => (document.getElementById("card").style.display = "none"));
     },
   };
+  page.on("download", (f) => (d.shared = (async () => {
+    const to = path.join(work, f.suggestedFilename());
+    await f.saveAs(to);
+    return to;
+  })()));
   return d;
 }
 
@@ -298,9 +381,18 @@ async function record(browser, port, i, misses, voice) {
   const dir = path.join(work, `c${i}`);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 });
+  // Always nine in the morning, so the greeting and the plan for the day look the same at any hour.
+  const zone = ((new Date().getUTCHours() - 9 + 36) % 24) - 12;
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5, timezoneId: `Etc/GMT${zone < 0 ? zone : `+${zone}`}` });
+  // The daily question has its own scene, so it counts as answered everywhere.
+  await page.addInitScript(() => {
+    const d = new Date();
+    const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+    localStorage.setItem("rhetoric.checkin", JSON.stringify({ day }));
+  });
   await page.goto(`http://127.0.0.1:${port}/index.html${query}`);
   await page.locator(".nav-item").first().waitFor();
+  await page.waitForFunction(() => !document.getElementById("splash"));
   await page.evaluate((css) => {
     document.head.append(Object.assign(document.createElement("style"), { textContent: css }));
     for (const id of ["cap", "cur", "card"]) document.body.append(Object.assign(document.createElement("div"), { id }));

@@ -136,7 +136,7 @@ const fileButton = (f, cls = "") => `<a class="get ${cls}" data-os="${f.os.toLow
 
 const INSTALL = {
   windows: () => `<h3>Windows</h3><ol><li>Open the installer you downloaded.</li><li>Windows may say it protected your PC, because Rhetoric isn't signed with a paid certificate yet. Choose <b>More info</b>, then <b>Run anyway</b>.</li><li>Open Rhetoric from the Start menu.</li></ol>`,
-  fedora: (f) => `<h3>Fedora</h3><p>In a terminal:</p><pre><code>sudo dnf install ~/Downloads/${esc(f.name)}</code></pre><p>Then open Rhetoric from the app menu.</p>`,
+  fedora: (f) => `<h3>Fedora</h3><p>In a terminal:</p><pre><code>sudo dnf install ~/Downloads/${esc(f.name)}</code></pre><p>If it warns that the package is not signed, you can go on. Then open Rhetoric from the app menu.</p>`,
   appimage: (f) => `<h3>Other Linux</h3><p>Nothing to install. Make the file runnable, then open it:</p><pre><code>chmod +x ~/Downloads/${esc(f.name)}\n~/Downloads/${esc(f.name)}</code></pre>`,
 };
 const install = (v) => `<div class="steps">${v.files.filter((f) => INSTALL[f.id]).map((f) => `<section>${INSTALL[f.id](f)}</section>`).join("")}</div>`;

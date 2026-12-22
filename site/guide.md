@@ -43,7 +43,7 @@ The buttons at the bottom of the panel ask common questions for you:
 
 - **Ingest newest source** turns the newest file in sources into notes.
 - **Check the wiki** looks for contradictions and missing links in your notes.
-- **Quiz me on this page** asks you five questions, one at a time.
+- **Quiz me on this page** makes a five-question quiz that you [answer on screen](#take-a-quiz).
 - **Explain what I'm looking at** explains the page you have open or the part you highlighted.
 - **Explain this page** explains the whole page and says where it came from.
 
@@ -56,7 +56,7 @@ With Claude Code, press **Set up track** once per course. It points Claude at yo
 Press **Quick chat** and give the chat a name, such as "Linear algebra / Echelon form". With Claude Code you can come back later and carry on the same conversation.
 
 ### Whiteboard
-Press **Board** at the top of the agent panel, then **Explain what I'm reading on the board**. The agent writes the working step by step, with equations, graphs and diagrams, beside your page. You can also ask it to put anything there, such as "solve question 2 on the board". The buttons at the top of the board switch the handwriting on or off, save the board to your notes, and clear it. The half-circle button turns the board black or white.
+Press **Board** at the top of the agent panel, then **Explain what I'm reading on the board**. The agent writes the working step by step, with equations, graphs and diagrams, beside your page. You can also ask it to put anything there, such as "solve question 2 on the board". The buttons at the top of the board switch the handwriting on or off, save the board to your notes, share it, and clear it. The half-circle button turns the board black or white.
 
 When the board opens beside a PDF, the PDF shrinks so you still see the whole page. Drag the edge between them to change the width.
 
@@ -84,12 +84,20 @@ Click any note to read it. Maths, links, tables and callouts are shown properly.
 - **Ctrl+N** makes a new note in the current Track.
 - Type `[[` to link to another note.
 - Write maths between dollar signs, such as `$x^2$`.
+- Mermaid diagrams, the kind Obsidian uses, show as drawings.
 
 ### Open other files
 PDFs, Word documents, PowerPoint, pictures, audio, video and code open inside the Track. They are all under **All files**. Word and PowerPoint files look best with the free LibreOffice installed. Without it you see their text only.
 
 ### Search
 Press **Ctrl+K** and type. It looks through every note in the folder, or in one Track.
+
+### Share a note
+Press **Share** at the top of a note, or the share button on the board, then **Save the file**. You get one file with the note's maths, pictures and diagrams in it, and nothing else from your folder. Send it on WhatsApp, by email or on a USB stick. It opens in any browser, on a phone too.
+
+Your friend sees the name in the **From** box. Leave it empty to send the note without a name. **Copy the text** copies only the words, to paste into a chat.
+
+To keep a note somebody sent you, press **Ctrl+N**, then **Add a note from a friend**, and choose the file. You can read it before you add it to one of your Tracks.
 
 ### Write by hand with Ink
 **Ink** is paper for maths and diagrams. Write with a pen, a drawing tablet or a mouse. You get a pen, a highlighter, an eraser, three thicknesses, any colour, and lined, grid or blank paper. Scroll down for more paper.
@@ -115,6 +123,15 @@ In **Review**, press **Redo them** or **Try again**. For all your questions, ope
 
 **Explain on the board** goes through it on the whiteboard. If you haven't attempted it yet, the agent teaches the method on a similar example instead of solving yours.
 
+### Take a quiz
+Open a Track, then **Practice**, then **Quizzes**. Press **5 questions** or **10 questions**. The agent writes them from your notes and they appear on screen, one at a time.
+
+- Pick an answer, type it, or press **Write it by hand**. **Hint** gives one short hint.
+- **Pause** keeps your answers so you can come back later.
+- **Mark my quiz** has the agent mark every answer and say why. What you got wrong goes to **Mistakes**, and **Explain on the board** shows you how to do it.
+
+**Past-paper style mini-exam** gives you three long questions and 30 minutes. Every quiz is saved with your answers and score, and you can take it again.
+
 ### Review on a schedule
 - **Review** shows what is due today and this week.
 - **Flashcards** come back just before you would forget them. To make one yourself, write `Q:` on one line of a note and `A:` on the next.
@@ -128,8 +145,15 @@ A question counts as mastered when you solve it cleanly twice, on different days
 ### Today
 **Today** is the first screen. It shows your plan for the day, how long until each exam, what to practise, and how each course is going. Click an item in the plan to tick it off.
 
+### Plan my day
+Once a day, Rhetoric asks how much energy you have: **Low**, **Steady** or **Good**. Press **Plan my day** and it suggests a few sessions that fit, based on what is due and which exams are close. Low gives you two short sessions, and Good gives you four longer ones. Change or untick anything, then press the **Add to my schedule** button. Nothing is added before that.
+
+Press **Not today** to skip it. You can ask for a plan later with **Plan my day** on the Today page, or turn the daily question off in **Settings**.
+
 ### Schedule
-**Schedule** shows one week. Press **+** on a day to add a study block, class or exam. **Add exam** starts a countdown. **Plan with the agent** asks the agent to fill in the week with you.
+**Schedule** shows one week. Press **+** on a day to add a study block, class or exam. **Add exam** starts a countdown.
+
+To have the week planned for you, press **Draft it with the agent**. Say how long to plan for, how many hours a day you want, when you study best and which days to keep free, then press **Draft it**. The agent reads your roadmaps and exams and writes a draft. Change any row, or press **Ask for changes** and say what you want, such as "nothing on Friday". Press the **Add to my schedule** button when you're happy with it.
 
 ### Path
 The **Path** tab on a Track is a flowchart of what to learn and in what order. Let the agent draft it, or add steps yourself with **Add step**. Click a step to mark it done, open its notes, or practise just that topic.
@@ -166,8 +190,18 @@ Read a skill from the internet before you use it, because the agent follows what
 ### Look
 In **Settings** you can choose a theme: Terminal, Whiteboard, Blackboard, Light, Dark, or the same as your system. You can also pick a theme colour and a background picture, with sliders to dim or blur it.
 
+The logo draws itself when Rhetoric starts, and pages and cards move smoothly. If your computer feels slow, turn animations off in the same place.
+
 ### Bit
 Bit is the small robot in the corner. It reminds you when something is due and gives tips. Set **Your name** in Settings and it will greet you. Click Bit to start a focus round, get a tip, or hide it.
+
+### Updates
+When you're online and a new version is out, a card asks if you want it. Nothing is downloaded or installed until you say yes.
+
+- **Update** downloads it while you keep working. Then press **Restart and install**. Fedora asks for your password.
+- **Not now** asks again later. **Skip this version** stops asking about that one.
+
+To look yourself, open **Settings** and press **Check for updates**. Versions older than 0.7.0 can't update themselves, so download the new one from this website once.
 
 ## Keyboard shortcuts
 
