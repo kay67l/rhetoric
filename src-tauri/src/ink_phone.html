@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Rhetoric pad</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0e14; color: #d6dde6; font-family: ui-monospace, "JetBrains Mono", monospace; overflow: hidden; overscroll-behavior: none; }
+  #bar { position: fixed; top: 0; left: 0; right: 0; height: 52px; display: flex; gap: 6px; align-items: center; padding: 0 8px; background: #080a0f; border-bottom: 1px solid #1e2530; z-index: 2; overflow-x: auto; }
+  #bar button { flex: none; height: 36px; min-width: 36px; border-radius: 6px; border: 1px solid #263040; background: #161c26; color: inherit; font: inherit; font-size: 13px; padding: 0 9px; }
+  #bar button.on { border-color: #3ddc97; color: #3ddc97; }
+  .sw { width: 22px; height: 22px; border-radius: 50%; display: inline-block; vertical-align: middle; }
+  #st { margin-left: auto; font-size: 11px; color: #8a96a6; white-space: nowrap; }
+  canvas { position: fixed; top: 52px; left: 0; touch-action: none; background: #fdfdfb; }
+  #page { position: fixed; bottom: 10px; right: 10px; font-size: 11px; background: #080a0fcc; padding: 4px 8px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="pen" class="on">✎</button>
+  <button id="hl">▮</button>
+  <button data-c="#1d1d1f"><span class="sw" style="background:#1d1d1f"></span></button>
+  <button data-c="#2459d6"><span class="sw" style="background:#2459d6"></span></button>
+  <button data-c="#d63b3b"><span class="sw" style="background:#d63b3b"></span></button>
+  <button data-c="#1f9d55"><span class="sw" style="background:#1f9d55"></span></button>
+  <button id="thin">S</button><button id="mid" class="on">M</button><button id="thick">L</button>
+  <button id="undo">↶</button>
+  <button id="up">▲</button><button id="down">▼</button>
+  <button id="clear">✕</button>
+  <span id="st">connecting…</span>
+</div>
+<canvas id="c"></canvas>
+<div id="page">page y 0</div>
+<script>
+const q = location.search;
+const c = document.getElementById("c"), ctx = c.getContext("2d");
+const st = document.getElementById("st");
+let W = 0, H = 0, scale = 1, offY = 0;
+let colour = "#1d1d1f", width = 2.2, tool = "pen";
+const strokes = [];
+let cur = null, lastSend = 0, penSeen = false;
+
+function send(ev) {
+  return fetch("/event" + q, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ev) })
+    .then(r => { st.textContent = r.ok ? "linked ✓" : "link expired"; })
+    .catch(() => { st.textContent = "not connected"; });
+}
+function size() {
+  const dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth; H = window.innerHeight - 52;
+  c.width = W * dpr; c.height = H * dpr; c.style.width = W + "px"; c.style.height = H + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  scale = W / 1000; // the page is 1000 units wide on every device
+  draw();
+}
+function drawStroke(s) {
+  const p = s.pts; if (!p.length) return;
+  ctx.strokeStyle = s.color; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.globalAlpha = s.tool === "hl" ? 0.3 : 1;
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i];
+    ctx.lineWidth = s.width * scale * (s.tool === "hl" ? 6 : (0.5 + (b[2] ?? 0.5)));
+    ctx.beginPath(); ctx.moveTo(a[0] * scale, (a[1] - offY) * scale); ctx.lineTo(b[0] * scale, (b[1] - offY) * scale); ctx.stroke();
+  }
+  if (p.length === 1) { ctx.beginPath(); ctx.arc(p[0][0] * scale, (p[0][1] - offY) * scale, s.width * scale / 2, 0, 7); ctx.fillStyle = s.color; ctx.fill(); }
+  ctx.globalAlpha = 1;
+}
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#e6ebf2"; ctx.lineWidth = 1;
+  for (let y = 40 - (offY % 40); y < H / scale; y += 40) { ctx.beginPath(); ctx.moveTo(0, y * scale); ctx.lineTo(W, y * scale); ctx.stroke(); }
+  strokes.forEach(drawStroke); if (cur) drawStroke(cur);
+  document.getElementById("page").textContent = "page y " + Math.round(offY);
+}
+function pt(e) { return [e.offsetX / scale, e.offsetY / scale + offY, e.pointerType === "pen" ? (e.pressure || 0.5) : 0.5]; }
+c.addEventListener("pointerdown", e => {
+  if (e.pointerType === "pen") penSeen = true;
+  if (penSeen && e.pointerType === "touch") return; // palm rejection once a pen is used
+  c.setPointerCapture(e.pointerId);
+  cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), color: colour, width, tool, pts: [pt(e)] };
+});
+c.addEventListener("pointermove", e => {
+  if (!cur) return;
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  evs.forEach(ev => cur.pts.push(pt(ev)));
+  draw();
+  if (Date.now() - lastSend > 120) { lastSend = Date.now(); send({ type: "live", stroke: cur }); }
+});
+function end() {
+  if (!cur) return;
+  strokes.push(cur); send({ type: "stroke", stroke: cur }); cur = null; draw();
+}
+c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+
+document.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { colour = b.dataset.c; });
+const toolBtn = (id, t) => document.getElementById(id).onclick = () => { tool = t; ["pen", "hl"].forEach(x => document.getElementById(x).classList.toggle("on", x === id)); };
+toolBtn("pen", "pen"); toolBtn("hl", "hl");
+const widthBtn = (id, w) => document.getElementById(id).onclick = () => { width = w; ["thin", "mid", "thick"].forEach(x => document.getElementById(x).classList.toggle("on", x === id)); };
+widthBtn("thin", 1.2); widthBtn("mid", 2.2); widthBtn("thick", 4);
+document.getElementById("undo").onclick = () => { strokes.pop(); draw(); send({ type: "undo" }); };
+document.getElementById("clear").onclick = () => { if (confirm("Clear the page on both devices?")) { strokes.length = 0; draw(); send({ type: "clear" }); } };
+document.getElementById("down").onclick = () => { offY += (H / scale) * 0.8; draw(); };
+document.getElementById("up").onclick = () => { offY = Math.max(0, offY - (H / scale) * 0.8); draw(); };
+window.addEventListener("resize", size);
+size();
+send({ type: "hello", ua: navigator.userAgent.slice(0, 80) });
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+[package]
+name = "rhetoric-voice"
+version = "0.1.0"
+description = "Rhetoric's ears: microphone and on-device speech-to-text, in a process of its own"
+edition = "2024"
+
+[dependencies]
+cpal = "0.18"
+whisper-rs = "0.16"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true

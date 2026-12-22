@@ -1,0 +1,3 @@
+# Calculus, chapter 7: Techniques of integration (source excerpt)
+
+7.1 Integration by parts. Every differentiation rule has a corresponding integration rule...
