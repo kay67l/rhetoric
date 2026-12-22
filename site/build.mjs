@@ -106,7 +106,7 @@ if (youtube && !/^[\w-]{11}$/.test(youtube)) throw new Error("site/video.json: y
 const video = (root) =>
   youtube
     ? `<iframe class="video" src="https://www.youtube-nocookie.com/embed/${youtube}" title="How to use Rhetoric" loading="lazy" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>`
-    : `<video class="video" controls preload="none" playsinline poster="${root}assets/how-to.webp"><source src="${root}assets/how-to.mp4" type="video/mp4"></video>`;
+    : `<video class="video" controls preload="none" playsinline poster="${root}assets/how-to.webp"><source src="${root}assets/how-to.mp4" type="video/mp4"><track kind="captions" srclang="en" label="English" src="${root}assets/how-to.vtt"></video>`;
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 function guide() {
