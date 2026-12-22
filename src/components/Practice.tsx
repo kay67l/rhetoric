@@ -72,14 +72,16 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
     [tracks, cards, reviews],
   );
 
+  const started = useRef(0);
   useEffect(() => {
-    if (autoStart && stats.some((s) => s.list.length)) {
+    if (autoStart && started.current !== autoStart && stats.some((s) => s.list.length)) {
+      started.current = autoStart;
       const any = stats.some((s) => s.due.length || s.fresh.length);
       if (any) start(stats);
-      else setQueue(stats.flatMap((s) => s.list)); // nothing due: go through them anyway
+      else begin(stats.flatMap((s) => s.list)); // nothing due: go through them anyway
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, stats.length && stats[0].list.length]);
+  }, [autoStart, stats]);
 
   const picked = useRef(0);
   useEffect(() => {
@@ -178,15 +180,15 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
             End session
           </button>
         </div>
-        <div className="flashcard">
+        <div className="flashcard fc-next" key={`${c.id}:${done}`}>
           <div className="fc-label">Question</div>
           <Md text={c.question} />
           {shown ? (
-            <>
+            <div className="fc-answer">
               <div className="fc-sep" />
               <div className="fc-label">Answer</div>
               <Md text={c.answer} />
-            </>
+            </div>
           ) : (
             <button className="btn primary fc-reveal" onClick={() => setShown(true)}>
               Show answer <span className="kbd">Space</span>

@@ -7,6 +7,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import type { Card, Entry, FileRef, Graph, Hit, Track, TrackSettings, VaultInfo } from "../api";
 import packed from "./vault.json";
+import { version } from "../../package.json";
 import { SKILL_TEMPLATES, skillFile } from "../skillTemplates";
 import { pathFile } from "../components/PathView";
 
@@ -14,6 +15,7 @@ const ROOT = `/demo/${packed.name}`;
 const files = new Map<string, string>(Object.entries(packed.files as Record<string, string>));
 const dirs = new Set<string>(packed.dirs as string[]);
 const mtimes = new Map<string, number>();
+const pics = new Map<string, string>(); // written pictures, as base64
 // Sample agent skills and a learning path, so those tabs have something to show.
 files.set(
   "sem-1/math-140-algebra/questions/quizzes/2026-12-20-matrices.md",
@@ -307,8 +309,36 @@ export function installDemoBackend() {
           [...files.keys()].filter((f) => f.startsWith(dir)).forEach((f) => files.delete(f));
           return null;
         }
-        case "write_base64":
+        case "clear_draft":
+          files.delete(".rhetoric/schedule-draft.json");
           return null;
+        case "write_base64":
+          pics.set(a.rel, a.data);
+          return null;
+        case "read_bytes": {
+          const pic = pics.get(a.rel);
+          if (!pic) throw new Error("not found");
+          return Uint8Array.from(atob(pic), (c) => c.charCodeAt(0)).buffer;
+        }
+        case "save_shared": {
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(new Blob([a.html], { type: "text/html" }));
+          link.download = a.name;
+          link.click();
+          return a.name;
+        }
+        case "plugin:app|version":
+          return version;
+        case "update_check":
+          return new URLSearchParams(location.search).has("update") ? { version: "9.9.9", notes: "- **A new thing.** What it does.\n- Another one.", kind: "rpm" } : null;
+        case "update_download":
+          for (let i = 0; i <= 100; i += 5) {
+            await new Promise((r) => setTimeout(r, 60));
+            a.progress?.onmessage?.(i);
+          }
+          return null;
+        case "update_install":
+          throw "cancelled";
         case "ink_server_start":
           throw new Error("The phone link needs the desktop app (it runs a small server on your laptop's Wi-Fi).");
         case "open_timer_window":
@@ -328,4 +358,7 @@ export function installDemoBackend() {
     },
     { shouldMockEvents: true },
   );
+  Object.assign((window as unknown as { __TAURI_INTERNALS__: object }).__TAURI_INTERNALS__, {
+    convertFileSrc: (path: string) => (pics.has(path) ? `data:image/${path.split(".").pop()};base64,${pics.get(path)}` : path),
+  });
 }

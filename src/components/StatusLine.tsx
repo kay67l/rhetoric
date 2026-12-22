@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Bot, FileText, FolderGit2, Timer } from "lucide-react";
+import { ArrowDownToLine, Bot, FileText, FolderGit2, Timer } from "lucide-react";
 import type { Track } from "../api";
+import { showUpdate, useUpdate } from "../updates";
 import { secondsLeft, useTimer } from "./FocusTimer";
 
 const mmss = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
@@ -8,6 +9,7 @@ const mmss = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${St
 /** Editor-style status bar along the bottom. */
 export default function StatusLine({ vaultPath, track, openRel, agentOpen, onAgent }: { vaultPath: string; track?: Track; openRel: string | null; agentOpen: boolean; onAgent: () => void }) {
   const t = useTimer();
+  const u = useUpdate();
   const [now, setNow] = useState(new Date());
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 30_000);
@@ -35,6 +37,11 @@ export default function StatusLine({ vaultPath, track, openRel, agentOpen, onAge
         <span className="sl-item" style={{ color: t.s.endsAt ? "var(--accent)" : undefined }}>
           <Timer size={12} /> {t.s.phase} {mmss(secondsLeft(t.s))}
         </span>
+      )}
+      {u.away && u.stage !== "none" && (
+        <button className="sl-item sl-accent" onClick={showUpdate}>
+          <ArrowDownToLine size={12} /> {u.stage === "ready" ? `${u.version} is ready to install` : `update ${u.version}`}
+        </button>
       )}
       <button className="sl-item" onClick={onAgent}>
         <Bot size={12} /> agent {agentOpen ? "open" : "closed"}

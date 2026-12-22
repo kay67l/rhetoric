@@ -1,4 +1,5 @@
-import { markQuiz, practiceDirs, saveQuiz } from "../practiceFiles";
+import { practiceDirs } from "../practiceFiles";
+import { markPrompt, openQuiz, patchRun, startQuiz, useQuizRun } from "../quizRun";
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Bot, CheckCircle2, FileText, Layers, ListChecks, RotateCcw, Sparkles } from "lucide-react";
 import { api, inTauri, type Card, type Track } from "../api";
@@ -10,7 +11,9 @@ import { ON_BOARD, openBoard } from "../board";
 import Md from "./Md";
 import { buddySay } from "../buddy";
 import { BACKGROUND_AGENTS, buildPractice, lastBuilt, practiceAgent, practiceAgents, setPracticeAgent } from "../practiceBuilder";
+import Count from "./Count";
 import Practice from "./Practice";
+import QuizRunner from "./QuizRunner";
 import QuestionBanks, { StatusBar } from "./QuestionBanks";
 
 /** Practice inside a Track (or across all Tracks): Review, Flashcards,
@@ -256,7 +259,7 @@ function Review({ tracks, allTracks, only, refreshKey, onGo, onAsk }: { tracks: 
   const tile = (icon: React.ReactNode, n: number, label: string, help: string, go: () => void, cta: string) => (
     <div className="card static review-tile">
       <div className="rt-n">
-        {icon} <b>{n}</b>
+        {icon} <b><Count n={n} /></b>
       </div>
       <h3>{label}</h3>
       <p>{help}</p>
@@ -366,6 +369,7 @@ function WeekPlan({ tracks, refreshKey }: { tracks: Track[]; refreshKey: number 
 interface Props {
   tracks: Track[];
   track?: Track;
+  vaultPath: string;
   refreshKey: number;
   intent?: PracticeIntent | null;
   onOpen: (rel: string) => void;
@@ -373,7 +377,7 @@ interface Props {
   onTrack?: (id: string, intent?: Omit<PracticeIntent, "n">) => void;
 }
 
-export default function PracticeTabs({ tracks, track, refreshKey, intent, onOpen, onAsk, onTrack }: Props) {
+export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, intent, onOpen, onAsk, onTrack }: Props) {
   const [tab, setTab] = useState<PracticeTab>(intent?.tab ?? "review");
   const [topic, setTopic] = useState<string | null>(intent?.topic ?? null);
   const [bank, setBank] = useState<string | null>(intent?.bank ?? null);
@@ -381,6 +385,31 @@ export default function PracticeTabs({ tracks, track, refreshKey, intent, onOpen
   const [cardStart, setCardStart] = useState(0);
   const [cardPick, setCardPick] = useState<{ ids: string[]; n: number } | null>(null);
   const scope = track ? [track] : tracks;
+  const run = useQuizRun();
+  const [quizOpen, setQuizOpen] = useState(true); // a quiz in progress shows itself unless paused
+  useEffect(() => setQuizOpen(true), [run?.rel, run?.stage]);
+  const quizTrack = run && scope.find((t) => t.id === run.trackId);
+  const resume = run && quizTrack && (
+    <div className="card static quiz-resume">
+      <ListChecks size={18} />
+      <div>
+        <b>Quiz: {run.title}</b>
+        <p>
+          {run.stage === "writing"
+            ? "The agent is writing the questions."
+            : run.stage === "answering"
+              ? `${run.asked.filter((q) => run.answers[q.name]?.trim() || run.hand[q.name]).length} of ${run.asked.length} answered.`
+              : run.stage === "marking"
+                ? "The agent is marking your answers."
+                : "Marked."}
+        </p>
+      </div>
+      <span className="spacer" />
+      <button className="btn small primary" onClick={() => setQuizOpen(true)}>
+        {run.stage === "answering" ? "Continue" : "Open"}
+      </button>
+    </div>
+  );
 
   const go = (i: Omit<PracticeIntent, "n">) => {
     setTab(i.tab);
@@ -388,7 +417,7 @@ export default function PracticeTabs({ tracks, track, refreshKey, intent, onOpen
     setBank(i.bank ?? null);
     const special = i.topic?.startsWith("__");
     setTopic(special ? null : i.topic ?? null);
-    if (i.tab === "cards" && i.start) setCardStart((n) => n + 1);
+    setCardStart(i.tab === "cards" && i.start ? Date.now() : 0);
     if (i.tab === "quiz" && i.start) {
       const day = today();
       const match =
@@ -436,38 +465,42 @@ export default function PracticeTabs({ tracks, track, refreshKey, intent, onOpen
         <Practice tracks={scope} embedded refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} onTrack={(id) => onTrack?.(id)} topic={topic} onClearTopic={() => setTopic(null)} autoStart={cardStart} pick={cardPick} onMistakes={() => go({ tab: "mistakes" })} />
       )}
       {tab === "quiz" &&
-        (track ? (
+        (quizTrack && quizOpen ? (
+          <QuizRunner track={quizTrack} vaultPath={vaultPath} onAsk={onAsk} onOpen={onOpen} onLeave={() => setQuizOpen(false)} onMistakes={() => go({ tab: "mistakes" })} />
+        ) : track ? (
           <>
+            {resume}
             <QuestionBanks track={track} refreshKey={refreshKey} onOpen={onOpen} onAsk={(p) => onAsk(p, track)} launch={launch} bankFilter={bank ?? topic} onClearFilter={() => (setBank(null), setTopic(null))} />
             <div className="card static add-box" style={{ marginTop: 14 }}>
               <h3>
                 <Sparkles size={16} /> Quick quiz from the agent
               </h3>
-              <p>A short quiz made from your notes{topic ? ` on ${topic}` : ""}, asked one question at a time in the agent window. It is saved under {practiceDirs(track).quizzes}/ with your answers and score.</p>
+              <p>
+                The agent writes a short quiz from your notes{topic ? ` on ${topic}` : ""}. You answer it here, one question at a time, and the agent marks every answer. What you get wrong goes to Mistakes.
+              </p>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {[5, 10].map((n) => (
-                  <button
-                    key={n}
-                    className="btn small"
-                    onClick={() =>
-                      onAsk(
-                        `Quiz me: ${n} questions${topic ? ` on ${topic}` : ""} made only from my notes, sources and past questions in this Track, mixed difficulty, one at a time. Wait for my answer before the next, mark each, and at the end give my score and which topics to revise. Offer to add the ones I got wrong to my question banks as unsolved (question only).${saveQuiz(track, topic)}`,
-                        track,
-                      )
-                    }
-                  >
+                  <button key={n} className="btn small" onClick={() => startQuiz({ track, n, topic })}>
                     <Bot size={13} /> {n} questions
                   </button>
                 ))}
-                <button className="btn small" onClick={() => onAsk(`Give me a timed mini-exam in the style of my past papers${topic ? ` on ${topic}` : ""}: 3 questions, 30 minutes. Show all three, then wait for my answers and mark them like the examiner would.${saveQuiz(track, topic ? `${topic} mini-exam` : "mini-exam")}`, track)}>
+                <button
+                  className="btn small"
+                  onClick={() =>
+                    startQuiz({ track, n: 3, minutes: 30, topic: topic ? `${topic} mini-exam` : "mini-exam", from: `in the style of my past papers${topic ? `, on ${topic}` : ""}: long questions with their marks in brackets, none of them multiple choice` })
+                  }
+                >
                   <Bot size={13} /> Past-paper style mini-exam
                 </button>
               </div>
             </div>
-            <SavedQuizzes track={track} refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} />
+            <SavedQuizzes track={track} vaultPath={vaultPath} refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} />
           </>
         ) : (
-          <BankSummary tracks={tracks} refreshKey={refreshKey} onTrack={(id) => onTrack?.(id, { tab: "quiz" })} />
+          <>
+            {resume}
+            <BankSummary tracks={tracks} refreshKey={refreshKey} onTrack={(id) => onTrack?.(id, { tab: "quiz" })} />
+          </>
         ))}
       {tab === "mistakes" && (
         <Mistakes
@@ -537,7 +570,7 @@ function BankSummary({ tracks, refreshKey, onTrack }: { tracks: Track[]; refresh
 }
 
 /** Quizzes the agent saved in <track>/questions/quizzes, newest first, with their scores. */
-function SavedQuizzes({ track, refreshKey, onOpen, onAsk }: { track: Track; refreshKey: number; onOpen: (rel: string) => void; onAsk: (p: string, t?: Track) => void }) {
+function SavedQuizzes({ track, vaultPath, refreshKey, onOpen, onAsk }: { track: Track; vaultPath: string; refreshKey: number; onOpen: (rel: string) => void; onAsk: (p: string, t?: Track) => void }) {
   const [items, setItems] = useState<Quiz[] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -546,31 +579,35 @@ function SavedQuizzes({ track, refreshKey, onOpen, onAsk }: { track: Track; refr
       alive = false;
     };
   }, [track, refreshKey]);
-  const here = (rel: string) => rel.slice(track.rel ? track.rel.length + 1 : 0);
   return (
     <div style={{ marginTop: 14 }}>
       <div className="section-title">Saved quizzes</div>
       {!items?.length ? (
-        <p className="saved">No saved quizzes yet. Quizzes you take with the agent are saved in {practiceDirs(track).quizzes}/ with your answers and score.</p>
+        <p className="saved">No saved quizzes yet. Every quiz is saved in {practiceDirs(track).quizzes}/ with your answers and score.</p>
       ) : (
         <div className="list">
           {items.map((q) => {
             const unmarked = q.questions.filter((x) => x.mine && !x.verdict).length;
+            const fresh = q.questions.length > 0 && q.questions.every((x) => !x.mine && !x.verdict);
             const right = q.questions.filter((x) => x.verdict === "right").length;
             const wrong = q.questions.filter((x) => x.verdict && x.verdict !== "right").length;
+            const ask = markPrompt(vaultPath, q.rel, q.questions.map((x) => x.name));
             return (
-              <div key={q.rel} className="list-row" onClick={() => onOpen(q.rel)}>
+              <div key={q.rel} className="list-row" onClick={() => (q.questions.length ? openQuiz(q, track.id) : onOpen(q.rel))}>
                 <span className="saved" style={{ fontFamily: "var(--mono)", minWidth: 86 }}>{q.date}</span>
                 <span style={{ flex: 1 }}>{q.title}</span>
                 {unmarked > 0 && <span className="chip">{unmarked} not marked</span>}
                 {wrong > 0 && <span className="chip">{wrong} in Mistakes</span>}
                 {(q.score || right + wrong > 0) && <span className="badge">{q.score ?? `${right}/${right + wrong}`}</span>}
+                {fresh && <span className="btn small primary">Answer it</span>}
                 {unmarked > 0 && (
                   <button
                     className="btn small primary"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onAsk(markQuiz(here(q.rel)), track);
+                      openQuiz(q, track.id);
+                      patchRun({ stage: "marking", since: Date.now(), prompt: ask });
+                      onAsk(ask, track);
                     }}
                   >
                     <Bot size={13} /> Mark it
@@ -580,7 +617,7 @@ function SavedQuizzes({ track, refreshKey, onOpen, onAsk }: { track: Track; refr
                   className="btn small ghost"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onAsk(`Retake the quiz in ${here(q.rel)}: ask me the questions I got wrong or partly wrong first, then the rest, one at a time, with fresh numbers where it makes sense.${saveQuiz(track, `${q.title} retake`)}`, track);
+                    startQuiz({ track, n: q.questions.length || 5, topic: `${q.title.replace(/^quiz\s*[:-]\s*/i, "")} retake`, from: `for a retake of the quiz in ${vaultPath}/${q.rel}: first the questions I got wrong or partly wrong, then the rest, with fresh numbers where that makes sense` });
                   }}
                 >
                   Retake

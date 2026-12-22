@@ -1,4 +1,5 @@
-import { loadSettings } from "../settings";
+import { greeting } from "../greet";
+import { whenArrived } from "../splash";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { readTimer, writeTimer } from "./FocusTimer";
 
@@ -7,7 +8,7 @@ import { readTimer, writeTimer } from "./FocusTimer";
  *  round ends, a question is mastered, the agent starts, new lab tools appear.
  *  Anything in the app can make it speak with buddySay(). */
 
-import type { Mood } from "../buddy";
+import type { BuddyAction, BuddyLine, Mood } from "../buddy";
 export { buddySay } from "../buddy";
 
 const KEY = "rhetoric.buddy";
@@ -79,7 +80,7 @@ const IDLE_LINES = [
 
 export default function Buddy() {
   const [on, setOn] = useState(() => localStorage.getItem(KEY) !== "off");
-  const [say, setSay] = useState<{ text: string; mood: Mood } | null>(null);
+  const [say, setSay] = useState<{ text: string; mood: Mood; actions?: BuddyAction[] } | null>(null);
   const [mood, setMood] = useState<Mood>("idle");
   const [blink, setBlink] = useState(false);
   const [frame, setFrame] = useState(0);
@@ -88,9 +89,9 @@ export default function Buddy() {
   const lastActive = useRef(Date.now());
   const hideTimer = useRef(0);
 
-  const speak = (text: string, m: Mood = "happy", ms = 6000) => {
+  const speak = (text: string, m: Mood = "happy", ms = 6000, actions?: BuddyAction[]) => {
     window.clearTimeout(hideTimer.current);
-    setSay({ text, mood: m });
+    setSay({ text, mood: m, actions });
     setMood(m);
     setPop((n) => n + 1);
     hideTimer.current = window.setTimeout(() => {
@@ -102,8 +103,8 @@ export default function Buddy() {
   // listen to the app
   useEffect(() => {
     const f = (e: Event) => {
-      const d = (e as CustomEvent<{ text: string; mood: Mood; ms: number }>).detail;
-      if (localStorage.getItem(KEY) !== "off") speak(d.text, d.mood, d.ms);
+      const d = (e as CustomEvent<BuddyLine>).detail;
+      if (localStorage.getItem(KEY) !== "off") speak(d.text, d.mood, d.ms, d.actions);
     };
     window.addEventListener("rhetoric-buddy", f);
     return () => window.removeEventListener("rhetoric-buddy", f);
@@ -112,10 +113,16 @@ export default function Buddy() {
   // greeting
   useEffect(() => {
     if (!on) return;
-    const h = new Date().getHours();
-    const part = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-    const id = window.setTimeout(() => speak(`${part}${loadSettings().name?.trim() ? `, ${loadSettings().name!.trim()}` : ""}. What are we working on?`, "happy", 5000), 1200);
-    return () => window.clearTimeout(id);
+    let id = 0;
+    const off = whenArrived(() => {
+      id = window.setTimeout(() => {
+        if (!document.querySelector(".checkin")) speak(`${greeting()}. What are we working on?`, "happy", 5000); // the check-in greets already
+      }, 900);
+    });
+    return () => {
+      off();
+      window.clearTimeout(id);
+    };
   }, [on]);
 
   // blink, antenna light, sleep when idle, the odd tip
@@ -158,6 +165,15 @@ export default function Buddy() {
       {say && (
         <div key={pop} className="bit-bubble">
           {say.text}
+          {say.actions && (
+            <span className="bit-actions">
+              {say.actions.map((a) => (
+                <button key={a.label} onClick={() => (setSay(null), setMood("idle"), a.run())}>
+                  {a.label}
+                </button>
+              ))}
+            </span>
+          )}
         </div>
       )}
       {menu && (

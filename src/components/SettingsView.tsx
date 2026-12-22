@@ -1,7 +1,9 @@
+import { openCheckIn } from "./CheckIn";
 import type { Settings, Theme } from "../settings";
 import { DEFAULT_AGENTS } from "../settings";
 import { useEffect, useRef, useState } from "react";
 import { followThemeFace } from "../boardFace";
+import { appVersion, lookForUpdate } from "../updates";
 import { ACCENTS, DEFAULT_LOOK, loadBackground, saveBackground, type Look } from "../appearance";
 
 function LookSettings({ look, onLook }: { look: Look; onLook: (l: Look) => void }) {
@@ -78,6 +80,38 @@ function LookSettings({ look, onLook }: { look: Look; onLook: (l: Look) => void 
   );
 }
 
+function UpdateSettings({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
+  const [version, setVersion] = useState("");
+  const [said, setSaid] = useState("");
+  useEffect(() => void appVersion().then(setVersion), []);
+  return (
+    <>
+      <div className="section-title">Updates</div>
+      <div className="set-version">
+        <span>{version ? `This is Rhetoric ${version}.` : "Rhetoric"}</span>
+        <button
+          className="btn small"
+          disabled={said === "Looking…"}
+          onClick={async () => {
+            setSaid("Looking…");
+            const r = await lookForUpdate(true);
+            setSaid(r === "newest" ? "You have the newest version." : r === "offline" ? "Rhetoric could not reach the internet. Try again when you are online." : "");
+          }}
+        >
+          Check for updates
+        </button>
+        <span className="saved" role="status">
+          {said}
+        </span>
+      </div>
+      <label className="set-check">
+        <input type="checkbox" checked={settings.updates !== false} onChange={(e) => onChange({ ...settings, updates: e.target.checked })} />
+        <span>Tell me about new versions when I am online. Nothing is downloaded or installed until I say yes.</span>
+      </label>
+    </>
+  );
+}
+
 export default function SettingsView({ settings, vaultPath, onChange }: { settings: Settings; vaultPath: string; onChange: (s: Settings) => void }) {
   const setTheme = (theme: Theme) => {
     if (theme === "board" || theme === "blackboard") followThemeFace();
@@ -94,8 +128,17 @@ export default function SettingsView({ settings, vaultPath, onChange }: { settin
 
       <div className="section-title">Your name</div>
       <div className="field" style={{ maxWidth: 320 }}>
-        <input value={settings.name ?? ""} onChange={(e) => onChange({ ...settings, name: e.target.value })} placeholder="What Bit calls you" />
+        <input value={settings.name ?? ""} onChange={(e) => onChange({ ...settings, name: e.target.value })} placeholder="What Rhetoric calls you" />
       </div>
+      <label className="set-check">
+        <input type="checkbox" checked={settings.checkin !== false} onChange={(e) => onChange({ ...settings, checkin: e.target.checked })} />
+        <span>
+          Ask about my energy when I open Rhetoric, once a day, and offer to plan the day
+          <button className="linkish" onClick={openCheckIn}>
+            Ask now
+          </button>
+        </span>
+      </label>
 
       <div className="section-title">Appearance</div>
       <div className="segmented">
@@ -105,6 +148,11 @@ export default function SettingsView({ settings, vaultPath, onChange }: { settin
           </button>
         ))}
       </div>
+
+      <label className="set-check">
+        <input type="checkbox" checked={settings.motion !== false} onChange={(e) => onChange({ ...settings, motion: e.target.checked })} />
+        <span>Animations, including the logo when Rhetoric starts. Turn them off if your computer feels slow.</span>
+      </label>
 
       <LookSettings look={settings.look ?? DEFAULT_LOOK} onLook={(look) => onChange({ ...settings, look })} />
 
@@ -140,6 +188,8 @@ export default function SettingsView({ settings, vaultPath, onChange }: { settin
           Reset agent commands
         </button>
       </div>
+
+      <UpdateSettings settings={settings} onChange={onChange} />
 
       <div className="section-title">Vault</div>
       <div className="card static">

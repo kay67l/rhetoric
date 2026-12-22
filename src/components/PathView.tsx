@@ -3,7 +3,8 @@ import { AlertTriangle, Bot, CheckCircle2, Circle, CircleDot, FileText, Layers, 
 import type { PracticeIntent } from "./PracticeTabs";
 import { api, type Entry, type Track } from "../api";
 import Md from "./Md";
-import { practiceDirs, saveQuiz, slug } from "../practiceFiles";
+import { practiceDirs, slug } from "../practiceFiles";
+import { startQuiz } from "../quizRun";
 
 /** A Track's learning path: a flowchart of what to learn, in order.
  *  Stored in `<track>/path.md` as a ```path JSON block the agent writes,
@@ -468,7 +469,7 @@ export default function PathView({ track, refreshKey, onOpen, onAsk, onPractice 
               <button onClick={() => onPractice(selected.questions ? { tab: "quiz", bank: fileName(selected.questions), start: true } : { tab: "quiz", topic: selected.title })}>
                 <ListChecks size={16} /> Questions
               </button>
-              <button onClick={() => onAsk(`Quiz me with 5 quick questions on "${selected.title}" from my notes in this Track, one at a time. Mark each answer and tell me what to revise.${saveQuiz(track, selected.title)}`)}>
+              <button onClick={() => startQuiz({ track, n: 5, topic: selected.title })}>
                 <Bot size={16} /> Quick quiz
               </button>
               <button onClick={() => onPractice({ tab: "mistakes" })}>

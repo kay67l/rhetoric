@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, CheckCircle2, Circle, FolderPlus, Plus, FileText, GraduationCap, Layers, Target } from "lucide-react";
+import { CalendarDays, CheckCircle2, Circle, FolderPlus, Plus, FileText, GraduationCap, Layers, Sparkles, Target } from "lucide-react";
 import { api, type Card, type FileRef, type Track, type VaultInfo } from "../api";
 import { daysUntil, isDue, isNew, loadReviews, loadSchedule, saveSchedule, today, type Reviews, type ScheduleItem } from "../study";
 import { countStatuses, loadBanks, realQuestions, type BankQuestion } from "../banks";
+import { greeting } from "../greet";
+import { useDraft } from "../planner";
+import { openCheckIn } from "./CheckIn";
+import Count from "./Count";
+import PlanDraft from "./PlanDraft";
 
 interface Props {
   vault: VaultInfo;
@@ -12,6 +17,7 @@ interface Props {
   onPractice: () => void;
   onSchedule: () => void;
   onNewTrack: () => void;
+  onAsk: (prompt: string) => void;
 }
 
 interface SkillStat {
@@ -29,7 +35,8 @@ export function groupTracks(tracks: Track[]) {
 
 export const groupLabel = (g: string) => (g ? g.split("/").pop()!.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "");
 
-export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, onSchedule, onNewTrack }: Props) {
+export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, onSchedule, onNewTrack, onAsk }: Props) {
+  const draft = useDraft();
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [reviews, setReviews] = useState<Reviews>({});
@@ -66,20 +73,38 @@ export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, 
     await saveSchedule(next);
   };
 
-  const hour = new Date().getHours();
-  const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const dateText = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <div className="page-wrap" style={{ maxWidth: 1080 }}>
       <div className="hero">
         <div>
-          <h1>{greet}</h1>
+          <h1>{greeting()}</h1>
           <p>
             {dateText} · {vault.tracks.length} tracks in {vault.name}
           </p>
         </div>
+        <div className="spacer" />
+        {vault.tracks.length > 0 && !draft && (
+          <button className="btn" onClick={openCheckIn}>
+            <Sparkles size={15} /> Plan my day
+          </button>
+        )}
       </div>
+
+      {draft?.day && (
+        <PlanDraft
+          tracks={vault.tracks}
+          vaultPath={vault.path}
+          saved={items}
+          onAsk={onAsk}
+          onAdd={(more) => {
+            const next = [...items, ...more];
+            setItems(next);
+            void saveSchedule(next);
+          }}
+        />
+      )}
 
       {vault.tracks.length === 0 && (
         <div className="card static start-here">
@@ -108,7 +133,7 @@ export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, 
           <h3>
             <CalendarDays size={16} color="var(--accent)" /> Today's plan
           </h3>
-          {todays.length === 0 && <p>Nothing planned today.</p>}
+          {todays.length === 0 && <p>Nothing planned today. Press Plan my day and Rhetoric suggests a few sessions.</p>}
           {todays.map((it) => {
             const t = trackById(it.track);
             return (
@@ -133,7 +158,7 @@ export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, 
               const c = countStatuses(bankQs);
               return (
                 <>
-                  <div className="big-num">{c.unsolved + c.review + c.attempted}</div>
+                  <div className="big-num"><Count n={c.unsolved + c.review + c.attempted} /></div>
                   <p>
                     open questions in your banks: {c.unsolved} unsolved, {c.attempted} attempted, {c.review} to review. {c.mastered} of {bankQs.length} mastered.
                     {cards.length > 0 && ` Plus ${due + Math.min(fresh, 20)} flashcards due.`}
@@ -143,7 +168,7 @@ export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, 
             })()
           ) : (
             <>
-              <div className="big-num">{due + Math.min(fresh, 20)}</div>
+              <div className="big-num"><Count n={due + Math.min(fresh, 20)} /></div>
               <p>
                 {due} cards due and {fresh} new across {cards.length} cards.
               </p>

@@ -7,10 +7,13 @@ import "@fontsource-variable/jetbrains-mono";
 import "@fontsource-variable/caveat";
 import "@fontsource/caveat-brush";
 import "./styles.css";
+import "./motion.css";
 import App from "./App";
+import { installMotion } from "./motion";
 import { TimerWindow } from "./components/FocusTimer";
 
 async function boot() {
+  installMotion();
   // Outside the desktop app (a browser preview), serve a sample vault from memory.
   if (!("__TAURI_INTERNALS__" in window) || import.meta.env.VITE_DEMO) {
     const { installDemoBackend } = await import("./demo/backend");

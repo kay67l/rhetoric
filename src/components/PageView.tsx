@@ -67,7 +67,14 @@ export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onS
   }, [rel, md]);
 
   // Save pending edits before switching away.
-  useEffect(() => () => void flush(), [flush]);
+  useEffect(() => {
+    const now = () => void flush();
+    window.addEventListener("rhetoric-flush", now); // the app is about to restart
+    return () => {
+      window.removeEventListener("rhetoric-flush", now);
+      now();
+    };
+  }, [flush]);
 
   // Reload if another program (Obsidian, the agent) changed this file.
   useEffect(() => {

@@ -17,8 +17,14 @@ export interface Settings {
   agents: AgentDef[];
   defaultAgent: string;
   look?: Look;
-  /** What Bit calls you. */
+  /** What Rhetoric calls you. */
   name?: string;
+  /** The daily "how much energy do you have" question; on unless turned off. */
+  checkin?: boolean;
+  /** Look for new versions when online; on unless turned off. Installing always asks. */
+  updates?: boolean;
+  /** Animations; on unless turned off. */
+  motion?: boolean;
 }
 
 export const DEFAULT_AGENTS: AgentDef[] = [

@@ -1,6 +1,6 @@
 [package]
 name = "rhetoric"
-version = "0.6.0"
+version = "0.7.0"
 description = "Rhetoric: study tracks with an AI agent"
 authors = ["Rhetoric contributors"]
 edition = "2024"
@@ -30,6 +30,8 @@ anyhow = "1.0.105"
 once_cell = "1.21.4"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 tauri-plugin-dialog = "2.9.0"
+# Looks for new versions; installs one only when the user says so (src/updates.rs)
+tauri-plugin-updater = "2.14.1"
 tiny_http = "0.12"
 base64 = "0.22"
 # Downloads the speech model (voice itself is a separate program, see ../voice)

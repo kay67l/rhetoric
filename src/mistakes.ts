@@ -103,7 +103,8 @@ export function verdictOf(mark: string): Verdict | null {
   return /\b(wrong|incorrect)\b/.test(m) ? "wrong" : /\bpart(ly|ial)/.test(m) ? "partly" : /\b(right|correct)\b/.test(m) ? "right" : null;
 }
 
-export function parseQuiz(rel: string, text: string): Quiz {
+export function parseQuiz(rel: string, raw: string): Quiz {
+  const text = raw.replace(/\r/g, "");
   const file = rel.split("/").pop()!.replace(/\.md$/i, "");
   const quiz: Quiz = {
     rel,
@@ -122,7 +123,7 @@ export function parseQuiz(rel: string, text: string): Quiz {
       part = "question";
       continue;
     }
-    if (!q || !part) continue;
+    if (!q || !part || /^\s*([-*_])\1{2,}\s*$/.test(l)) continue; // a line between questions
     if (/^#{1,3}\s/.test(l) || /^\W*(score|revise)\b\W*:/i.test(l)) {
       part = null;
       continue;

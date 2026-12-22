@@ -5,6 +5,7 @@ mod office;
 mod ink_server;
 mod pty;
 mod study;
+mod updates;
 mod vault;
 
 use index::{FileRef, Hit, Index};
@@ -634,6 +635,33 @@ fn write_base64(state: State<AppState>, rel: String, data: String) -> Res<()> {
     fs::write(p, bytes).map_err(err)
 }
 
+/// Remove the last schedule draft, so that an agent can write a new file without having to read the old one first.
+#[tauri::command]
+fn clear_draft(state: State<AppState>) -> Res<()> {
+    let p = vault::resolve(&state.root()?, ".rhetoric/schedule-draft.json").map_err(err)?;
+    match fs::remove_file(p) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(err(e)),
+        _ => Ok(()),
+    }
+}
+
+/// Save a note as a web page to send to someone. The user picks the place; returns the path, or nothing if they closed the window.
+#[tauri::command]
+async fn save_shared(app: AppHandle, name: String, html: String) -> Res<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut ask = app.dialog().file().set_title("Save the note to send").set_file_name(name).add_filter("Web page", &["html"]);
+    if let Ok(dir) = app.path().download_dir().or_else(|_| app.path().home_dir()) {
+        ask = ask.set_directory(dir);
+    }
+    let Some(picked) = ask.blocking_save_file() else { return Ok(None) };
+    let mut path = picked.into_path().map_err(err)?;
+    if path.extension().is_none() {
+        path.set_extension("html");
+    }
+    fs::write(&path, html).map_err(err)?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 /// Read a text file anywhere on disk the user picked (e.g. a Google Takeout export).
 #[tauri::command]
 fn read_external(path: String) -> Res<String> {
@@ -691,10 +719,12 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::default())
         .manage(pty::Ptys::default())
         .manage(ink_server::InkServer::default())
         .manage(voice::Voice::default())
+        .manage(updates::Updates::default())
         .invoke_handler(tauri::generate_handler![
             open_vault,
             rescan,
@@ -727,6 +757,11 @@ pub fn run() {
             ink_server_start,
             ink_server_stop,
             write_base64,
+            clear_draft,
+            save_shared,
+            updates::update_check,
+            updates::update_download,
+            updates::update_install,
             embed_web,
             embed_bounds,
             embed_hide,

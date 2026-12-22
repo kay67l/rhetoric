@@ -1,0 +1,53 @@
+:root { color-scheme: light dark; --bg: #fffdf8; --ink: #1c2434; --soft: #636b7a; --line: #e6e0d2; --code: #f3eee1; --link: #0069a8; --hl: #ffd24d; --card: #fff; }
+@media (prefers-color-scheme: dark) {
+  .note { --bg: #0f141b; --ink: #d9dfe8; --soft: #8e98a8; --line: #27303c; --code: #19212b; --link: #6fc3ff; --hl: #3ddc97; --card: #f7f5ee; }
+}
+.white { --bg: #fffcf4; --ink: #1f2a44; --soft: #5b6478; --line: #e8e1cf; --code: #f1ead6; --link: #0085cf; --hl: #ffd24d; color-scheme: light; }
+.black { --bg: #20262a; --ink: #f1efe6; --soft: #a9b0ac; --line: #394246; --code: #2f383d; --link: #8fc4ff; --hl: #ffe28a; --card: #20262a; color-scheme: dark; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; overflow-wrap: break-word; }
+main { max-width: 42rem; margin: 0 auto; padding: clamp(28px, 7vw, 72px) 22px 40px; }
+header { margin-bottom: 1.8rem; }
+.from { margin: 0 0 .5rem; color: var(--soft); font-size: .88rem; }
+h1, h2, h3, h4 { line-height: 1.25; text-wrap: balance; }
+header h1 { margin: 0; font-size: clamp(1.8rem, 1.3rem + 2.4vw, 2.6rem); letter-spacing: -.02em; }
+header h1::after { content: ""; display: block; width: 2.6rem; height: 5px; border-radius: 3px; margin-top: .8rem; background: var(--hl); }
+h2 { font-size: 1.42rem; margin: 2.2rem 0 .6rem; }
+h3 { font-size: 1.16rem; margin: 1.7rem 0 .5rem; }
+h4 { font-size: 1rem; margin: 1.4rem 0 .4rem; }
+p, ul, ol, pre, blockquote { margin: .85rem 0; }
+article > :first-child { margin-top: 0; }
+li { margin: .25rem 0; }
+a { color: var(--link); text-underline-offset: 3px; }
+img, svg { max-width: 100%; height: auto; }
+article img { display: block; margin: 1.2rem auto; border-radius: 8px; background: #fff; }
+code { font: .88em/1.5 ui-monospace, "JetBrains Mono", Consolas, monospace; background: var(--code); padding: .1em .35em; border-radius: 4px; }
+pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { display: block; overflow-x: auto; border-collapse: collapse; margin: 1rem 0; }
+th, td { border: 1px solid var(--line); padding: 7px 12px; text-align: left; }
+th { background: var(--code); }
+hr { border: 0; border-top: 1px solid var(--line); margin: 2.2rem 0; }
+mark { background: color-mix(in srgb, var(--hl) 45%, transparent); color: inherit; }
+blockquote { margin-left: 0; padding: .1rem 0 .1rem 1.1rem; border-left: 3px solid var(--line); color: var(--soft); }
+.callout { padding: .7rem 1.1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--code); color: inherit; }
+.callout-title { font-weight: 650; }
+.callout > :last-child { margin-bottom: 0; }
+.katex { font-size: 1.12em; }
+.katex-display { overflow-x: auto; overflow-y: hidden; padding: 6px 0; }
+.board-diagram { display: flex; justify-content: center; margin: 1.4rem 0; padding: 14px; border-radius: 10px; background: var(--card); overflow-x: auto; }
+.white .board-diagram { background: none; }
+.black .board-diagram { background: none; }
+.black article :is(p, div) > svg, .black article > svg { filter: invert(1) hue-rotate(180deg) brightness(1.15); }
+input[type="checkbox"] { width: 1em; height: 1em; vertical-align: -.1em; }
+.hand article, .hand h1 { font-family: "Caveat Variable", "Segoe Print", cursive; }
+.hand article { font-size: 1.5rem; line-height: 1.4; }
+.hand h1 { font-size: clamp(2.4rem, 1.8rem + 3vw, 3.4rem); letter-spacing: 0; }
+.hand h2 { font-size: 2rem; color: var(--link); }
+.hand h3 { font-size: 1.7rem; }
+footer { max-width: 42rem; margin: 0 auto; padding: 20px 22px 56px; display: flex; gap: 14px; align-items: flex-start; color: var(--soft); font-size: .88rem; line-height: 1.55; }
+footer p { margin: 0; padding-top: 18px; border-top: 1px solid var(--line); flex: 1; }
+.logo { flex: none; padding-top: 18px; }
+.logo svg { display: block; width: 34px; height: 34px; }
+@media print { body { background: #fff; color: #000; } footer { display: none; } main { max-width: none; padding: 0; } }

@@ -13,6 +13,7 @@ import Ink from "./Ink";
 interface Props {
   track: Track;
   tracks: Track[];
+  vaultPath: string;
   refreshKey: number;
   onAsk: (prompt: string, track?: Track) => void;
   initialTab?: Tab;
@@ -38,7 +39,7 @@ export type Tab = "overview" | "ink" | "path" | "skills" | "practice" | "mind" |
 
 const lastFolder = new Map<string, string>();
 
-export default function TrackHome({ track, tracks, refreshKey, onAsk, onOpen, onNewNote, onEdit, onAgent, initialTab, onTab, practiceIntent, onToast }: Props) {
+export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk, onOpen, onNewNote, onEdit, onAgent, initialTab, onTab, practiceIntent, onToast }: Props) {
   const [intent, setIntent] = useState<PracticeIntent | null>(practiceIntent ?? null);
   useEffect(() => setIntent(practiceIntent ?? null), [practiceIntent]);
   const [tab, setTab] = useState<Tab>(initialTab ?? "overview");
@@ -163,7 +164,7 @@ export default function TrackHome({ track, tracks, refreshKey, onAsk, onOpen, on
           }}
         />}
       {tab === "skills" && <Skills track={track} tracks={tracks} refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} />}
-      {tab === "practice" && <PracticeTabs tracks={tracks} track={track} refreshKey={refreshKey} intent={intent} onOpen={onOpen} onAsk={onAsk} />}
+      {tab === "practice" && <PracticeTabs tracks={tracks} track={track} vaultPath={vaultPath} refreshKey={refreshKey} intent={intent} onOpen={onOpen} onAsk={onAsk} />}
       {tab === "mind" && (
         <div className="graph-inline">
           <MindGraph tracks={tracks} current={track} refreshKey={refreshKey} onOpen={onOpen} />

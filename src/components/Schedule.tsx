@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Bot, ChevronLeft, ChevronRight, GraduationCap, Plus, Trash2 } from "lucide-react";
 import type { Track } from "../api";
-import { addDays, daysUntil, loadSchedule, newId, saveSchedule, SCHEDULE, today, type ScheduleItem } from "../study";
+import { buddySay } from "../buddy";
+import { askForDraft, planPrompt, useDraft, type Wish } from "../planner";
+import { addDays, daysUntil, loadSchedule, newId, saveSchedule, today, type ScheduleItem } from "../study";
+import PlanDraft, { PlanQuestions } from "./PlanDraft";
 
 interface Props {
   tracks: Track[];
@@ -45,18 +48,25 @@ export default function Schedule({ tracks, vaultPath, refreshKey, onAsk }: Props
     setEdit(null);
   };
 
-  const planPrompt = () => {
-    const list = tracks.map((t) => `${t.id} (${t.name})`).join(", ");
-    onAsk(
-      `Plan my study sessions for the next two weeks. Look at my exams and existing plans in ${vaultPath}/${SCHEDULE}, my timetable notes and each course's outline. ` +
-        `Add study blocks to that JSON file (keep everything already there). Each item is {"id": short random text, "title": text, "kind": "study"|"exam"|"class"|"other", "track": one of [${list}], "date": "YYYY-MM-DD", "start": "HH:MM", "end": "HH:MM"}. ` +
-        `Show me the plan before you write it.`,
-    );
+  const draft = useDraft();
+  const [asking, setAsking] = useState(false);
+  const plan = async (w: Wish) => {
+    setAsking(false);
+    const prompt = await planPrompt(vaultPath, tracks, w);
+    await askForDraft(prompt);
+    onAsk(prompt);
+  };
+  // Take in what was added, and offer to take it back.
+  const add = async (more: ScheduleItem[]) => {
+    const before = await loadSchedule();
+    await persist([...before, ...more]);
+    if (more[0]) setWeek(monday(more.map((m) => m.date).sort()[0]));
+    buddySay(`Added ${more.length} to your schedule.`, "happy", 12_000, [{ label: "Undo", run: () => void loadSchedule().then((now) => persist(now.filter((x) => !more.some((m) => m.id === x.id)))) }]);
   };
 
   return (
     <div className="page-wrap" style={{ maxWidth: 1180 }}>
-      <div className="hero">
+      <div className="hero wraps">
         <div>
           <h1>Schedule</h1>
           <p>
@@ -73,13 +83,16 @@ export default function Schedule({ tracks, vaultPath, refreshKey, onAsk }: Props
         <button className="icon-btn" onClick={() => setWeek(addDays(week, 7))} title="Next week">
           <ChevronRight size={18} />
         </button>
-        <button className="btn" onClick={planPrompt}>
-          <Bot size={15} /> Plan with the agent
+        <button className="btn" onClick={() => setAsking((a) => !a)} disabled={draft?.stage === "writing"}>
+          <Bot size={15} /> Draft it with the agent
         </button>
         <button className="btn primary" onClick={() => setEdit({ id: newId(), title: "", kind: "exam", date: today() })}>
           <GraduationCap size={15} /> Add exam
         </button>
       </div>
+
+      {asking && draft?.stage !== "writing" && <PlanQuestions exam={exams[0] && daysUntil(exams[0].date)} onPlan={(w) => void plan(w)} onClose={() => setAsking(false)} />}
+      <PlanDraft tracks={tracks} vaultPath={vaultPath} saved={items} onAsk={onAsk} onAdd={(m) => void add(m)} />
 
       {exams.length > 0 && (
         <div className="exam-strip">
@@ -109,6 +122,17 @@ export default function Schedule({ tracks, vaultPath, refreshKey, onAsk }: Props
                   <Plus size={14} />
                 </button>
               </div>
+              {(draft?.stage === "ready" ? draft.items : []).filter((x) => x.on && x.date === d).map((it) => (
+                <div key={it.id} className="block ghost" style={{ ["--c" as string]: trackOf(it.track)?.colour ?? "var(--accent)" }} title="In the draft, not on your schedule yet">
+                  {it.start && (
+                    <small>
+                      {it.start}
+                      {it.end ? `–${it.end}` : ""}
+                    </small>
+                  )}
+                  <span>{it.title}</span>
+                </div>
+              ))}
               {list.map((it) => {
                 const t = trackOf(it.track);
                 return (

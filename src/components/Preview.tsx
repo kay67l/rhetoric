@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { api, isImage } from "../api";
+import { drawDiagrams } from "../diagrams";
 import { decorateCallouts, renderMarkdown } from "../markdown";
 
 interface Props {
@@ -18,6 +19,7 @@ export default function Preview({ text, rel, onOpenLink }: Props) {
     if (!el) return;
     el.innerHTML = rendered.html;
     decorateCallouts(el);
+    void drawDiagrams(el);
     let alive = true;
     // Mark links that point nowhere, and load embedded images.
     el.querySelectorAll<HTMLAnchorElement>("a[data-wikilink]").forEach((a) => {

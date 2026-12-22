@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, type Channel } from "@tauri-apps/api/core";
 
 export interface Track {
   id: string;
@@ -121,6 +121,12 @@ export const api = {
   inkServerStart: () => invoke<string>("ink_server_start"),
   inkServerStop: () => invoke<void>("ink_server_stop"),
   writeBase64: (rel: string, data: string) => invoke<void>("write_base64", { rel, data }),
+  clearDraft: () => invoke<void>("clear_draft"),
+  /** Asks where to save; null when the user closed the window. */
+  saveShared: (name: string, html: string) => invoke<string | null>("save_shared", { name, html }),
+  updateCheck: () => invoke<{ version: string; notes: string; kind: string } | null>("update_check"),
+  updateDownload: (progress: Channel<number>) => invoke<void>("update_download", { progress }),
+  updateInstall: () => invoke<void>("update_install"),
   readExternal: (path: string) => invoke<string>("read_external", { path }),
   ptySpawn: (id: string, cwd: string, command: string | null, cols: number, rows: number) =>
     invoke<void>("pty_spawn", { id, cwd, command, cols, rows }),

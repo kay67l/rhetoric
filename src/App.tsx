@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, ArrowRight, BookOpen, Bot, Columns2, Menu, Pencil, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Bot, Columns2, Menu, Pencil, Search, Share2 } from "lucide-react";
 import { api, isMarkdown, stem, trackOf, type Track, type VaultInfo } from "./api";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 import Sidebar from "./components/Sidebar";
@@ -24,6 +24,10 @@ import SearchPalette from "./components/SearchPalette";
 import AgentPanel from "./components/AgentPanel";
 import TrackDialog from "./components/TrackDialog";
 import NewNoteDialog from "./components/NewNoteDialog";
+import FriendNote from "./components/FriendNote";
+import ShareDialog from "./components/ShareDialog";
+import UpdateCard from "./components/UpdateCard";
+import type { SharedNote } from "./share";
 import SettingsView from "./components/SettingsView";
 import { FloatingTimer } from "./components/FocusTimer";
 import StatusLine from "./components/StatusLine";
@@ -31,6 +35,12 @@ import ReviewReminder from "./components/ReviewReminder";
 import { setViewing, watchSelection } from "./viewing";
 import { followSection, openPlaces } from "./place";
 import { pdfsChanged } from "./pdfDocs";
+import { buddySay } from "./buddy";
+import { watchDraft } from "./planner";
+import { endSplash, playSplash } from "./splash";
+import CheckIn from "./components/CheckIn";
+import { parseQuiz, type Quiz } from "./mistakes";
+import { beginQuiz, currentQuiz, openQuiz, watchQuiz, type QuizWish } from "./quizRun";
 import OpenFiles from "./components/OpenFiles";
 import SafeArea from "./components/SafeArea";
 import Edge, { useWidth } from "./components/Edge";
@@ -99,6 +109,8 @@ export default function App() {
   const [palette, setPalette] = useState(false);
   const [editTrack, setEditTrack] = useState<Track | null>(null);
   const [newNoteIn, setNewNoteIn] = useState<string | null>(null);
+  const [friendNote, setFriendNote] = useState<SharedNote | null>(null);
+  const [sharing, setSharing] = useState<string | null>(null);
   const [newTrack, setNewTrack] = useState(false);
   const [board, setBoard] = useState(false);
   const boardText = useBoardText(agentOpen || board);
@@ -182,6 +194,7 @@ export default function App() {
     api.startupVault().then((arg) => {
       const path = arg ?? settings.lastVault;
       if (path) void openVault(path);
+      setStarted(true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -272,12 +285,54 @@ export default function App() {
 
   const askAgent = (raw: string, t?: Track) => {
     const demo = (window as unknown as { __rhetoricDemo?: boolean }).__rhetoricDemo;
+    if (demo && raw.startsWith("Mark my quiz")) void import("./demo/quizDemo").then((m) => m.markDemoQuiz());
     if (demo && raw.includes(ON_BOARD)) void import("./demo/boardDemo").then((m) => m.playDemoBoard());
     const text = raw.split(ON_BOARD).join(vault ? onBoard(vault.path) : "");
     if (t) setTrackId(t.id);
     setAgentOpen(true);
+    if (demo && /^(Mark my|Write me a) quiz/.test(raw)) return; // the preview has no agent to send it to
     setInject((p) => ({ text, n: (p?.n ?? 0) + 1 }));
   };
+
+  // Quizzes: asked for from any page, answered in the Track's Practice tab.
+  const onQuiz = useRef<(w: QuizWish) => void>(() => undefined);
+  onQuiz.current = (w) => {
+    if (!vault) return;
+    const t = w.track ?? track;
+    void beginQuiz(vault.path, { ...w, track: t }).then((prompt) => {
+      if (t) goTrack(t.id, "practice", { tab: "quiz" });
+      askAgent(prompt, t);
+      if ((window as unknown as { __rhetoricDemo?: boolean }).__rhetoricDemo) void import("./demo/quizDemo").then((m) => m.playDemoQuiz());
+    });
+  };
+  const showQuiz = useRef<(q: Quiz, id: string) => void>(() => undefined);
+  showQuiz.current = (q, id) => {
+    openQuiz(q, id);
+    goTrack(id, "practice", { tab: "quiz" });
+  };
+  useEffect(() => {
+    const f = (e: Event) => onQuiz.current((e as CustomEvent<QuizWish>).detail);
+    window.addEventListener("rhetoric-quiz", f);
+    const stop = watchQuiz();
+    return () => {
+      window.removeEventListener("rhetoric-quiz", f);
+      stop();
+    };
+  }, []);
+  // A quiz the agent wrote because the reader asked for one in the chat.
+  const offered = useRef(new Set<string>());
+  useEffect(() => {
+    for (const rel of changed.rels.filter((r) => /\/quizzes\/[^/]+\.md$/i.test(r) && !offered.current.has(r) && r !== currentQuiz()?.rel)) {
+      const t = vault && trackOf(vault.tracks, rel);
+      if (!t) continue;
+      void api.readText(rel).then((text) => {
+        const q = parseQuiz(rel, text);
+        if (!q.questions.length || q.questions.some((x) => x.mine || x.verdict) || offered.current.has(rel)) return;
+        offered.current.add(rel);
+        buddySay(`Your quiz is ready: ${q.questions.length} questions.`, "wow", 60_000, [{ label: "Answer it", run: () => showQuiz.current(q, t.id) }]);
+      }, () => undefined);
+    }
+  }, [changed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const noteFolder = (t?: Track) => t?.notes ?? t?.rel ?? "";
 
@@ -311,6 +366,23 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // The start-up logo leaves once there is something behind it.
+  const [started, setStarted] = useState(false); // we know whether there is a vault to open
+  useEffect(() => playSplash(), []);
+  useEffect(() => {
+    if (vault || error || (started && !busy)) endSplash();
+  }, [vault, error, started, busy]);
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-still", settings.motion === false);
+  }, [settings.motion]);
+  // Schedule drafts, whoever wrote them.
+  const draftTracks = useRef<Track[]>([]);
+  draftTracks.current = vault?.tracks ?? [];
+  const hasVault = !!vault;
+  useEffect(() => {
+    if (hasVault) return watchDraft(() => draftTracks.current, (day) => setView(day ? "today" : "schedule"));
+  }, [hasVault]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!vault) return <Welcome onPick={pickVault} error={error} busy={busy} />;
 
   const crumbs = (() => {
@@ -338,6 +410,7 @@ export default function App() {
 
   return (
     <div className={`app ${navOpen ? "nav-open" : ""} ${board ? "board-mode" : ""}`}>
+      <CheckIn tracks={vault.tracks} name={settings.name} daily={settings.checkin !== false} onName={(name) => setSettings({ ...settings, name })} onPlanned={() => setView("today")} />
       <ReviewReminder tracks={vault.tracks} onOpenReview={() => setView("practice")} />
       {bgPic && <div className="app-bg" style={{ backgroundImage: `url("${bgPic}")`, filter: look.bgBlur ? `blur(${look.bgBlur}px)` : undefined }} />}
       <div className="nav-scrim" onClick={() => setNavOpen(false)} />
@@ -380,6 +453,11 @@ export default function App() {
               </button>
             </div>
           )}
+          {view === "page" && openRel && isMarkdown(openRel) && (
+            <button className="btn small share-btn" onClick={() => setSharing(openRel)} title="Make a file of this note to send to a friend">
+              <Share2 size={14} /> <span>Share</span>
+            </button>
+          )}
           <button className="icon-btn" onClick={() => setPalette(true)} title="Search (Ctrl+K)">
             <Search size={17} />
           </button>
@@ -391,7 +469,7 @@ export default function App() {
         <div className="content" ref={content}>
           <SafeArea on={`${view}:${view === "page" ? openRel : trackId}`}>
           {view === "today" && (
-            <Today vault={vault} refreshKey={refreshKey} onNewTrack={() => setNewTrack(true)} onTrack={(id) => goTrack(id)} onOpen={openPage} onPractice={() => setView("practice")} onSchedule={() => setView("schedule")} />
+            <Today vault={vault} refreshKey={refreshKey} onNewTrack={() => setNewTrack(true)} onTrack={(id) => goTrack(id)} onOpen={openPage} onPractice={() => setView("practice")} onSchedule={() => setView("schedule")} onAsk={(p) => askAgent(p)} />
           )}
           {view === "practice" && (
             <div className="page-wrap">
@@ -401,7 +479,7 @@ export default function App() {
                   <p>Review, flashcards, quizzes and mistakes across all your Tracks.</p>
                 </div>
               </div>
-              <PracticeTabs tracks={vault.tracks} refreshKey={refreshKey} onOpen={openPage} onAsk={askAgent} onTrack={(id, intent) => goTrack(id, "practice", intent)} />
+              <PracticeTabs tracks={vault.tracks} vaultPath={vault.path} refreshKey={refreshKey} onOpen={openPage} onAsk={askAgent} onTrack={(id, intent) => goTrack(id, "practice", intent)} />
             </div>
           )}
           {view === "schedule" && <Schedule tracks={vault.tracks} vaultPath={vault.path} refreshKey={refreshKey} onAsk={(p) => askAgent(p)} />}
@@ -449,6 +527,7 @@ export default function App() {
             <TrackHome
               track={track}
               tracks={vault.tracks}
+              vaultPath={vault.path}
               key={track.id}
               initialTab={lastTab.current.get(track.id)}
               onTab={(t, folder) => {
@@ -481,6 +560,7 @@ export default function App() {
           </SafeArea>
         </div>
         <StatusLine vaultPath={vault.path} track={view === "track" || view === "page" ? track : undefined} openRel={view === "page" ? openRel : null} agentOpen={agentOpen} onAgent={() => setAgentOpen((a) => !a)} />
+        <UpdateCard />
         {board && <Edge side="right" min={260} max={() => window.innerWidth - (agentOpen ? 700 : 400)} onWidth={setPageWidth} />}
       </main>
       {board && (
@@ -540,6 +620,10 @@ export default function App() {
         <NewNoteDialog
           folder={newNoteIn}
           onClose={() => setNewNoteIn(null)}
+          onFriend={(note) => {
+            setNewNoteIn(null);
+            setFriendNote(note);
+          }}
           onCreate={async (title) => {
             const rel = await api.createNote(newNoteIn, title);
             setNewNoteIn(null);
@@ -548,6 +632,22 @@ export default function App() {
           }}
         />
       )}
+      {friendNote && (
+        <FriendNote
+          note={friendNote}
+          tracks={vault.tracks}
+          trackId={track?.id}
+          onClose={() => setFriendNote(null)}
+          onKept={(rel) => {
+            setFriendNote(null);
+            setMode("read");
+            setRefreshKey((k) => k + 1);
+            openPage(rel);
+            showToast(`Added to ${trackOf(vault.tracks, rel)?.name ?? "your notes"}`);
+          }}
+        />
+      )}
+      {sharing && <ShareDialog rel={sharing} read={() => api.readText(sharing)} paper="note" onClose={() => setSharing(null)} />}
       <FloatingTimer />
       <Buddy />
       {toast && <div className="toast">{toast}</div>}

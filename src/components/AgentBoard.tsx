@@ -1,20 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Contrast, Eraser, PenLine, Presentation, Save, Sparkles, X } from "lucide-react";
+import { Contrast, Eraser, PenLine, Presentation, Save, Share2, Sparkles, X } from "lucide-react";
 import { api, type Track } from "../api";
 import { ON_BOARD } from "../board";
 import { turnBoard, useBoardFace } from "../boardFace";
+import { drawDiagrams } from "../diagrams";
 import { renderMarkdown } from "../markdown";
+import ShareDialog from "./ShareDialog";
 import { NOW_FILE } from "../viewing";
-
-let mermaidReady: Promise<typeof import("mermaid").default> | null = null;
-function loadMermaid() {
-  mermaidReady ??= import("mermaid").then((m) => {
-    m.default.initialize({ startOnLoad: false, theme: "neutral", look: "handDrawn", fontFamily: "Caveat Variable, cursive", securityLevel: "strict" });
-    return m.default;
-  });
-  return mermaidReady;
-}
-let diagramN = 0;
 
 /** Watches the board while `on`; returns its text (null until first read). */
 export function useBoardText(on: boolean) {
@@ -50,6 +42,7 @@ export default function AgentBoard({ text, vaultPath, track, onAsk, onClose, onT
   const ref = useRef<HTMLDivElement>(null);
   const prev = useRef<{ text: string; n: number }>({ text: "", n: 0 });
   const face = useBoardFace();
+  const [share, setShare] = useState(false);
   const [hand, setHand] = useState(() => localStorage.getItem("rhetoric.boardHand") !== "off");
 
   useEffect(() => {
@@ -69,23 +62,7 @@ export default function AgentBoard({ text, vaultPath, track, onAsk, onClose, onT
       }
     });
     prev.current = { text, n: kids.length };
-    const blocks = el.querySelectorAll<HTMLElement>("pre > code.language-mermaid");
-    if (blocks.length)
-      void loadMermaid().then(async (m) => {
-        for (const code of blocks) {
-          const pre = code.parentElement!;
-          const box = document.createElement("div");
-          box.className = "board-diagram";
-          try {
-            const { svg } = await m.render(`board-d${++diagramN}`, code.textContent ?? "");
-            box.innerHTML = svg;
-          } catch {
-            box.textContent = "This diagram has a mistake in it. Ask the agent to fix it.";
-          }
-          box.className = `${box.className} ${pre.className}`;
-          pre.replaceWith(box);
-        }
-      });
+    void drawDiagrams(el);
     el.lastElementChild?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [text]);
 
@@ -122,6 +99,9 @@ export default function AgentBoard({ text, vaultPath, track, onAsk, onClose, onT
         <button className="icon-btn" title="Save this board to your notes" disabled={!text.trim()} onClick={() => void save()}>
           <Save size={15} />
         </button>
+        <button className="icon-btn" title="Share this board with a friend" disabled={!text.trim()} onClick={() => setShare(true)}>
+          <Share2 size={15} />
+        </button>
         <button className="icon-btn" title="Clear the board" disabled={!text.trim()} onClick={() => void api.clearBoard()}>
           <Eraser size={15} />
         </button>
@@ -143,6 +123,7 @@ export default function AgentBoard({ text, vaultPath, track, onAsk, onClose, onT
         )}
         <div ref={ref} className="prose board-ink" />
       </div>
+      {share && <ShareDialog rel={null} read={async () => text} paper={face} hand={hand} onClose={() => setShare(false)} />}
     </section>
   );
 }

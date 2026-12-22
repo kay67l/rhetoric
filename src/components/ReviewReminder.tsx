@@ -10,7 +10,7 @@ export default function ReviewReminder({ tracks, onOpenReview }: { tracks: Track
     let alive = true;
     const check = async () => {
       const day = today();
-      if (localStorage.getItem("rhetoric.reminded") === day) return;
+      if (localStorage.getItem("rhetoric.reminded") === day || document.querySelector(".checkin")) return;
       const s = dueSummary(await loadPlan(tracks));
       if (!alive || !s.total) return;
       localStorage.setItem("rhetoric.reminded", day);

@@ -4,6 +4,18 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.7.0
+
+- **Quizzes run in the app.** The agent writes the questions, you answer them on screen one at a time, by typing, picking or handwriting, and the agent marks every answer. What you get wrong goes to Mistakes.
+- **Rhetoric greets you.** Once a day it asks how much energy you have. Press **Plan my day** and it suggests a few sessions that fit, or press **Not today**.
+- **The agent can draft your schedule.** On the Schedule page press **Draft it with the agent**. Check the draft, change it, and add it with one button.
+- **Share a note.** The **Share** button makes one file of a note or of the board, with its maths, pictures and diagrams. It opens in any browser, on a phone too. To keep a note somebody sent you, press **New note**, then **Add a note from a friend**.
+- **Updates.** Rhetoric tells you when a new version is out and asks if you want it. Nothing is downloaded or installed until you say yes.
+- The logo draws itself when Rhetoric starts, and pages, tabs and cards move smoothly. You can turn animations off in Settings.
+- Mermaid diagrams show as drawings in your notes, not only on the board.
+- Dropdown lists match the theme, and a Track's title no longer breaks into pieces when the agent is open.
+- **Review cards** opens your cards again instead of only changing the tab.
+
 ## 0.6.0
 
 - **PDFs and pages keep their place.** Switch tabs, zoom, or close the app, and you come back to the same line. Files you open stay as tabs along the top.

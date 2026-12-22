@@ -8,13 +8,14 @@ import VoiceBar from "./VoiceBar";
 import Ink from "./Ink";
 import Edge from "./Edge";
 import { chatCommand, groupChats, loadChats, saveChats, splitName, uuid, type Chat } from "../chats";
-import { api, type Track } from "../api";
+import { api, isPdf, stem, type Track } from "../api";
 import type { AgentDef } from "../settings";
 import { agentReady, pasteToAgent } from "../agentSend";
 import { NOW_FILE, agentHint } from "../viewing";
 import { BOARD_DIR } from "../board";
 import { isWindows, shq } from "../platform";
-import { saveQuiz } from "../practiceFiles";
+import { DRAFT_FILE } from "../planner";
+import { startQuiz } from "../quizRun";
 
 const NOTES_FILE = ".rhetoric/agent-notes.md";
 
@@ -207,8 +208,8 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     if (shared && agent.id === "claude" && !c.includes("--add-dir")) c += ` --add-dir ${sq(vaultPath)}`;
     // let Claude see what's open in the app (.rhetoric/now-viewing.md)
     if (agent.id === "claude" && !c.includes("--append-system-prompt")) c += ` --add-dir ${sq(`${vaultPath}/.rhetoric`)} --append-system-prompt ${sq(agentHint(vaultPath))}`;
-    // Board steps are saved without asking each time (only the board folder).
-    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq(`Edit(/${vaultPath}/${BOARD_DIR}/**)`)}`;
+    // Board steps, quizzes and schedule drafts are saved without asking each time (only those places).
+    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**"].map((p) => `Edit(/${vaultPath}/${p})`).join(","))}`;
     // OpenCode reads the same notes through an extra instructions file.
     if (isOpenCode && !c.includes("OPENCODE_CONFIG_CONTENT")) {
       const cfg = sq(
@@ -290,10 +291,10 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   const quick = [
     track?.sources && { label: "Ingest newest source", text: `Ingest the newest file in ${local(track.sources)}/ into the wiki, following the track's rules. Show me what you will change first.` },
     track?.wiki && { label: "Check the wiki", text: "Run a health check on this track's wiki: contradictions, orphan pages, missing links and concepts without a page. List the problems before fixing anything." },
-    pageRel && { label: "Quiz me on this page", text: `Ask me 5 questions, one at a time, about ${local(pageRel)}. Wait for my answer each time and tell me what I got wrong.${saveQuiz(track, local(pageRel).split("/").pop()!.replace(/\.md$/i, ""))}` },
+    pageRel && { label: "Quiz me on this page", text: "", run: () => startQuiz({ track, n: 5, topic: stem(pageRel).replace(/\.[a-z]+$/i, ""), from: `about ${local(pageRel)}${isPdf(pageRel) ? `, on the pages around the one I have open (${vaultPath.replace(/\/$/, "")}/${NOW_FILE} says which page that is)` : ""}, with a mix of easy and hard, some of them multiple choice` }) },
     pageRel && { label: "Explain what I'm looking at", text: `Read ${vaultPath.replace(/\/$/, "")}/${NOW_FILE} to see the page I have open and anything I highlighted, then explain that part simply and point me to where it comes from.` },
     pageRel && { label: "Explain this page", text: `Explain ${local(pageRel)} simply, then point me to the source pages it comes from.` },
-  ].filter(Boolean) as { label: string; text: string }[];
+  ].filter(Boolean) as { label: string; text: string; run?: () => void }[];
 
   return (
     <aside className="agent" style={width ? { width } : undefined}>
@@ -467,7 +468,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
       {mode === "agent" && quick.length > 0 && (
         <div className="agent-foot">
           {quick.map((q) => (
-            <button key={q.label} className="btn small" onClick={() => void send(q.text)}>
+            <button key={q.label} className="btn small" onClick={() => (q.run ? q.run() : void send(q.text))}>
               {q.label}
             </button>
           ))}
