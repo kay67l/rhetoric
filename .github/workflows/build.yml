@@ -3,6 +3,8 @@ name: Build
 on:
   push:
     branches: [main]
+    # The website and docs don't change the app, so they don't need 25 minutes of builds.
+    paths-ignore: [site/**, "**.md", docs/**, scripts/record-howto.cjs]
   workflow_dispatch:
 
 jobs:

@@ -93,3 +93,25 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 
   .versions .files { grid-column: 1 / -1; }
   .change { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The guide and the video */
+.video { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: 8px; background: #000; }
+.how { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 24px 40px; align-items: center; }
+.how > * { width: 100%; margin: 0; }
+.how h2 { font: 700 clamp(38px, 4.4vw, 56px)/1 var(--hand); margin: 0; }
+.first > .video { max-width: 960px; margin: 28px auto 28px max(0px, calc((100% - 1240px) / 2)); }
+.guide { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 0 56px; margin-top: 44px; }
+.toc { display: block; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding-block: 12px; font-size: 15px; }
+.toc a { display: block; min-height: 0; padding: 5px 0 5px 12px; color: var(--ink); }
+.toc .part { padding-left: 0; margin-top: 12px; font-weight: 700; }
+.guide article { max-width: 760px; }
+.guide h2 { font: 700 clamp(36px, 4vw, 50px)/1 var(--hand); margin: 56px 0 0; }
+.guide h2:first-child { margin-top: 8px; }
+.guide h3 { font-size: 21px; margin: 32px 0 8px; }
+.guide li { margin-block: 6px; }
+.guide p code, .guide li code, .guide td code { font: 14px var(--mono); background: #1f2a4414; padding: 2px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .how, .guide { grid-template-columns: minmax(0, 1fr); }
+  .toc { position: static; max-height: none; columns: 2; gap: 24px; margin-bottom: 24px; }
+  .toc a { break-inside: avoid; padding-block: 8px; }
+}

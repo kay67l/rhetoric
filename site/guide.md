@@ -1,0 +1,181 @@
+## Start here
+
+### Open your notes
+The first time you open Rhetoric, press **Open a vault** and choose a folder.
+
+- **You already use Obsidian or have Markdown notes:** choose that folder. Nothing is moved or converted, and Obsidian keeps working on it.
+- **You're starting fresh:** make an empty folder, for example "Uni", and choose it.
+
+To change folder later, press **Open another vault** at the bottom of the sidebar.
+
+### Make a Track for each course
+A Track is one course or subject. Press **+** next to "Tracks" in the sidebar, type the course name, add a semester if you want courses grouped, and press **Create Track**. Rhetoric makes these folders for you:
+
+| Folder | What goes in it |
+| --- | --- |
+| sources | Books, slides and PDFs |
+| notes | Notes and summaries |
+| questions | Practice questions, flashcards and quizzes |
+| past-questions | Past papers |
+
+If your folder already has courses in it, Rhetoric finds them. If it picks the wrong ones, press the folder button next to "Tracks" and tick the right folders. The button at the top right of a Track changes its name, its colour and which folders it uses.
+
+### Add your books
+Open the Track and press **Add books & PDFs**. The files are copied into its sources folder. The agent reads them and is told never to edit them.
+
+### Set up an agent
+The agent is the AI that answers your questions. It is a separate program that you install once and sign in to with your own account. Rhetoric never asks for a password or key.
+
+| Agent | What you need |
+| --- | --- |
+| Claude Code | A Claude Pro plan or higher |
+| Antigravity CLI | A Google account |
+| OpenCode | An account with a model provider. Some, such as OpenRouter, have free models |
+
+**Settings**, under **Agents**, shows how to install Claude Code and OpenCode on your computer. For Antigravity CLI, follow Google's own steps. In the same place you can pick your default agent.
+
+## The agent
+
+### Ask a question
+Press **Ctrl+J**, or **Ask the agent** on a Track. Choose the agent, press **Start**, and type your question at the bottom. The first time, it asks you to sign in. It works inside that Track's folder, so it can read all of that course's files.
+
+The buttons at the bottom of the panel ask common questions for you:
+
+- **Ingest newest source** turns the newest file in sources into notes.
+- **Check the wiki** looks for contradictions and missing links in your notes.
+- **Quiz me on this page** asks you five questions, one at a time.
+- **Explain what I'm looking at** explains the page you have open or the part you highlighted.
+- **Explain this page** explains the whole page and says where it came from.
+
+You can also highlight any passage and press the **Ask the agent** button that appears.
+
+### Protect your sources
+With Claude Code, press **Set up track** once per course. It points Claude at your course rules and stops it editing your sources.
+
+### Keep separate chats
+Press **Quick chat** and give the chat a name, such as "Linear algebra / Echelon form". With Claude Code you can come back later and carry on the same conversation.
+
+### Whiteboard
+Press **Board** at the top of the agent panel, then **Explain what I'm reading on the board**. The agent writes the working step by step, with equations, graphs and diagrams, beside your page. You can also ask it to put anything there, such as "solve question 2 on the board". The buttons at the top of the board switch the handwriting on or off, save the board to your notes, and clear it.
+
+### Talk to it
+Press **Turn on voice** once. It downloads about 140 MB. After that:
+
+- **Talk** listens until you pause, then sends what you said.
+- **Call** is hands-free. The agent answers out loud and then listens again. Press **End call** to stop.
+
+Your speech is turned into text on your own computer. On Linux, spoken answers need a speech program. On Fedora, run `sudo dnf install espeak-ng`.
+
+### Gemini
+Press **Gemini** at the top of the agent panel to use Google's Gemini beside your notes, signed in with your Google account. **Send this page** puts the open page, or the part you highlighted, into its message box.
+
+The **Gemini** button on a Track does more:
+
+- **Bundle this Track's notes** makes one file of all your notes that you can attach in Gemini.
+- **Import old Gemini chats** brings in past chats from a Google Takeout file.
+
+## Reading and writing
+
+### Read and edit notes
+Click any note to read it. Maths, links, tables and callouts are shown properly. **Read**, **Edit** and **Split** at the top right switch between reading, writing, and both side by side. Changes save by themselves. The panel on the right lists the headings on the page and the other notes that link to it.
+
+- **Ctrl+N** makes a new note in the current Track.
+- Type `[[` to link to another note.
+- Write maths between dollar signs, such as `$x^2$`.
+
+### Open other files
+PDFs, Word documents, PowerPoint, pictures, audio, video and code open inside the Track. They are all under **All files**. Word and PowerPoint files look best with the free LibreOffice installed. Without it you see their text only.
+
+### Search
+Press **Ctrl+K** and type. It looks through every note in the folder, or in one Track.
+
+### Write by hand with Ink
+**Ink** is paper for maths and diagrams. Write with a pen, a drawing tablet or a mouse. You get a pen, a highlighter, an eraser, three thicknesses, any colour, and lined, grid or blank paper. Scroll down for more paper.
+
+- **Use my phone** shows a code. Scan it with your phone's camera, and what you write on the phone appears on your computer. Both must be on the same Wi-Fi.
+- **Send to agent** has it read your handwriting and check your working.
+
+If the phone can't connect on Fedora, run `sudo firewall-cmd --add-port=8765-8784/tcp`. On Windows, allow Rhetoric on private networks when asked.
+
+## Practice
+
+### Make questions from your notes
+Open **Practice**, choose an agent and press **Make practice from my new notes**. It reads the notes you added or changed this week and writes questions and flashcards. It runs only when you press the button.
+
+### Answer a question
+In **Review**, press **Redo them** or **Try again**. For all your questions, open **Quizzes** and press **Practise** next to a course. Type your attempt, or press **Write it by hand**. Then:
+
+- **Hint** gives one hint, not the answer.
+- **Check with the agent** marks your attempt.
+- **Show solution** works once you have written an attempt, if the question has a solution.
+- **Save attempt** keeps it in the question's file.
+
+**Explain on the board** goes through it on the whiteboard. If you haven't attempted it yet, the agent teaches the method on a similar example instead of solving yours.
+
+### Review on a schedule
+- **Review** shows what is due today and this week.
+- **Flashcards** come back just before you would forget them. To make one yourself, write `Q:` on one line of a note and `A:` on the next.
+- **Quizzes** holds all your question banks, the quizzes you have taken and your scores.
+- **Mistakes** come back 1, 3, 7 and 21 days after you made them, until you mark them fixed.
+
+A question counts as mastered when you solve it cleanly twice, on different days.
+
+## Planning
+
+### Today
+**Today** is the first screen. It shows your plan for the day, how long until each exam, what to practise, and how each course is going. Click an item in the plan to tick it off.
+
+### Schedule
+**Schedule** shows one week. Press **+** on a day to add a study block, class or exam. **Add exam** starts a countdown. **Plan with the agent** asks the agent to fill in the week with you.
+
+### Path
+The **Path** tab on a Track is a flowchart of what to learn and in what order. Let the agent draft it, or add steps yourself with **Add step**. Click a step to mark it done, open its notes, or practise just that topic.
+
+### Focus timer
+**Focus timer** in the sidebar runs 25 minutes of work and then a 5 minute break. It stays on every screen. In **Toolkit** you can change the times, turn the sound off, or pop it out so it stays on top of other programs.
+
+## Seeing how you're doing
+
+### Mind
+**Mind** shows every note as a star, grouped by course. A star glows while you still remember the note, and greys out as it fades. Drag to turn it, scroll to zoom, and double-click a star to open the note. The play button replays how your notes grew.
+
+Switch to **Graph** for a flat map of how notes link, like the one in Obsidian. A Track's own **Mind** tab shows only that course.
+
+## Tools
+
+### Calculator and graphs
+**Toolkit** has a scientific calculator with tabs for equations, calculus, matrices, statistics and unit conversion. It understands units, such as `5 kN / 2 m^2 to kPa`, and complex numbers. Below it is a graph plotter. Type one function of x per line, then drag to move and scroll to zoom.
+
+### Labs
+**Labs** has simulations for circuits, forces, 3D shapes and graphs. The 3D surface plotter works offline. The others need the internet. Rhetoric also suggests more labs for your courses. Press **Add to my Labs** to keep one, or **Not for me** to hide it. **Add a lab** saves any web page as a lab.
+
+### Skills
+A skill teaches the agent a way of working, such as giving hints instead of answers. Open **Skills**:
+
+- **My library** lists the skills you have. Press **Use now** to try one.
+- **Discover** has ready-made study skills and searches GitHub for more.
+- **Add my own** takes a link or a file, or lets you write one.
+
+Read a skill from the internet before you use it, because the agent follows what it says.
+
+## Make it yours
+
+### Look
+In **Settings** you can choose a theme: Terminal, Whiteboard, Light, Dark, or the same as your system. You can also pick a theme colour and a background picture, with sliders to dim or blur it.
+
+### Bit
+Bit is the small robot in the corner. It reminds you when something is due and gives tips. Set **Your name** in Settings and it will greet you. Click Bit to start a focus round, get a tip, or hide it.
+
+## Keyboard shortcuts
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+K | Search |
+| Ctrl+J | Open or close the agent |
+| Ctrl+E | Switch between reading and editing |
+| Ctrl+N | New note |
+| Alt+Left, Alt+Right | Go back, go forward |
+
+## Your files
+
+Everything stays on your computer as ordinary files that any program can open. The agent you choose sends what it reads to its own company to answer you, in the same way as using that AI on the web. Rhetoric keeps your schedule, flashcard progress and named chats in a hidden `.rhetoric` folder inside your notes. Keep that folder when you move or back up your notes.

@@ -2,7 +2,7 @@
 
 A study app for Windows and Linux, built around your own Markdown files.
 
-**[Download Rhetoric](https://kay67l.github.io/rhetoric/)** for Windows, Fedora or other Linux, or read [what changed](CHANGELOG.md) in each version.
+**[Download Rhetoric](https://kay67l.github.io/rhetoric/)** for Windows, Fedora or other Linux, see [how to use it](https://kay67l.github.io/rhetoric/guide/), or read [what changed](CHANGELOG.md) in each version.
 
 - **Opens your Obsidian vault, or any Markdown folder, in place.** Nothing is copied or converted, and Obsidian keeps working on the same files.
 - **Each subject folder is a Track**, laid out as an LLM wiki: `raw/` sources, `wiki/` pages the agent maintains, `AGENTS.md` rules, `index.md` and `log.md`.
@@ -49,7 +49,7 @@ You can also pick the Track folders yourself (the folder button next to "Tracks"
 
 Inside a Track, Rhetoric looks for `raw/` (or `sources/`, `books/`), `wiki/`, `notes/`, `practice/` (or `questions/`), `AGENTS.md` (or `CLAUDE.md`, `GEMINI.md`), and `index.md` / `log.md` in the Track or its `wiki/` folder. Track names and colours can be changed in the app.
 
-Rhetoric keeps a search index and your Track colours in a hidden `.rhetoric/` folder inside the vault. Obsidian ignores it, and it can be deleted at any time.
+Rhetoric keeps its search index, your Track colours, schedule, flashcard progress and named chats in a hidden `.rhetoric/` folder inside the vault. Obsidian ignores it. Deleting it loses everything in that list except the index, which is rebuilt.
 
 Try it with the sample vault: `rhetoric examples/sample-vault`.
 
@@ -106,7 +106,7 @@ GitHub then builds and tests the Windows and Linux installers, publishes them as
 
 Each release also carries `latest.json`, a signed description of the update that the app reads from `https://github.com/kay67l/rhetoric/releases/latest/download/latest.json`. The signing key is the `TAURI_SIGNING_PRIVATE_KEY` secret of the repository.
 
-The website lives in `site/`. To see it on your computer: `node site/build.mjs`, then open `_site/index.html`.
+The website lives in `site/`. The guide is `site/guide.md`. The how-to video is recorded by `node scripts/record-howto.cjs` (needs Playwright and ffmpeg); to play it from YouTube instead, put the video's id in `site/video.json`. To see it on your computer: `node site/build.mjs`, then open `_site/index.html`.
 
 ## Licence
 

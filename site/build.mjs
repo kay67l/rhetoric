@@ -72,7 +72,7 @@ function earlier(published) {
 }
 
 function page({ title, about, root, here: at, body }) {
-  const nav = [["downloads/", "Downloads"], ["changes/", "What changed"]];
+  const nav = [["guide/", "How to use it"], ["downloads/", "Downloads"], ["changes/", "What changed"]];
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -98,6 +98,38 @@ ${body}
 </body>
 </html>
 `;
+}
+
+/** The how-to video: from YouTube once site/video.json has an id, from this site until then. */
+const youtube = JSON.parse(readFileSync(join(here, "video.json"), "utf8")).youtube;
+if (youtube && !/^[\w-]{11}$/.test(youtube)) throw new Error("site/video.json: youtube must be the 11-character video id");
+const video = (root) =>
+  youtube
+    ? `<iframe class="video" src="https://www.youtube-nocookie.com/embed/${youtube}" title="How to use Rhetoric" loading="lazy" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>`
+    : `<video class="video" controls preload="none" playsinline poster="${root}assets/how-to.webp"><source src="${root}assets/how-to.mp4" type="video/mp4"></video>`;
+
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+function guide() {
+  const text = readFileSync(join(here, "guide.md"), "utf8");
+  const heads = [...text.matchAll(/^(##|###) (.+)$/gm)].map((m) => ({ top: m[1] === "##", title: m[2] }));
+  const toc = heads.map((h) => `<a class="${h.top ? "part" : ""}" href="#${slug(h.title)}">${esc(h.title)}</a>`).join("");
+  const html = marked
+    .parse(text)
+    .replace(/<h([23])>(.*?)<\/h\1>/g, (_, n, t) => `<h${n} id="${slug(t.replace(/&#39;/g, "'").replace(/&amp;/g, "&"))}">${t}</h${n}>`)
+    .replace(/<table>/g, '<div class="scroll"><table>')
+    .replace(/<\/table>/g, "</table></div>");
+  return page({
+    title: "How to use Rhetoric",
+    about: "A guide to every feature of Rhetoric, with a video: Tracks, the agent, the whiteboard, practice, Ink, Mind and the tools.",
+    root: "../",
+    here: "guide/",
+    body: `<main class="band paper first">
+<h1>How to use Rhetoric</h1>
+<p>Watch the video for a tour of every feature, or jump to the part you need.</p>
+${video("../")}
+<div class="guide"><nav class="toc" aria-label="In this guide">${toc}</nav><article>${html}</article></div>
+</main>`,
+  });
 }
 
 const fileButton = (f, cls = "") => `<a class="get ${cls}" data-os="${f.os.toLowerCase()}" href="${esc(f.url)}"><b>${f.id === "windows" ? "Windows" : f.id === "fedora" ? "Fedora" : "Other Linux"}</b><span>${f.what.replace(/ \(.+/, "")}, ${size(f.size)}</span></a>`;
@@ -140,6 +172,10 @@ function home(versions) {
     <figure><img loading="lazy" src="assets/page.webp" width="1980" height="1230" alt="A page of notes with typeset maths, an outline and backlinks"><figcaption><h3>Leaves your files where they are</h3><p>Your notes stay as plain Markdown on your computer, and Obsidian keeps working on the same folder. Maths, links and backlinks all show.</p></figcaption></figure>
   </div>
   <p class="small">The screens show a sample set of notes.</p>
+</section>
+<section class="band how">
+  <div><h2>See how it works</h2><p>A tour of every feature, from making your first course to practising for the exam.</p><p><a href="guide/">Read the step-by-step guide</a></p></div>
+  ${video("./")}
 </section>
 <section class="band need">
   <h2>What you need</h2>
@@ -214,6 +250,7 @@ cpSync(join(here, "assets"), join(out, "assets"), { recursive: true });
 cpSync(join(here, "style.css"), join(out, "style.css"));
 write("index.html", home(versions));
 write("downloads/index.html", downloads(versions, old));
+write("guide/index.html", guide());
 write("changes/index.html", changes(versions, old));
 for (const v of versions) write(`downloads/${v.version}/index.html`, release(v, versions[0]));
 console.log(`Built _site with ${versions.length} published version(s)`);
