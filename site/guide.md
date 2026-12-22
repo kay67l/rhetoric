@@ -56,7 +56,9 @@ With Claude Code, press **Set up track** once per course. It points Claude at yo
 Press **Quick chat** and give the chat a name, such as "Linear algebra / Echelon form". With Claude Code you can come back later and carry on the same conversation.
 
 ### Whiteboard
-Press **Board** at the top of the agent panel, then **Explain what I'm reading on the board**. The agent writes the working step by step, with equations, graphs and diagrams, beside your page. You can also ask it to put anything there, such as "solve question 2 on the board". The buttons at the top of the board switch the handwriting on or off, save the board to your notes, and clear it.
+Press **Board** at the top of the agent panel, then **Explain what I'm reading on the board**. The agent writes the working step by step, with equations, graphs and diagrams, beside your page. You can also ask it to put anything there, such as "solve question 2 on the board". The buttons at the top of the board switch the handwriting on or off, save the board to your notes, and clear it. The half-circle button turns the board black or white.
+
+When the board opens beside a PDF, the PDF shrinks so you still see the whole page. Drag the edge between them to change the width.
 
 ### Talk to it
 Press **Turn on voice** once. It downloads about 140 MB. After that:
@@ -77,7 +79,7 @@ The **Gemini** button on a Track does more:
 ## Reading and writing
 
 ### Read and edit notes
-Click any note to read it. Maths, links, tables and callouts are shown properly. **Read**, **Edit** and **Split** at the top right switch between reading, writing, and both side by side. Changes save by themselves. The panel on the right lists the headings on the page and the other notes that link to it.
+Click any note to read it. Maths, links, tables and callouts are shown properly. **Read**, **Edit** and **Split** at the top right switch between reading, writing, and both side by side. Changes save by themselves. Files you open stay as tabs along the top, and each one keeps your place, even after you close Rhetoric. Press the x on a tab to close it. The panel on the right lists the headings on the page and the other notes that link to it.
 
 - **Ctrl+N** makes a new note in the current Track.
 - Type `[[` to link to another note.
@@ -93,6 +95,7 @@ Press **Ctrl+K** and type. It looks through every note in the folder, or in one 
 **Ink** is paper for maths and diagrams. Write with a pen, a drawing tablet or a mouse. You get a pen, a highlighter, an eraser, three thicknesses, any colour, and lined, grid or blank paper. Scroll down for more paper.
 
 - **Use my phone** shows a code. Scan it with your phone's camera, and what you write on the phone appears on your computer. Both must be on the same Wi-Fi.
+- **Ink beside a page:** press **Ctrl+J**, then **Ink** at the top of the panel, to write while you read.
 - **Send to agent** has it read your handwriting and check your working.
 
 If the phone can't connect on Fedora, run `sudo firewall-cmd --add-port=8765-8784/tcp`. On Windows, allow Rhetoric on private networks when asked.
@@ -115,8 +118,8 @@ In **Review**, press **Redo them** or **Try again**. For all your questions, ope
 ### Review on a schedule
 - **Review** shows what is due today and this week.
 - **Flashcards** come back just before you would forget them. To make one yourself, write `Q:` on one line of a note and `A:` on the next.
-- **Quizzes** holds all your question banks, the quizzes you have taken and your scores.
-- **Mistakes** come back 1, 3, 7 and 21 days after you made them, until you mark them fixed.
+- **Quizzes** holds all your question banks, the quizzes you have taken and your scores. Inside a Track, **Mark it** has the agent mark a quiz that has no marks yet.
+- **Mistakes** lists the flashcards you missed and the questions you got wrong. A missed card leaves the list once you get it right on a later day. A question comes back 1, 3, 7 and 21 days after the mistake. **Explain** and **Review them with the agent** help you see what went wrong.
 
 A question counts as mastered when you solve it cleanly twice, on different days.
 
@@ -161,7 +164,7 @@ Read a skill from the internet before you use it, because the agent follows what
 ## Make it yours
 
 ### Look
-In **Settings** you can choose a theme: Terminal, Whiteboard, Light, Dark, or the same as your system. You can also pick a theme colour and a background picture, with sliders to dim or blur it.
+In **Settings** you can choose a theme: Terminal, Whiteboard, Blackboard, Light, Dark, or the same as your system. You can also pick a theme colour and a background picture, with sliders to dim or blur it.
 
 ### Bit
 Bit is the small robot in the corner. It reminds you when something is due and gives tips. Set **Your name** in Settings and it will greet you. Click Bit to start a focus round, get a tip, or hide it.
