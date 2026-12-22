@@ -186,7 +186,6 @@ export default function MindGraph({ tracks, current, focusRel, refreshKey, onOpe
     const css = getComputedStyle(document.documentElement);
     const col = (v: string, fb: string) => css.getPropertyValue(v).trim() || fb;
     const theme = {
-      line: col("--line", "#ddd"),
       text: col("--text", "#222"),
       muted: col("--faint", "#999"),
       accent: col("--accent", "#5b7cfa"),
@@ -249,6 +248,7 @@ export default function MindGraph({ tracks, current, focusRel, refreshKey, onOpe
     let drag: { node?: Node; sx: number; sy: number; gx: number; gy: number; rot0: number; rotate: boolean; moved: boolean; lx: number; ly: number } | null = null;
     let fling = { vx: 0, vy: 0 };
     let dirty = true;
+    let resized = false; // the pane changed width: fit again unless the reader moved the view
     let raf = 0;
     let alive = true;
 
@@ -260,6 +260,7 @@ export default function MindGraph({ tracks, current, focusRel, refreshKey, onOpe
       el.style.width = `${r.width}px`;
       el.style.height = `${r.height}px`;
       dirty = true;
+      resized = true;
     };
     size();
     const W = () => el.width / (window.devicePixelRatio || 1);
@@ -306,6 +307,35 @@ export default function MindGraph({ tracks, current, focusRel, refreshKey, onOpe
       return best;
     };
 
+    const shownName = (n: Node) => (n.title.length > 42 ? `${n.title.slice(0, 40)}…` : n.title);
+    const widths = new Map<string, number>(); // width of each name at 12 px
+    const byLinks = [...nodes].sort((a, b) => b.degree - a.degree || a.title.localeCompare(b.title));
+    /** Names are placed most-linked first, and one that would print over another is left out. */
+    const namesWithRoom = (near: Set<Node> | null) => {
+      const placed: [number, number, number, number][] = [];
+      const room = new Set<Node>();
+      const c = Math.cos(v.rot);
+      const sn = Math.sin(v.rot);
+      const px = 12 * Math.max(1, v.k / 1.6); // the size names are drawn at, on screen
+      ctx.font = '12px Inter, Cantarell, "Noto Sans", sans-serif';
+      const order = hover ? [hover, ...byLinks.filter((n) => near!.has(n))] : byLinks;
+      for (const n of order) {
+        if (!visible.has(n)) continue;
+        const name = shownName(n);
+        let w = widths.get(name);
+        if (w === undefined) widths.set(name, (w = ctx.measureText(name).width));
+        w = (w * px) / 12;
+        const x = W() / 2 + v.x + (n.x! * c - n.y! * sn) * v.k;
+        const y = H() / 2 + v.y + (n.x! * sn + n.y! * c) * v.k + radius(n) * v.k + 4;
+        const box: [number, number, number, number] = [x - w / 2 - 4, y - 2, x + w / 2 + 4, y + px * 1.2 + 2];
+        if (box[2] < 0 || box[0] > W() || box[3] < 0 || box[1] > H()) continue;
+        if (n !== hover && placed.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
+        placed.push(box);
+        room.add(n);
+      }
+      return room;
+    };
+
     const draw = () => {
       const st = s.current;
       const dpr = window.devicePixelRatio || 1;
@@ -316,12 +346,13 @@ export default function MindGraph({ tracks, current, focusRel, refreshKey, onOpe
       ctx.rotate(v.rot);
 
       const near = hover ? neighbours.get(hover)! : null;
+      const roomy = namesWithRoom(near);
       // Ease each node's fade toward its target: smooth hover like Obsidian.
       let moving = false;
       const fadeLabelFrom = 0.55 + st.textFade * 1.9; // zoom level where names start to show
       for (const n of nodes) {
         const target = !hover || n === hover || near!.has(n) ? 1 : 0.12;
-        const lt = n === hover || (near?.has(n) ?? false) ? 1 : hover ? 0 : Math.max(0, Math.min(1, (v.k - fadeLabelFrom) / 0.5));
+        const lt = !roomy.has(n) ? 0 : n === hover || (near?.has(n) ?? false) ? 1 : hover ? 0 : Math.max(0, Math.min(1, (v.k - fadeLabelFrom) / 0.5));
         n.alpha += (target - n.alpha) * 0.18;
         n.label += (lt - n.label) * 0.18;
         if (Math.abs(target - n.alpha) > 0.01 || Math.abs(lt - n.label) > 0.01) moving = true;
@@ -334,7 +365,7 @@ export default function MindGraph({ tracks, current, focusRel, refreshKey, onOpe
         if (!visible.has(l.s) || !visible.has(l.t)) continue;
         const lit = hover && (l.s === hover || l.t === hover);
         ctx.globalAlpha = lit ? 0.9 : Math.min(l.s.alpha, l.t.alpha) * 0.55;
-        ctx.strokeStyle = lit ? theme.accent : theme.line;
+        ctx.strokeStyle = lit ? theme.accent : theme.muted;
         ctx.lineWidth = lit ? lw * 1.6 : lw;
         ctx.beginPath();
         ctx.moveTo(l.s.x!, l.s.y!);
@@ -380,7 +411,7 @@ export default function MindGraph({ tracks, current, focusRel, refreshKey, onOpe
         ctx.save();
         ctx.translate(n.x!, n.y!);
         ctx.rotate(-v.rot);
-        const name = n.title.length > 42 ? `${n.title.slice(0, 40)}…` : n.title;
+        const name = shownName(n);
         if (n === hover) {
           const w = ctx.measureText(name).width + 10 / v.k;
           ctx.globalAlpha = 0.9;
@@ -414,6 +445,10 @@ export default function MindGraph({ tracks, current, focusRel, refreshKey, onOpe
         } else v[key] = goal[key];
       }
       const simMoving = sim.alpha() > sim.alphaMin();
+      if (resized) {
+        resized = false;
+        if (!touched && !simMoving) fit(true);
+      }
       if (simMoving || viewMoving || dirty) {
         const fading = draw();
         dirty = fading;

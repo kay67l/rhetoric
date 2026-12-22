@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Eraser, PenLine, Presentation, Save, Sparkles, X } from "lucide-react";
+import { Contrast, Eraser, PenLine, Presentation, Save, Sparkles, X } from "lucide-react";
 import { api, type Track } from "../api";
 import { ON_BOARD } from "../board";
+import { turnBoard, useBoardFace } from "../boardFace";
 import { renderMarkdown } from "../markdown";
 import { NOW_FILE } from "../viewing";
 
@@ -48,6 +49,7 @@ interface Props {
 export default function AgentBoard({ text, vaultPath, track, onAsk, onClose, onToast }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const prev = useRef<{ text: string; n: number }>({ text: "", n: 0 });
+  const face = useBoardFace();
   const [hand, setHand] = useState(() => localStorage.getItem("rhetoric.boardHand") !== "off");
 
   useEffect(() => {
@@ -97,7 +99,7 @@ export default function AgentBoard({ text, vaultPath, track, onAsk, onClose, onT
   };
 
   return (
-    <section className={`agent-board ${hand ? "hand" : ""}`}>
+    <section className={`agent-board ${face} ${hand ? "hand" : ""}`}>
       <div className="board-head">
         <Presentation size={16} /> <b>Board</b>
         <span className="board-live" title="Updates as the agent writes">
@@ -113,6 +115,9 @@ export default function AgentBoard({ text, vaultPath, track, onAsk, onClose, onT
           }}
         >
           <PenLine size={15} />
+        </button>
+        <button className="icon-btn" title={face === "black" ? "Turn it into a whiteboard" : "Turn it into a blackboard"} onClick={turnBoard}>
+          <Contrast size={15} />
         </button>
         <button className="icon-btn" title="Save this board to your notes" disabled={!text.trim()} onClick={() => void save()}>
           <Save size={15} />

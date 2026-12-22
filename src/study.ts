@@ -9,6 +9,8 @@ export interface ReviewState {
   reps: number;
   lapses: number;
   last?: string;
+  /** The day it was last answered "Again"; empty once it was right on a later day. */
+  missed?: string;
 }
 
 export type Reviews = Record<string, ReviewState>;
@@ -41,8 +43,10 @@ export function grade(prev: ReviewState | undefined, g: Grade, day = today()): R
     s.reps = 0;
     s.lapses += 1;
     s.interval = 0; // see it again today
+    s.missed = day;
   } else {
     s.reps += 1;
+    if (s.lapses && (s.missed ?? s.last ?? "") < day) s.missed = "";
     if (s.reps === 1) s.interval = g === "easy" ? 3 : 1;
     else if (s.reps === 2) s.interval = g === "hard" ? 3 : 6;
     else s.interval = Math.round(s.interval * (g === "hard" ? 1.2 : g === "easy" ? s.ease * 1.3 : s.ease));

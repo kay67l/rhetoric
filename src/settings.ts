@@ -1,7 +1,7 @@
 import { isWindows } from "./platform";
 import type { Look } from "./appearance";
 
-export type Theme = "terminal" | "board" | "system" | "light" | "dark";
+export type Theme = "terminal" | "board" | "blackboard" | "system" | "light" | "dark";
 
 export interface AgentDef {
   id: string;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, ArrowRight, BookOpen, Bot, Columns2, Menu, Pencil, Search } from "lucide-react";
@@ -29,6 +29,11 @@ import { FloatingTimer } from "./components/FocusTimer";
 import StatusLine from "./components/StatusLine";
 import ReviewReminder from "./components/ReviewReminder";
 import { setViewing, watchSelection } from "./viewing";
+import { followSection, openPlaces } from "./place";
+import { pdfsChanged } from "./pdfDocs";
+import OpenFiles from "./components/OpenFiles";
+import SafeArea from "./components/SafeArea";
+import Edge, { useWidth } from "./components/Edge";
 import { ON_BOARD, onBoard } from "./board";
 import { DEFAULT_LOOK, applyLook, loadBackground, type Look } from "./appearance";
 import Buddy from "./components/Buddy";
@@ -54,8 +59,8 @@ function useTheme(theme: Settings["theme"], look: Look) {
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
-      const dark = theme === "terminal" || theme === "dark" || (theme === "system" && mq.matches); // "board" is light
-      document.documentElement.dataset.look = theme === "terminal" ? "dev" : theme === "board" ? "board" : "classic";
+      const dark = theme === "terminal" || theme === "dark" || theme === "blackboard" || (theme === "system" && mq.matches); // "board" is light
+      document.documentElement.dataset.look = theme === "terminal" ? "dev" : theme === "board" ? "board" : theme === "blackboard" ? "board-dark" : "classic";
       document.documentElement.dataset.theme = dark ? "dark" : "light";
       applyLook(look, !!pic);
     };
@@ -66,15 +71,28 @@ function useTheme(theme: Settings["theme"], look: Look) {
   return look.bgOn && pic ? pic : null;
 }
 
+/** Somewhere the reader has been, for Back and Forward. */
+interface Stop {
+  view: View;
+  rel?: string;
+  track?: string;
+}
+const MAX_OPEN = 12;
+const openFilesKey = (vault: string) => `rhetoric.open:${vault}`;
+
 export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const [vault, setVault] = useState<VaultInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<View>("today");
+  const [view, showView] = useState<View>("today");
   const [trackId, setTrackId] = useState<string | null>(null);
-  const [trackTab, setTrackTab] = useState<Tab>("overview");
-  const [hist, setHist] = useState<{ stack: string[]; i: number }>({ stack: [], i: -1 });
+  const [hist, setHist] = useState<{ stack: Stop[]; i: number }>({ stack: [{ view: "today" }], i: 0 });
+  const [openRel, setOpenRel] = useState<string | null>(null);
+  const [openFiles, setOpenFiles] = useState<string[]>([]);
+  const content = useRef<HTMLDivElement>(null);
+  const [pageWidth, setPageWidth] = useWidth("page"); // beside the board
+  const [panelWidth, setPanelWidth] = useWidth("panel");
   const [mode, setMode] = useState<Mode>("read");
   const [agentOpen, setAgentOpen] = useState(false);
   const [inject, setInject] = useState<{ text: string; n: number } | null>(null);
@@ -119,7 +137,6 @@ export default function App() {
     saveSettings(s);
   };
 
-  const openRel = hist.i >= 0 ? hist.stack[hist.i] : null;
   const track = useMemo(() => vault?.tracks.find((t) => t.id === trackId), [vault, trackId]);
 
   const showToast = useCallback((msg: string) => {
@@ -132,10 +149,17 @@ export default function App() {
     setError(null);
     try {
       const info = await api.openVault(path);
+      openPlaces(info.path);
       setVault(info);
-      setView("today");
+      showView("today");
+      setOpenRel(null);
       setTrackId(info.tracks[0]?.id ?? null);
-      setHist({ stack: [], i: -1 });
+      setHist({ stack: [{ view: "today" }], i: 0 });
+      try {
+        setOpenFiles(JSON.parse(localStorage.getItem(openFilesKey(info.path)) ?? "[]"));
+      } catch {
+        setOpenFiles([]);
+      }
       setSettingsState((s) => {
         const next = { ...s, lastVault: path };
         saveSettings(next);
@@ -165,6 +189,7 @@ export default function App() {
   // Files changed on disk (Obsidian, the agent, Syncthing): refresh views.
   useEffect(() => {
     const un = listen<string[]>("vault://changed", (e) => {
+      pdfsChanged(e.payload);
       setChanged((c) => ({ rels: e.payload, n: c.n + 1 }));
       setRefreshKey((k) => k + 1);
       api.rescan().then(setVault).catch(() => undefined);
@@ -174,37 +199,76 @@ export default function App() {
     };
   }, []);
 
+  /** Show a place without adding it to the history. */
+  const show = (s: Stop) => {
+    if (s.track) setTrackId(s.track);
+    if (s.rel) setOpenRel(s.rel);
+    showView(s.view);
+  };
+  const visit = useCallback((s: Stop) => {
+    show(s);
+    setHist((h) => {
+      const now = h.stack[h.i];
+      if (now.view === s.view && now.rel === s.rel && now.track === s.track) return h;
+      const stack = [...h.stack.slice(0, h.i + 1), s].slice(-100);
+      return { stack, i: stack.length - 1 };
+    });
+  }, []);
+  const setView = (v: View) => visit({ view: v });
+
   const openPage = useCallback(
     (rel: string) => {
       if (!vault) return;
-      const t = trackOf(vault.tracks, rel);
-      if (t) setTrackId(t.id);
-      setHist((h) => {
-        const stack = [...h.stack.slice(0, h.i + 1), rel];
-        return { stack, i: stack.length - 1 };
+      setOpenFiles((fs) => {
+        if (fs.includes(rel)) return fs;
+        return [...fs, rel].slice(-MAX_OPEN);
       });
-      setView("page");
+      visit({ view: "page", rel, track: trackOf(vault.tracks, rel)?.id });
     },
-    [vault],
+    [vault, visit],
   );
+  useEffect(() => {
+    if (vault) localStorage.setItem(openFilesKey(vault.path), JSON.stringify(openFiles));
+  }, [vault?.path, openFiles]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const goTrack = (id: string, tab: Tab = "overview", intent?: Omit<PracticeIntent, "n">) => {
-    setTrackId(id);
-    setTrackTab(tab);
+  const closeFile = (rel: string) => {
+    const i = openFiles.indexOf(rel);
+    const left = openFiles.filter((f) => f !== rel);
+    setOpenFiles(left);
+    if (view !== "page" || openRel !== rel) return;
+    const next = left[Math.min(i, left.length - 1)];
+    if (next) openPage(next);
+    else visit(track ? { view: "track", track: track.id } : { view: "today" });
+  };
+
+  // A Track opens on the tab it was left on.
+  const lastTab = useRef(new Map<string, Tab>());
+  const goTrack = (id: string, tab?: Tab, intent?: Omit<PracticeIntent, "n">) => {
+    if (tab) lastTab.current.set(id, tab);
     setPracticeIntent(intent ? { ...intent, n: Date.now() } : null);
-    setView("track");
+    visit({ view: "track", track: id });
   };
 
-  const back = () => {
-    if (view === "page" && hist.i > 0) setHist((h) => ({ ...h, i: h.i - 1 }));
-    else if (view === "page") setView(track ? "track" : "today");
+  const step = (by: number) => {
+    const s = hist.stack[hist.i + by];
+    if (!s) return;
+    setHist((h) => ({ ...h, i: h.i + by }));
+    show(s);
+    if (s.view === "page" && s.rel) setOpenFiles((fs) => (fs.includes(s.rel!) ? fs : [...fs, s.rel!].slice(-MAX_OPEN)));
   };
-  const forward = () => {
-    if (hist.i < hist.stack.length - 1) {
-      setHist((h) => ({ ...h, i: h.i + 1 }));
-      setView("page");
-    }
-  };
+  const back = () => step(-1);
+  const forward = () => step(1);
+
+  // Sections other than files keep their scroll position too.
+  const [section, setSection] = useState("");
+  useLayoutEffect(() => {
+    if (view !== "track") setSection(view); // a Track says which of its tabs is showing, see onTab
+  }, [view]);
+  useLayoutEffect(() => {
+    const el = content.current;
+    if (!el || !section || section === "page") return;
+    return followSection(el, section);
+  }, [section, vault?.path]);
 
   const askAgent = (raw: string, t?: Track) => {
     const demo = (window as unknown as { __rhetoricDemo?: boolean }).__rhetoricDemo;
@@ -290,12 +354,12 @@ export default function App() {
         onChangeVault={pickVault}
         onNewTrack={() => setNewTrack(true)}
       />
-      <main className="main">
+      <main className="main" style={board && pageWidth ? { flexBasis: pageWidth } : undefined}>
         <div className="topbar">
           <button className="icon-btn menu-btn" onClick={() => setNavOpen(true)} title="Menu">
             <Menu size={18} />
           </button>
-          <button className="icon-btn" onClick={back} title="Back (Alt+Left)">
+          <button className="icon-btn" onClick={back} title="Back (Alt+Left)" disabled={hist.i <= 0}>
             <ArrowLeft size={17} />
           </button>
           <button className="icon-btn" onClick={forward} title="Forward (Alt+Right)" disabled={hist.i >= hist.stack.length - 1}>
@@ -323,7 +387,9 @@ export default function App() {
             <Bot size={17} />
           </button>
         </div>
-        <div className="content">
+        <OpenFiles files={openFiles} current={view === "page" ? openRel : null} tracks={vault.tracks} onOpen={openPage} onClose={closeFile} />
+        <div className="content" ref={content}>
+          <SafeArea on={`${view}:${view === "page" ? openRel : trackId}`}>
           {view === "today" && (
             <Today vault={vault} refreshKey={refreshKey} onNewTrack={() => setNewTrack(true)} onTrack={(id) => goTrack(id)} onOpen={openPage} onPractice={() => setView("practice")} onSchedule={() => setView("schedule")} />
           )}
@@ -340,7 +406,7 @@ export default function App() {
           )}
           {view === "schedule" && <Schedule tracks={vault.tracks} vaultPath={vault.path} refreshKey={refreshKey} onAsk={(p) => askAgent(p)} />}
           {view === "mind" && (
-            <div className="graph-page">
+            <div className={`graph-page ${mindMode === "graph" ? "flat" : ""}`}>
               <div className="segmented mind-mode">
                 <button className={mindMode === "brain" ? "on" : ""} onClick={() => setMindMode("brain")}>
                   Brain
@@ -383,7 +449,12 @@ export default function App() {
             <TrackHome
               track={track}
               tracks={vault.tracks}
-              initialTab={trackTab}
+              key={track.id}
+              initialTab={lastTab.current.get(track.id)}
+              onTab={(t, folder) => {
+                lastTab.current.set(track.id, t);
+                setSection(`track:${track.id}:${t}:${folder}`);
+              }}
               practiceIntent={practiceIntent}
               onToast={showToast}
               refreshKey={refreshKey}
@@ -396,6 +467,7 @@ export default function App() {
           )}
           {view === "page" && openRel && (
             <PageView
+              key={openRel}
               rel={openRel}
               track={track}
               mode={mode}
@@ -406,8 +478,10 @@ export default function App() {
             />
           )}
           {view === "settings" && <SettingsView settings={settings} vaultPath={vault.path} onChange={setSettings} />}
+          </SafeArea>
         </div>
         <StatusLine vaultPath={vault.path} track={view === "track" || view === "page" ? track : undefined} openRel={view === "page" ? openRel : null} agentOpen={agentOpen} onAgent={() => setAgentOpen((a) => !a)} />
+        {board && <Edge side="right" min={260} max={() => window.innerWidth - (agentOpen ? 700 : 400)} onWidth={setPageWidth} />}
       </main>
       {board && (
         <AgentBoard
@@ -422,6 +496,10 @@ export default function App() {
       {agentOpen && (
         <AgentPanel
           boardOpen={board}
+          width={panelWidth}
+          onWidth={setPanelWidth}
+          refreshKey={refreshKey}
+          onAsk={askAgent}
           track={view === "schedule" ? undefined : track}
           vaultPath={vault.path}
           agents={settings.agents}

@@ -1,6 +1,6 @@
 [package]
 name = "rhetoric"
-version = "0.5.2"
+version = "0.6.0"
 description = "Rhetoric: study tracks with an AI agent"
 authors = ["Rhetoric contributors"]
 edition = "2024"

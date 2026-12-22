@@ -136,6 +136,9 @@ void main(){
   gl_FragColor = vec4(c * a, a);
 }`;
 
+/** "MATH 140 Algebra" is "MATH 140" where there is little room. */
+const shortName = (name: string) => /^[A-Za-z]{2,5}[ -]?\d{2,4}[A-Za-z]?/.exec(name)?.[0] ?? (name.length > 14 ? `${name.slice(0, 13)}…` : name);
+
 interface Props {
   tracks: Track[];
   refreshKey: number;
@@ -394,18 +397,23 @@ export default function MindBrain({ tracks, refreshKey, onOpen }: Props) {
     };
     update();
 
+    let measured = 0; // when the panels around the brain were last measured
     const resize = () => {
       const w = el.clientWidth, h = el.clientHeight;
       renderer.setSize(w, h, false);
       renderer.domElement.style.width = `${w}px`;
       renderer.domElement.style.height = `${h}px`;
       camera.aspect = w / Math.max(1, h);
+      // In a narrow pane, widen the view so the whole brain still fits across.
+      const wide = Math.max(1, 1.3 / camera.aspect);
+      camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(21)) * wide));
       // keep the brain clear of the track list on the left
       const shift = w > 900 ? Math.min(150, w * 0.1) : 0;
       camera.setViewOffset(w, h, -shift, 0, w, h);
       camera.updateProjectionMatrix();
       // sizes are in pixels as seen from the starting distance
-      uniforms.uPx.value = 3.4 * Math.min(2, window.devicePixelRatio || 1) * Math.max(0.6, h / 900);
+      uniforms.uPx.value = 3.4 * Math.min(2, window.devicePixelRatio || 1) * Math.max(0.6, h / 900 / Math.sqrt(wide));
+      measured = 0;
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -441,30 +449,42 @@ export default function MindBrain({ tracks, refreshKey, onOpen }: Props) {
 
     // labels follow the Track centres
     const tmp = new THREE.Vector3();
+    let taken: { l: number; r: number; t: number; b: number }[] = [];
     const placeLabels = () => {
       const box = labels.current;
       if (!box) return;
       const w = el.clientWidth, h = el.clientHeight;
-      const pos: { x: number; y: number; w: number; vis: boolean }[] = [];
-      model.clusters.forEach((c, i) => {
+      if (performance.now() - measured > 600) {
+        measured = performance.now();
+        const o = el.getBoundingClientRect();
+        taken = [...box.parentElement!.querySelectorAll(".m3-head, .m3-stats, .m3-tracks, .m3-legend, .m3-time, .mind-mode"), ...document.querySelectorAll(".mind-mode")]
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.width > 0)
+          .map((r) => ({ l: r.left - o.left - 4, r: r.right - o.left + 4, t: r.top - o.top - 2, b: r.bottom - o.top + 2 }));
+      }
+      const put: { l: number; r: number; t: number; b: number }[] = [];
+      const hits = (q: (typeof put)[number], list: typeof put) => list.find((p) => q.l < p.r && q.r > p.l && q.t < p.b && q.b > p.t);
+      const names = model.clusters.map((c, i) => {
         const lab = box.children[i] as HTMLElement | undefined;
-        if (!lab) return;
         tmp.copy(c.centre).add(new THREE.Vector3(0, 0.13, 0)).applyMatrix4(group.matrixWorld).project(camera);
-        const vis = tmp.z < 1 && model.stars.some((s) => s.track === i && s.mtime <= live.current.at);
-        pos[i] = { x: ((tmp.x + 1) / 2) * w, y: ((1 - tmp.y) / 2) * h, w: lab.offsetWidth, vis };
-        lab.style.opacity = vis ? (live.current.focus === null || live.current.focus === i ? "1" : "0.25") : "0";
+        const vis = !!lab && tmp.z < 1 && Math.abs(tmp.x) < 1.05 && model.stars.some((s) => s.track === i && s.mtime <= live.current.at);
+        return { i, lab, vis, x: ((tmp.x + 1) / 2) * w, y: ((1 - tmp.y) / 2) * h };
       });
-      // nudge labels apart so names don't print over each other
-      const order = pos.map((_, i) => i).filter((i) => pos[i]?.vis).sort((a, b) => pos[a].y - pos[b].y);
-      for (let a = 0; a < order.length; a++)
-        for (let b = 0; b < a; b++) {
-          const A = pos[order[a]], B = pos[order[b]];
-          if (Math.abs(A.x - B.x) < (A.w + B.w) / 2 + 6 && Math.abs(A.y - B.y) < 17) A.y = B.y + 17;
-        }
-      pos.forEach((p, i) => {
-        const lab = box.children[i] as HTMLElement | undefined;
-        if (lab && p) lab.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
-      });
+      names.sort((a, b) => a.y - b.y);
+      for (const n of names) {
+        if (!n.lab) continue;
+        const lw = n.lab.offsetWidth, lh = n.lab.offsetHeight;
+        const x = Math.max(lw / 2 + 4, Math.min(w - lw / 2 - 4, n.x)); // never cut off at the side
+        const at = (y: number) => ({ l: x - lw / 2, r: x + lw / 2, t: y - lh, b: y });
+        // Below another name rather than over it; not shown at all over the panels.
+        let y = n.y;
+        for (let o = hits(at(y), put), k = 0; o && k < 12; o = hits(at(y), put), k++) y = o.b + lh + 1;
+        const show = n.vis && !hits(at(y), taken) && y < h;
+        if (show) put.push(at(y));
+        n.lab.style.opacity = show ? (live.current.focus === null || live.current.focus === n.i ? "1" : "0.25") : "0";
+        n.lab.style.pointerEvents = show ? "" : "none";
+        n.lab.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+      }
     };
 
     let raf = 0;
@@ -545,11 +565,13 @@ export default function MindBrain({ tracks, refreshKey, onOpen }: Props) {
       <div className="m3-labels" ref={labels}>
         {model?.clusters.map((c, i) => (
           <button key={c.id} style={{ color: c.css }} onClick={() => setFocus(focus === i ? null : i)}>
-            {c.name}
+            <span className="m3-long">{c.name}</span>
+            <span className="m3-short">{shortName(c.name)}</span>
           </button>
         ))}
       </div>
 
+      <div className="m3-top">
       <div className="m3-head">
         <small>mind map</small>
         <h1>Your mind</h1>
@@ -565,6 +587,7 @@ export default function MindBrain({ tracks, refreshKey, onOpen }: Props) {
           <div><b>{stats.across}</b><span>links across</span></div>
         </div>
       )}
+      </div>
 
       {stats && (
         <div className="m3-tracks">
@@ -590,38 +613,38 @@ export default function MindBrain({ tracks, refreshKey, onOpen }: Props) {
         </div>
       )}
 
-      <div className="m3-legend">
-        <span><i className="dot grey" /> fading</span>
-        <span><i className="dot lit" /> holding</span>
-        <span><i className="star" /> hub or mastered</span>
-        <span className="m3-help">drag to turn · scroll to zoom · right-drag to move · double-click a star</span>
-      </div>
-
-      <div className="m3-zoom">
-        <button onClick={() => api3.current?.zoom(1.2)} title="Zoom out"><Minus size={14} /></button>
-        <button onClick={() => api3.current?.reset()} title="Reset view"><Maximize2 size={13} /></button>
-        <button onClick={() => api3.current?.zoom(0.83)} title="Zoom in"><Plus size={14} /></button>
-      </div>
-
-      {model && (
-        <div className="m3-time">
-          <button className="m3-play" onClick={() => setPlaying((p) => !p)} title={playing ? "Pause" : "Replay how your mind grew"}>
-            {playing ? <Pause size={14} /> : <Play size={14} />}
-          </button>
-          <div className="m3-track-line">
-            <input type="range" min={model.minTime} max={now} step={DAY / 4} value={Math.min(at, now)} onChange={(e) => (setPlaying(false), setAt(+e.target.value))} />
-            <div className="m3-months">
-              {months.map((m) => (
-                <span key={m.t} style={{ left: `${((m.t - model.minTime) / span) * 100}%` }}>{m.label}</span>
-              ))}
-            </div>
-          </div>
-          <div className="m3-when">
-            <b>{isToday ? "Today" : new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</b>
-            <span>{isToday ? "drag to go back" : <button onClick={() => setAt(now)}>back to today</button>}</span>
+      <div className="m3-foot">
+        <div className="m3-legend">
+          <span><i className="dot grey" /> fading</span>
+          <span><i className="dot lit" /> holding</span>
+          <span><i className="star" /> hub or mastered</span>
+          <span className="m3-help">drag to turn · scroll to zoom · right-drag to move · double-click a star</span>
+          <div className="m3-zoom">
+            <button onClick={() => api3.current?.zoom(1.2)} title="Zoom out"><Minus size={14} /></button>
+            <button onClick={() => api3.current?.reset()} title="Reset view"><Maximize2 size={13} /></button>
+            <button onClick={() => api3.current?.zoom(0.83)} title="Zoom in"><Plus size={14} /></button>
           </div>
         </div>
-      )}
+        {model && (
+          <div className="m3-time">
+            <button className="m3-play" onClick={() => setPlaying((p) => !p)} title={playing ? "Pause" : "Replay how your mind grew"}>
+              {playing ? <Pause size={14} /> : <Play size={14} />}
+            </button>
+            <div className="m3-track-line">
+              <input type="range" min={model.minTime} max={now} step={DAY / 4} value={Math.min(at, now)} onChange={(e) => (setPlaying(false), setAt(+e.target.value))} />
+              <div className="m3-months">
+                {months.map((m) => (
+                  <span key={m.t} style={{ left: `${((m.t - model.minTime) / span) * 100}%` }}>{m.label}</span>
+                ))}
+              </div>
+            </div>
+            <div className="m3-when">
+              <b>{isToday ? "Today" : new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</b>
+              <span>{isToday ? "drag to go back" : <button onClick={() => setAt(now)}>back to today</button>}</span>
+            </div>
+          </div>
+        )}
+      </div>
       {!model && <div className="m3-loading">Mapping your vault…</div>}
     </div>
   );

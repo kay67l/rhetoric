@@ -5,6 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "@fontsource-variable/caveat";
+import "@fontsource/caveat-brush";
 import "./styles.css";
 import App from "./App";
 import { TimerWindow } from "./components/FocusTimer";

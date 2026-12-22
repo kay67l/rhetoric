@@ -7,7 +7,7 @@ export const BOARD_DIR = ".rhetoric/board";
 const absBoard = (vaultPath: string) => `${vaultPath.replace(/[\\/]$/, "")}/${BOARD_DIR}`;
 
 const FORMAT =
-  "Use Markdown, LaTeX for maths ($...$ inline, $$...$$ on its own line), ```mermaid blocks for flowcharts, and inline <svg viewBox=\"...\"> for graphs, geometry, vectors and circuits";
+  "Use Markdown, LaTeX for maths ($...$ inline, $$...$$ on its own line), ```mermaid blocks (flowchart TD, short labels) for flowcharts, and inline <svg viewBox=\"...\"> for graphs, geometry, vectors and circuits";
 
 /** Standing rules, read by the agent when it starts. */
 export function boardRules(vaultPath: string) {

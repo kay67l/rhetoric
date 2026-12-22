@@ -67,9 +67,16 @@ function splitFrontmatter(text: string): { body: string; properties: [string, st
 
 export function renderMarkdown(text: string): Rendered {
   const { body, properties } = splitFrontmatter(text);
-  const raw = md.parse(body) as string;
+  // Each top-level block carries the source line it starts on, so a note can be
+  // reopened at the same line, in Read or in Edit.
+  let line = text.slice(0, text.length - body.length).split("\n").length - 1;
+  let raw = "";
+  for (const token of md.lexer(body)) {
+    raw += (md.parser([token]) as string).replace(/^(\s*<[a-z][a-z0-9]*)/i, `$1 data-line="${line}"`);
+    line += token.raw.split("\n").length - 1;
+  }
   const html = DOMPurify.sanitize(raw, {
-    ADD_ATTR: ["data-wikilink", "data-embed", "target"],
+    ADD_ATTR: ["data-wikilink", "data-embed", "data-line", "target"],
   });
   return { html, properties };
 }

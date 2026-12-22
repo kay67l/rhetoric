@@ -1,6 +1,7 @@
 import type { Settings, Theme } from "../settings";
 import { DEFAULT_AGENTS } from "../settings";
 import { useEffect, useRef, useState } from "react";
+import { followThemeFace } from "../boardFace";
 import { ACCENTS, DEFAULT_LOOK, loadBackground, saveBackground, type Look } from "../appearance";
 
 function LookSettings({ look, onLook }: { look: Look; onLook: (l: Look) => void }) {
@@ -78,7 +79,10 @@ function LookSettings({ look, onLook }: { look: Look; onLook: (l: Look) => void 
 }
 
 export default function SettingsView({ settings, vaultPath, onChange }: { settings: Settings; vaultPath: string; onChange: (s: Settings) => void }) {
-  const setTheme = (theme: Theme) => onChange({ ...settings, theme });
+  const setTheme = (theme: Theme) => {
+    if (theme === "board" || theme === "blackboard") followThemeFace();
+    onChange({ ...settings, theme });
+  };
   return (
     <div className="page-wrap" style={{ maxWidth: 720 }}>
       <div className="hero">
@@ -95,7 +99,7 @@ export default function SettingsView({ settings, vaultPath, onChange }: { settin
 
       <div className="section-title">Appearance</div>
       <div className="segmented">
-        {(["terminal", "board", "system", "light", "dark"] as Theme[]).map((t) => (
+        {(["terminal", "board", "blackboard", "system", "light", "dark"] as Theme[]).map((t) => (
           <button key={t} className={settings.theme === t ? "on" : ""} onClick={() => setTheme(t)}>
             {t === "board" ? "Whiteboard" : t.charAt(0).toUpperCase() + t.slice(1)}
           </button>
@@ -140,7 +144,7 @@ export default function SettingsView({ settings, vaultPath, onChange }: { settin
       <div className="section-title">Vault</div>
       <div className="card static">
         <p style={{ wordBreak: "break-all" }}>{vaultPath}</p>
-        <p>Rhetoric keeps its search index and Track colours in a hidden .rhetoric folder inside the vault. Obsidian ignores it, and it is safe to delete.</p>
+        <p>Rhetoric keeps your schedule, flashcard progress, reviews, chat names and Track colours in a hidden .rhetoric folder inside the vault, next to its search index. Obsidian ignores it. Keep it when you move or back up your notes.</p>
       </div>
     </div>
   );

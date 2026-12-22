@@ -4,6 +4,15 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.6.0
+
+- **PDFs and pages keep their place.** Switch tabs, zoom, or close the app, and you come back to the same line. Files you open stay as tabs along the top.
+- **Ink beside your page.** The panel on the right now has Agent, Gemini and Ink tabs, so you can write while you read and then switch to the agent.
+- **Blackboard theme.** The dark twin of Whiteboard: chalk handwriting on a black board. A button on the board turns it black in any theme.
+- When the board opens, the PDF beside it shrinks to show the whole page.
+- **Mistakes** now lists the flashcards you missed and every quiz or question answer marked wrong, with buttons to practise them again. Saved quizzes that were never marked have a **Mark it** button.
+- The text in **Mind** no longer prints over itself when the middle of the window gets narrow.
+
 ## 0.5.2
 
 - **Talk** and **Call** no longer close the app. The speech engine now runs on ordinary laptops, and as a separate program, so a problem there can't take Rhetoric down with it.

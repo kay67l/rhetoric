@@ -5,6 +5,8 @@ import { Bot, Eraser, FilePlus2, Highlighter, Pen, Redo2, Smartphone, Trash2, Un
 import { api, type Entry, type Track } from "../api";
 import { buddySay } from "../buddy";
 import { isWindows } from "../platform";
+import { useBlackboardTheme } from "../boardFace";
+import chalkUrl from "../assets/chalk.png";
 
 /** Handwriting pages. Works with a pen tablet (pressure), touch or mouse, and
  *  with a phone used as a writing pad over Wi-Fi. Pages are saved as SVG in the
@@ -23,6 +25,22 @@ interface Stroke {
 type Bg = "lines" | "grid" | "blank";
 
 const COLOURS = ["#1d1d1f", "#2459d6", "#d63b3b", "#1f9d55", "#c58a1c", "#8a4fd6", "#0aa5b8", "#e05aa0"];
+/** On the Blackboard theme the page is slate and each pen is a stick of chalk. Only the
+ *  screen changes: the saved page stays ink on paper, for Obsidian and for the agent. */
+const CHALK: Record<string, string> = {
+  "#1d1d1f": "#f1efe6", "#2459d6": "#8fc4ff", "#d63b3b": "#ff9a94", "#1f9d55": "#a6e3a1",
+  "#c58a1c": "#ffd98a", "#8a4fd6": "#d0b3ff", "#0aa5b8": "#8fe3ea", "#e05aa0": "#ffb0d6",
+};
+const asIs = (c: string) => c;
+function asChalk(c: string) {
+  if (CHALK[c]) return CHALK[c];
+  const n = parseInt(c.slice(1), 16);
+  const rgb = [n >> 16, (n >> 8) & 255, n & 255];
+  const dark = 1 - (rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11) / 255;
+  return `rgb(${rgb.map((v) => Math.round(v + (255 - v) * dark * 0.8)).join(",")})`;
+}
+const grain = new Image();
+grain.src = chalkUrl;
 const META = /<metadata id="rhetoric-ink"><!\[CDATA\[([\s\S]*?)\]\]><\/metadata>/;
 
 const inkDir = (t?: Track) => (t?.rel ? `${t.rel}/ink` : "ink");
@@ -36,23 +54,23 @@ function strokeWidth(s: Stroke, p: number) {
   return s.tool === "hl" ? s.width * 6 : s.width * (0.5 + p);
 }
 
-function paint(ctx: CanvasRenderingContext2D, s: Stroke, scale: number, offY: number) {
+function paint(ctx: CanvasRenderingContext2D, s: Stroke, scale: number, offY: number, tint = asIs, thick = 1) {
   const p = s.pts;
   if (!p.length) return;
-  ctx.strokeStyle = s.color;
-  ctx.fillStyle = s.color;
+  ctx.strokeStyle = tint(s.color);
+  ctx.fillStyle = ctx.strokeStyle;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.globalAlpha = s.tool === "hl" ? 0.3 : 1;
   if (p.length === 1) {
     ctx.beginPath();
-    ctx.arc(p[0][0] * scale, (p[0][1] - offY) * scale, (strokeWidth(s, p[0][2]) * scale) / 2, 0, Math.PI * 2);
+    ctx.arc(p[0][0] * scale, (p[0][1] - offY) * scale, (strokeWidth(s, p[0][2]) * thick * scale) / 2, 0, Math.PI * 2);
     ctx.fill();
   }
   for (let i = 1; i < p.length; i++) {
     const a = p[i - 1];
     const b = p[i];
-    ctx.lineWidth = strokeWidth(s, b[2]) * scale;
+    ctx.lineWidth = strokeWidth(s, b[2]) * thick * scale;
     ctx.beginPath();
     if (i > 1) {
       // smooth through midpoints
@@ -100,9 +118,11 @@ interface InkProps {
   /** Called with the saved PNG (path relative to the Track) instead of the default "check my work" prompt. */
   onPng?: (pngLocal: string) => void | Promise<void>;
   sendLabel?: string;
+  /** In the side panel: pages in a menu, and what the reader has open is mentioned to the agent. */
+  beside?: string;
 }
 
-export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel }: InkProps) {
+export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, beside }: InkProps) {
   const dir = inkDir(track);
   const [pages, setPages] = useState<string[]>([]);
   const [rel, setRel] = useState<string | null>(null);
@@ -123,8 +143,21 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel }
   const live = useRef<Map<string, Stroke>>(new Map());
   const penSeen = useRef(false);
   const dirty = useRef(false);
+  const me = useRef({});
+  const layer = useRef<HTMLCanvasElement | null>(null); // the writing alone, so the chalk grain leaves the slate whole
+  const black = useBlackboardTheme();
   const st = useRef({ strokes, bg, rel });
   st.current = { strokes, bg, rel };
+
+  const save = useCallback(async () => {
+    const { strokes: s, bg: b, rel: r } = st.current;
+    if (!r || !dirty.current) return;
+    dirty.current = false;
+    await api.writeText(r, toSvg(s, b));
+    window.dispatchEvent(new CustomEvent("rhetoric-ink-saved", { detail: { rel: r, strokes: s, bg: b, by: me.current } }));
+    setSaved("saved");
+    if (!pages.includes(r)) setPages((p) => [r, ...p]);
+  }, [pages]);
 
   // page list
   const loadPages = useCallback(
@@ -137,6 +170,7 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel }
   );
   useEffect(() => {
     if (page) {
+      void save(); // the page being left keeps its last strokes
       setRel(page);
       return;
     }
@@ -144,32 +178,38 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel }
       setPages(ps);
       setRel((r) => (r && ps.includes(r) ? r : ps[0] ?? `${dir}/ink-${stamp()}.ink.svg`));
     });
-  }, [loadPages, refreshKey, dir, page]);
+  }, [loadPages, refreshKey, dir, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // open a page
   useEffect(() => {
     if (!rel) return;
+    let alive = true;
     setRedo([]);
     setOffY(0);
+    setStrokes([]);
     api
       .readText(rel)
       .then((t) => {
+        if (!alive || dirty.current) return;
         const m = META.exec(t);
         const d = m ? (JSON.parse(m[1]) as { strokes: Stroke[]; bg?: Bg }) : { strokes: [] };
         setStrokes(d.strokes ?? []);
         setBg(d.bg ?? "lines");
       })
-      .catch(() => setStrokes([]));
+      .catch(() => undefined);
+    // The same page can be open twice (the Ink tab and the side panel): keep them alike.
+    const sync = (e: Event) => {
+      const d = (e as CustomEvent<{ rel: string; strokes: Stroke[]; bg: Bg; by: object }>).detail;
+      if (d.rel !== rel || d.by === me.current || dirty.current) return;
+      setStrokes(d.strokes);
+      setBg(d.bg);
+    };
+    window.addEventListener("rhetoric-ink-saved", sync);
+    return () => {
+      alive = false;
+      window.removeEventListener("rhetoric-ink-saved", sync);
+    };
   }, [rel]);
-
-  const save = useCallback(async () => {
-    const { strokes: s, bg: b, rel: r } = st.current;
-    if (!r || !dirty.current) return;
-    dirty.current = false;
-    await api.writeText(r, toSvg(s, b));
-    setSaved("saved");
-    if (!pages.includes(r)) setPages((p) => [r, ...p]);
-  }, [pages]);
 
   // autosave a moment after the last change
   useEffect(() => {
@@ -199,10 +239,10 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel }
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const scale = w / 1000;
-    ctx.fillStyle = "#fdfdfb";
+    ctx.fillStyle = black ? "#20262a" : "#fdfdfb";
     ctx.fillRect(0, 0, w, h);
     if (bg !== "blank") {
-      ctx.strokeStyle = "#e6ebf2";
+      ctx.strokeStyle = black ? "#313a3f" : "#e6ebf2";
       ctx.lineWidth = 1;
       for (let y = 40 - (offY % 40); y < h / scale; y += 40) {
         ctx.beginPath();
@@ -218,10 +258,28 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel }
           ctx.stroke();
         }
     }
-    strokes.forEach((s) => paint(ctx, s, scale, offY));
-    live.current.forEach((s) => paint(ctx, s, scale, offY));
-    if (cur.current) paint(ctx, cur.current, scale, offY);
-  }, [strokes, bg, offY]);
+    const all = [...strokes, ...live.current.values(), ...(cur.current ? [cur.current] : [])];
+    if (!black) {
+      all.forEach((s) => paint(ctx, s, scale, offY));
+      return;
+    }
+    const l = (layer.current ??= document.createElement("canvas"));
+    l.width = c.width;
+    l.height = c.height;
+    const lx = l.getContext("2d")!;
+    lx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    all.forEach((s) => paint(lx, s, scale, offY, asChalk, s.tool === "pen" ? 1.5 : 1));
+    const dust = grain.complete && grain.naturalWidth ? lx.createPattern(grain, "repeat") : null;
+    if (dust) {
+      // the grain belongs to the slate, so it scrolls with the page
+      dust.setTransform(new DOMMatrix([0.6, 0, 0, 0.6, 0, -offY * scale]));
+      lx.globalCompositeOperation = "destination-in";
+      lx.fillStyle = dust;
+      lx.fillRect(0, 0, w, h);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(l, 0, 0);
+  }, [strokes, bg, offY, black]);
 
   useEffect(() => {
     draw();
@@ -339,13 +397,21 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel }
       return;
     }
     buddySay("Sent your page to the agent. Let's see.", "think");
-    onAsk(`Look at my handwritten work in the image ${local}. Read it carefully (it's maths/working written by hand), write out what I wrote in clean form, then check it step by step against my notes and sources. Tell me where I went wrong, if anywhere, without giving the full solution unless I ask.`, track);
+    onAsk(`Look at my handwritten work in the image ${local}. Read it carefully (it's maths/working written by hand), write out what I wrote in clean form, then check it step by step against my notes and sources. Tell me where I went wrong, if anywhere, without giving the full solution unless I ask.${beside ?? ""}`, track);
+  };
+
+  const newPage = () => {
+    void save();
+    const base = `${dir}/ink-${stamp()}`;
+    let r = `${base}.ink.svg`;
+    for (let i = 2; r === rel || pages.includes(r); i++) r = `${base}-${i}.ink.svg`;
+    setRel(r);
   };
 
   const name = rel ? rel.split("/").pop()!.replace(/\.ink\.svg$/i, "") : "";
 
   return (
-    <div className="ink">
+    <div className={`ink ${beside === undefined ? "" : "beside"}`}>
       <div className="ink-bar">
         <div className="segmented">
           <button className={tool === "pen" ? "on" : ""} onClick={() => setTool("pen")} title="Pen">
@@ -360,9 +426,9 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel }
         </div>
         <div className="ink-colours">
           {COLOURS.map((c) => (
-            <button key={c} className={colour === c ? "on" : ""} style={{ background: c }} title="Pen colour" onClick={() => (setColour(c), tool === "eraser" && setTool("pen"))} />
+            <button key={c} className={colour === c ? "on" : ""} style={{ background: black ? asChalk(c) : c }} title={black ? "Chalk colour" : "Pen colour"} onClick={() => (setColour(c), tool === "eraser" && setTool("pen"))} />
           ))}
-          <label className={`ink-custom ${COLOURS.includes(colour) ? "" : "on"}`} title="Any colour" style={COLOURS.includes(colour) ? undefined : { background: colour }}>
+          <label className={`ink-custom ${COLOURS.includes(colour) ? "" : "on"}`} title="Any colour" style={COLOURS.includes(colour) ? undefined : { background: black ? asChalk(colour) : colour }}>
             <input type="color" value={colour} onChange={(e) => (setColour(e.target.value), tool === "eraser" && setTool("pen"))} />
           </label>
         </div>
@@ -384,6 +450,20 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel }
           <option value="grid">Grid</option>
           <option value="blank">Blank</option>
         </select>
+        {beside !== undefined && (
+          <>
+            <select className="ink-pick" value={rel ?? ""} onChange={(e) => (void save(), setRel(e.target.value))} title="Your handwritten pages in this Track">
+              {(rel && !pages.includes(rel) ? [rel, ...pages] : pages).map((p) => (
+                <option key={p} value={p}>
+                  {p.split("/").pop()!.replace(/\.ink\.svg$/i, "")}
+                </option>
+              ))}
+            </select>
+            <button className="icon-btn" onClick={newPage} title="New page">
+              <FilePlus2 size={16} />
+            </button>
+          </>
+        )}
         <div className="spacer" />
         <span className="saved">{saved}</span>
         <button className={`btn small ${phoneLinked ? "primary" : ""}`} onClick={linkPhone} title="Write on your phone and see it here">
@@ -394,15 +474,10 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel }
         </button>
       </div>
       <div className="ink-body">
-        {!page && <div className="ink-pages">
+        {!page && beside === undefined && <div className="ink-pages">
           <button
             className="btn small"
-            onClick={() => {
-              void save();
-              const r = `${dir}/ink-${stamp()}.ink.svg`;
-              setRel(r);
-              setStrokes([]);
-            }}
+            onClick={newPage}
           >
             <FilePlus2 size={13} /> New page
           </button>

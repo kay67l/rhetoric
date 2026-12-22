@@ -1,8 +1,8 @@
 import { ON_BOARD, openBoard } from "../board";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, CheckCircle2, FileText, Layers, RotateCcw } from "lucide-react";
 import { api, type Card, type Track } from "../api";
-import { grade, isDue, isNew, loadReviews, preview, saveReviews, type Grade, type Reviews } from "../study";
+import { grade, isDue, isNew, loadReviews, preview, saveReviews, today, type Grade, type Reviews } from "../study";
 import Md from "./Md";
 import { setViewing } from "../viewing";
 import { practiceDirs } from "../practiceFiles";
@@ -24,6 +24,9 @@ interface Props {
   onClearTopic?: () => void;
   /** Start reviewing straight away. */
   autoStart?: number;
+  /** Go through exactly these cards (from Mistakes). */
+  pick?: { ids: string[]; n: number } | null;
+  onMistakes?: () => void;
 }
 
 const words = (t: string) => t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !["with", "from", "into", "and", "the", "form", "theorem"].includes(w));
@@ -34,7 +37,7 @@ export const aboutTopic = (c: Card, topic: string) => {
 
 const NEW_PER_DAY = 20;
 
-export default function Practice({ tracks, title, embedded, refreshKey, onOpen, onAsk, onTrack, topic, onClearTopic, autoStart }: Props) {
+export default function Practice({ tracks, title, embedded, refreshKey, onOpen, onAsk, onTrack, topic, onClearTopic, autoStart, pick, onMistakes }: Props) {
   const [bankQs, setBankQs] = useState<Record<string, BankQuestion[]>>({});
   useEffect(() => {
     if (embedded) return;
@@ -46,6 +49,7 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
   const [queue, setQueue] = useState<Card[] | null>(null);
   const [shown, setShown] = useState(false);
   const [done, setDone] = useState(0);
+  const [missed, setMissed] = useState(0); // different cards missed this session
 
   const load = useCallback(async () => {
     const entries = await Promise.all(tracks.map(async (t) => [t.id, (await api.cards([t.rel]).catch(() => [] as Card[])).filter((c) => !topic || aboutTopic(c, topic))] as const));
@@ -77,19 +81,33 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart, stats.length && stats[0].list.length]);
 
+  const picked = useRef(0);
+  useEffect(() => {
+    if (!pick || picked.current === pick.n || !stats.some((s) => s.list.length)) return;
+    picked.current = pick.n;
+    const want = new Set(pick.ids);
+    begin(stats.flatMap((s) => s.list).filter((c) => want.has(c.id)));
+  }, [pick, stats]);
+
+  const begin = (q: Card[]) => {
+    setQueue(q);
+    setShown(false);
+    setDone(0);
+    setMissed(0);
+  };
+
   const start = (which: typeof stats) => {
     const q = which.flatMap((s) => [...s.due, ...s.fresh.slice(0, NEW_PER_DAY)]);
     // Mix tracks and keep due cards before new ones.
     q.sort((a, b) => Number(isNew(a, reviews)) - Number(isNew(b, reviews)) || Math.random() - 0.5);
-    setQueue(q);
-    setShown(false);
-    setDone(0);
+    begin(q);
   };
 
   const answer = async (g: Grade) => {
     if (!queue?.length) return;
     const [c, ...rest] = queue;
     const next = { ...reviews, [c.id]: grade(reviews[c.id], g) };
+    if (g === "again" && (reviews[c.id]?.missed ?? "") !== today()) setMissed((n) => n + 1);
     setReviews(next);
     await saveReviews(next);
     setQueue(g === "again" ? [...rest, c] : rest);
@@ -128,6 +146,19 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
           <CheckCircle2 size={44} color="var(--good)" />
           <h2>Session done</h2>
           <p className="saved">{done} answers recorded. Cards you knew come back later; ones you missed come back sooner.</p>
+          {missed > 0 && (
+            <p>
+              You missed {missed} {missed === 1 ? "card" : "cards"}. {missed === 1 ? "It's" : "They're"} in{" "}
+              {onMistakes ? (
+                <button className="linkish" onClick={onMistakes}>
+                  Mistakes
+                </button>
+              ) : (
+                "Mistakes"
+              )}{" "}
+              now.
+            </p>
+          )}
           <button className="btn primary" onClick={() => setQueue(null)}>
             Back to Practice
           </button>

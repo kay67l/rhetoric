@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { Bot, Presentation, Send, Sparkles, ChevronDown, MessageSquare, Pencil, Play, Plus, RotateCcw, ShieldCheck, Square, Trash2, X } from "lucide-react";
+import { Bot, Presentation, Send, Sparkles, ChevronDown, MessageSquare, Pencil, PenLine, Play, Plus, RotateCcw, ShieldCheck, Square, Trash2, X } from "lucide-react";
 import WebPane from "./WebPane";
 import VoiceBar from "./VoiceBar";
+import Ink from "./Ink";
+import Edge from "./Edge";
 import { chatCommand, groupChats, loadChats, saveChats, splitName, uuid, type Chat } from "../chats";
 import { api, type Track } from "../api";
 import type { AgentDef } from "../settings";
@@ -90,9 +92,16 @@ interface Props {
   onClose: () => void;
   onToast: (msg: string) => void;
   boardOpen?: boolean;
+  width: number | null;
+  onWidth: (w: number | null) => void;
+  refreshKey: number;
+  onAsk: (prompt: string, track?: Track) => void;
 }
 
-export default function AgentPanel({ track, vaultPath, agents, defaultAgent, openRel, inject, onAgentChange, onClose, onToast, boardOpen }: Props) {
+type Mode = "agent" | "gemini" | "ink";
+const savedMode = () => (localStorage.getItem("rhetoric.agentMode") as Mode) ?? "agent";
+
+export default function AgentPanel({ track, vaultPath, agents, defaultAgent, openRel, inject, onAgentChange, onClose, onToast, boardOpen, width, onWidth, refreshKey, onAsk }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [agentId, setAgentId] = useState(defaultAgent);
   const [, force] = useState(0);
@@ -134,13 +143,13 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   };
   const [chatId, setChatIdState] = useState<string | null>(() => localStorage.getItem(`rhetoric.chat.${scopeKey}`));
   const [picker, setPicker] = useState(false);
-  const [mode, setModeState] = useState<"agent" | "gemini">(() => (localStorage.getItem("rhetoric.agentMode") as "agent" | "gemini") ?? "agent");
+  const [mode, setModeState] = useState<Mode>(savedMode);
   useEffect(() => {
-    const f = () => setModeState((localStorage.getItem("rhetoric.agentMode") as "agent" | "gemini") ?? "agent");
+    const f = () => setModeState(savedMode());
     window.addEventListener("rhetoric-agent-mode", f);
     return () => window.removeEventListener("rhetoric-agent-mode", f);
   }, []);
-  const setMode = (m: "agent" | "gemini") => {
+  const setMode = (m: Mode) => {
     localStorage.setItem("rhetoric.agentMode", m);
     setModeState(m);
   };
@@ -262,6 +271,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   useEffect(() => {
     if (inject && inject.n !== lastInject.current) {
       lastInject.current = inject.n;
+      setMode("agent"); // show the answer
       void send(inject.text);
     }
   }); // eslint-disable-line react-hooks/exhaustive-deps
@@ -286,7 +296,8 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   ].filter(Boolean) as { label: string; text: string }[];
 
   return (
-    <aside className="agent">
+    <aside className="agent" style={width ? { width } : undefined}>
+      <Edge side="left" min={320} max={() => window.innerWidth * 0.7} onWidth={onWidth} />
       <div className="agent-head">
         <div className="agent-title">
           <Bot size={17} />
@@ -310,6 +321,9 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
           </button>
           <button className={mode === "gemini" ? "on" : ""} onClick={() => setMode("gemini")}>
             <Sparkles size={13} /> Gemini
+          </button>
+          <button className={mode === "ink" ? "on" : ""} onClick={() => setMode("ink")} title="Write by hand beside what you're reading">
+            <PenLine size={13} /> Ink
           </button>
         </div>
         {mode === "gemini" && (
@@ -372,6 +386,17 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
         </div>}
         {mode === "agent" && agent.command && <VoiceBar vaultPath={vaultPath} onSay={send} />}
       </div>
+      {mode === "ink" && (
+        <div className="agent-ink">
+          <Ink
+            key={track?.id ?? "vault"}
+            track={track}
+            refreshKey={refreshKey}
+            onAsk={onAsk}
+            beside={openRel ? ` I was working from what is open in Rhetoric now; ${vaultPath.replace(/[\\/]$/, "")}/${NOW_FILE} shows it.` : ""}
+          />
+        </div>
+      )}
       {mode === "gemini" && (
         <div className="agent-body">
           {geminiHidden ? (
@@ -411,7 +436,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
           }}
         />
       )}
-      <div className="agent-body" style={mode === "gemini" ? { display: "none" } : undefined}>
+      <div className="agent-body" style={mode !== "agent" ? { display: "none" } : undefined}>
         <div className="agent-term" ref={host} style={{ visibility: session.started ? "visible" : "hidden" }} />
         {!session.started && (
           <div className="agent-idle">

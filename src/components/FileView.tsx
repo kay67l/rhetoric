@@ -1,102 +1,76 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import * as pdfjs from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import DOMPurify from "dompurify";
 import { ExternalLink, Minus, Plus } from "lucide-react";
 import { setViewing } from "../viewing";
+import { usePdf } from "../pdfDocs";
+import { showPdf, type PdfPages } from "../pdfPages";
+import { followDocument, keepPlace, placeIn } from "../place";
 import { api, extOf, isCode, isImage, isMedia, isOffice, isPdf } from "../api";
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+const savedZoom = () => Number(localStorage.getItem("rhetoric.pdfzoom")) || 1.25;
 
-/** Renders a PDF with selectable text, one page at a time as it scrolls into view. */
-export function PdfView({ data, name }: { data: ArrayBuffer; name: string }) {
+/** A PDF with selectable text. It opens at the page it was left on, and zooms around what is being read. */
+function PdfView({ doc, rel, name }: { doc: PDFDocumentProxy; rel: string; name: string }) {
   const host = useRef<HTMLDivElement>(null);
-  const [pages, setPages] = useState(0);
-  const [zoom, setZoom] = useState(() => Number(localStorage.getItem("rhetoric.pdfzoom")) || 1.25);
-  const [page, setPage] = useState(1);
-  const docRef = useRef<pdfjs.PDFDocumentProxy | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const view = useRef<PdfPages | null>(null);
+  const [zoom, setZoom] = useState(savedZoom);
+  const [page, setPage] = useState(placeIn(rel)?.page ?? 1);
   const [error, setError] = useState("");
+  const pages = doc.numPages;
 
-  useEffect(() => {
-    localStorage.setItem("rhetoric.pdfzoom", String(zoom));
-    const el = host.current!;
-    el.replaceChildren();
+  useLayoutEffect(() => {
     let alive = true;
-    const task = pdfjs.getDocument({ data: data.slice(0) });
-    const tasks: { cancel: () => void }[] = [];
-    let io: IntersectionObserver | undefined;
-    task.promise
-      .then(async (doc) => {
+    const scroller = host.current!.closest<HTMLElement>(".content")!;
+    showPdf({
+      doc,
+      host: host.current!,
+      bar: bar.current!,
+      scroller,
+      zoom: savedZoom(),
+      start: placeIn(rel),
+      onPage: (n) => alive && setPage(n),
+      onPlace: (p) => alive && keepPlace(rel, p),
+      onZoom: (shown, chosen) => {
         if (!alive) return;
-        setPages(doc.numPages);
-        docRef.current = doc;
-        const first = await doc.getPage(1);
-        const base = first.getViewport({ scale: zoom });
-        const slots: HTMLDivElement[] = [];
-        for (let i = 1; i <= doc.numPages; i++) {
-          const slot = document.createElement("div");
-          slot.className = "pdf-page";
-          slot.dataset.page = String(i);
-          slot.style.width = `${base.width}px`;
-          slot.style.height = `${base.height}px`;
-          el.appendChild(slot);
-          slots.push(slot);
-        }
-        const draw = async (slot: HTMLDivElement) => {
-          if (slot.dataset.done) return;
-          slot.dataset.done = "1";
-          const p = await doc.getPage(Number(slot.dataset.page));
-          const vp = p.getViewport({ scale: zoom });
-          slot.style.width = `${vp.width}px`;
-          slot.style.height = `${vp.height}px`;
-          const canvas = document.createElement("canvas");
-          const dpr = window.devicePixelRatio || 1;
-          canvas.width = Math.floor(vp.width * dpr);
-          canvas.height = Math.floor(vp.height * dpr);
-          canvas.style.width = `${vp.width}px`;
-          canvas.style.height = `${vp.height}px`;
-          slot.appendChild(canvas);
-          const r = p.render({ canvas, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined });
-          tasks.push(r);
-          await r.promise.catch(() => undefined);
-          const text = document.createElement("div");
-          text.className = "textLayer";
-          text.style.setProperty("--scale-factor", String(vp.scale));
-          text.style.setProperty("--total-scale-factor", String(vp.scale));
-          slot.appendChild(text);
-          await new pdfjs.TextLayer({ textContentSource: p.streamTextContent(), container: text, viewport: vp }).render().catch(() => undefined);
-        };
-        io = new IntersectionObserver(
-          (entries) => {
-            for (const e of entries) {
-              if (e.isIntersecting) {
-                void draw(e.target as HTMLDivElement);
-                setPage(Number((e.target as HTMLElement).dataset.page));
-              }
-            }
-          },
-          { root: el.closest(".content"), rootMargin: "600px 0px" },
-        );
-        slots.forEach((s) => io!.observe(s));
-      })
-      .catch((e) => setError(String(e?.message ?? e)));
+        setZoom(shown);
+        localStorage.setItem("rhetoric.pdfzoom", chosen.toFixed(3));
+      },
+    }).then(
+      (v) => (alive ? (view.current = v) : v.close()),
+      (e) => alive && setError(String((e as Error)?.message ?? e)),
+    );
+    // Ctrl + mouse wheel zooms at the pointer; Ctrl and +, - or 0 also work.
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      view.current?.zoom({ by: Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.003) }, { x: e.clientX, y: e.clientY });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if ((!e.ctrlKey && !e.metaKey) || (e.target as HTMLElement).closest?.(".agent, .agent-board, input, textarea")) return;
+      const to = { "+": { by: 1.12 }, "=": { by: 1.12 }, "-": { by: 1 / 1.12 }, "0": { size: 1 } }[e.key];
+      if (!to) return;
+      e.preventDefault();
+      view.current?.zoom(to);
+    };
+    scroller.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", onKey);
     return () => {
       alive = false;
-      io?.disconnect();
-      tasks.forEach((t) => t.cancel());
-      void task.destroy();
+      scroller.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKey);
+      view.current?.close();
+      view.current = null;
     };
-  }, [data, zoom]);
+  }, [doc, rel]);
 
   // Share the page on screen (and its text) with the agent.
   useEffect(() => {
-    if (!pages) return;
     let alive = true;
     const t = window.setTimeout(async () => {
       try {
-        const doc = docRef.current;
-        if (!doc) return setViewing({ pdfPage: page, pdfPages: pages });
         const tc = await (await doc.getPage(page)).getTextContent();
         const text = tc.items.map((i) => ("str" in i ? i.str + (i.hasEOL ? "\n" : " ") : "")).join("").replace(/[ \t]+/g, " ").trim();
         if (alive) setViewing({ pdfPage: page, pdfPages: pages, pageText: text });
@@ -108,25 +82,23 @@ export function PdfView({ data, name }: { data: ArrayBuffer; name: string }) {
       alive = false;
       window.clearTimeout(t);
     };
-  }, [page, pages]);
+  }, [doc, page, pages]);
 
   return (
     <div className="doc-view">
-      <div className="doc-bar">
+      <div className="doc-bar" ref={bar}>
         <b>{name}</b>
         <span className="spacer" />
-        {pages > 0 && (
-          <span className="saved">
-            Page {page} of {pages}
-          </span>
-        )}
-        <button className="icon-btn" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))} title="Zoom out">
+        <span className="saved">
+          Page {page} of {pages}
+        </span>
+        <button className="icon-btn" onClick={() => view.current?.zoom({ by: 1 / 1.12 })} title="Zoom out (Ctrl and -, or Ctrl and the mouse wheel)">
           <Minus size={15} />
         </button>
         <span className="saved" style={{ minWidth: 40, textAlign: "center" }}>
           {Math.round(zoom * 100)}%
         </span>
-        <button className="icon-btn" onClick={() => setZoom((z) => Math.min(4, +(z + 0.15).toFixed(2)))} title="Zoom in">
+        <button className="icon-btn" onClick={() => view.current?.zoom({ by: 1.12 })} title="Zoom in (Ctrl and +, or Ctrl and the mouse wheel)">
           <Plus size={15} />
         </button>
       </div>
@@ -165,7 +137,8 @@ async function pptxHtml(data: ArrayBuffer) {
 export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: string) => void }) {
   const name = rel.split("/").pop() ?? rel;
   const ext = extOf(rel);
-  const [pdf, setPdf] = useState<ArrayBuffer | null>(null);
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [text, setText] = useState<string | null>(null);
   const [src, setSrc] = useState<string | null>(null);
@@ -174,6 +147,13 @@ export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: strin
 
   useEffect(() => {
     let alive = true;
+    let release: (() => void) | undefined;
+    const openPdf = async (load: () => Promise<ArrayBuffer>) => {
+      const p = usePdf(rel, load);
+      release = p.release;
+      const doc = await p.doc;
+      if (alive) setPdf(doc);
+    };
     setPdf(null);
     setHtml(null);
     setText(null);
@@ -183,13 +163,10 @@ export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: strin
     (async () => {
       try {
         if (isPdf(rel)) {
-          const b = await api.readBytes(rel);
-          if (alive) setPdf(b);
+          await openPdf(() => api.readBytes(rel));
         } else if (isOffice(rel)) {
           try {
-            const out = await api.convertOffice(rel);
-            const b = await api.readBytes(out);
-            if (alive) setPdf(b);
+            await openPdf(async () => api.readBytes(await api.convertOffice(rel)));
           } catch (e) {
             // No LibreOffice: show what we can read ourselves.
             const b = await api.readBytes(rel);
@@ -215,8 +192,28 @@ export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: strin
     })();
     return () => {
       alive = false;
+      release?.();
     };
   }, [rel, ext]);
+
+  // The area is shared with the rest of the app: a new file starts at the top.
+  useLayoutEffect(() => {
+    root.current?.closest(".content")?.scrollTo(0, 0);
+  }, [rel]);
+
+  // Word, slides as text and code: back to where it was left.
+  const flows = html !== null || text !== null;
+  useLayoutEffect(() => {
+    const el = root.current?.closest<HTMLElement>(".content");
+    if (flows && el) return followDocument(el, rel);
+  }, [flows, rel]);
+  const resume = {
+    onLoadedMetadata: (e: React.SyntheticEvent<HTMLMediaElement>) => {
+      const t = placeIn(rel)?.time;
+      if (t && t < e.currentTarget.duration - 5) e.currentTarget.currentTime = t;
+    },
+    onTimeUpdate: (e: React.SyntheticEvent<HTMLMediaElement>) => keepPlace(rel, { time: e.currentTarget.currentTime }),
+  };
 
   const askBar = (
     <div className="doc-actions">
@@ -230,11 +227,12 @@ export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: strin
   );
 
   return (
-    <div className="file-view">
+    <div className="file-view" ref={root}>
       {askBar}
       {note && <div className="saved" style={{ padding: "8px 16px" }}>{note}</div>}
-      {loading && !note && <div className="empty">Opening {name}…</div>}
-      {pdf && <PdfView data={pdf} name={name} />}
+      {/* gone in the same step as the file appears, or it would push the page down under the reader */}
+      {loading && !note && !pdf && !flows && !src && <div className="empty">Opening {name}…</div>}
+      {pdf && <PdfView key={rel} doc={pdf} rel={rel} name={name} />}
       {html !== null && <div className="prose office" dangerouslySetInnerHTML={{ __html: html }} />}
       {text !== null && <pre className="code-view">{text}</pre>}
       {src && isImage(rel) && (
@@ -246,10 +244,10 @@ export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: strin
         (["mp3", "wav", "ogg", "m4a", "flac"].includes(ext) ? (
           <div className="page-wrap">
             <h3>{name}</h3>
-            <audio src={src} controls style={{ width: "100%" }} />
+            <audio src={src} {...resume} controls style={{ width: "100%" }} />
           </div>
         ) : (
-          <video className="video" src={src} controls />
+          <video className="video" src={src} {...resume} controls />
         ))}
     </div>
   );

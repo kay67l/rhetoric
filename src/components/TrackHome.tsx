@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Archive, Upload, Folder, MessageCircleQuestion, BookOpen, Bot, FilePlus2, FileText, Library, ListChecks, Pencil, ScrollText, Settings2 } from "lucide-react";
 import { api, prefixOf, type Entry, type FileRef, type Track } from "../api";
@@ -16,6 +16,8 @@ interface Props {
   refreshKey: number;
   onAsk: (prompt: string, track?: Track) => void;
   initialTab?: Tab;
+  /** Called when another tab or folder is shown. */
+  onTab?: (tab: Tab, folder: string) => void;
   practiceIntent?: PracticeIntent | null;
   onOpen: (rel: string) => void;
   onNewNote: () => void;
@@ -34,20 +36,25 @@ function ago(ms: number) {
 
 export type Tab = "overview" | "ink" | "path" | "skills" | "practice" | "mind" | "files";
 
-export default function TrackHome({ track, tracks, refreshKey, onAsk, onOpen, onNewNote, onEdit, onAgent, initialTab, practiceIntent, onToast }: Props) {
+const lastFolder = new Map<string, string>();
+
+export default function TrackHome({ track, tracks, refreshKey, onAsk, onOpen, onNewNote, onEdit, onAgent, initialTab, onTab, practiceIntent, onToast }: Props) {
   const [intent, setIntent] = useState<PracticeIntent | null>(practiceIntent ?? null);
   useEffect(() => setIntent(practiceIntent ?? null), [practiceIntent]);
   const [tab, setTab] = useState<Tab>(initialTab ?? "overview");
-  const [folder, setFolder] = useState<string>(track.rel);
+  const [folder, setFolder] = useState<string>(lastFolder.get(track.id) ?? track.rel);
   const [recent, setRecent] = useState<FileRef[]>([]);
   const [top, setTop] = useState<Entry[]>([]);
   const [bump, setBump] = useState(0);
   const [stats, setStats] = useState<{ pages: number; log: string[] }>({ pages: 0, log: [] });
 
+  useLayoutEffect(() => {
+    lastFolder.set(track.id, folder);
+    onTab?.(tab, folder);
+  }, [track.id, tab, folder]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    setTab(initialTab ?? "overview");
-    setFolder(track.rel);
-  }, [track.id, initialTab]);
+    if (practiceIntent) setTab("practice");
+  }, [practiceIntent]);
 
   useEffect(() => {
     const prefix = prefixOf(track);
@@ -144,7 +151,7 @@ export default function TrackHome({ track, tracks, refreshKey, onAsk, onOpen, on
         </button>
       </div>
 
-      {tab === "ink" && <Ink track={track} refreshKey={refreshKey} onAsk={onAsk} />}
+      {tab === "ink" && <Ink key={track.id} track={track} refreshKey={refreshKey} onAsk={onAsk} />}
       {tab === "path" && <PathView
           track={track}
           refreshKey={refreshKey}

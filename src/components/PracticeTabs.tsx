@@ -1,10 +1,13 @@
-import { practiceDirs, saveQuiz } from "../practiceFiles";
-import { useEffect, useMemo, useState } from "react";
+import { markQuiz, practiceDirs, saveQuiz } from "../practiceFiles";
+import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Bot, CheckCircle2, FileText, Layers, ListChecks, RotateCcw, Sparkles } from "lucide-react";
 import { api, inTauri, type Card, type Track } from "../api";
 import { loadBanks, realQuestions, type BankQuestion } from "../banks";
-import { addDays, isDue, isNew, loadReviews, today, type Reviews } from "../study";
-import { MISTAKE_STEPS, loadMistakeReviews, loadPlan, mistakeKey, mistakeNext, saveMistakeReviews, type MistakeReviews, type PlanItem } from "../reviewPlan";
+import { addDays, isDue, isNew, loadReviews, saveReviews, today, type Reviews } from "../study";
+import { loadPlan, type PlanItem } from "../reviewPlan";
+import { ERROR_LOG, MISTAKE_STEPS, loadMissedCards, loadMistakeReviews, loadMistakes, loadQuizzes, logRowIsAbout, mistakeNext, saveMistakeReviews, type Mistake, type MissedCard, type MistakeReviews, type Quiz } from "../mistakes";
+import { ON_BOARD, openBoard } from "../board";
+import Md from "./Md";
 import { buddySay } from "../buddy";
 import { BACKGROUND_AGENTS, buildPractice, lastBuilt, practiceAgent, practiceAgents, setPracticeAgent } from "../practiceBuilder";
 import Practice from "./Practice";
@@ -22,159 +25,197 @@ export interface PracticeIntent {
   start?: boolean;
 }
 
-/* ---------- error log ---------- */
-
-export const ERROR_LOG = "questions/error-log.md";
-
-export interface Mistake {
-  line: number;
-  date: string;
-  course: string;
-  question: string; // e.g. "[[02-matrices]] Q1"
-  type: string;
-  note: string;
-  verified: boolean;
-}
-
-export function parseErrorLog(text: string): Mistake[] {
-  const out: Mistake[] = [];
-  let header: string[] = [];
-  text.split("\n").forEach((l, i) => {
-    if (!l.trim().startsWith("|")) {
-      header = l.trim() ? header : header;
-      return;
-    }
-    const cells = l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-    if (cells.every((c) => /^:?-+:?$/.test(c))) return;
-    if (!header.length || cells.some((c) => /^date$/i.test(c))) {
-      header = cells.map((c) => c.toLowerCase());
-      return;
-    }
-    const get = (k: string) => cells[header.findIndex((h) => h.includes(k))] ?? "";
-    const note = get("note");
-    out.push({ line: i, date: get("date"), course: get("course"), question: get("question"), type: get("error") || get("type"), note, verified: /verified|fixed|✓/i.test(note) });
-  });
-  return out.reverse();
-}
-
-const courseCode = (t: Track) => {
-  const last = t.rel.split("/").pop() ?? "";
-  return /^[a-z]{2,5}-\d{2,4}/i.exec(last)?.[0].toLowerCase() ?? last.toLowerCase();
-};
-const mistakeMatches = (m: Mistake, q: BankQuestion) => {
-  const bankName = /\[\[([^\]|#]+)/.exec(m.question)?.[1]?.split("/").pop();
-  const qn = /\bQ\s*(\d+)/i.exec(m.question)?.[1];
-  return !!bankName && q.bank.endsWith(`${bankName}.md`) && (!qn || new RegExp(`^Q${qn}\\b`, "i").test(q.heading.replace(/^#+\s*/, "")));
-};
-
 /* ---------- Mistakes tab ---------- */
 
-function Mistakes({ tracks, track, refreshKey, onOpen, onAsk, onRedo }: { tracks: Track[]; track?: Track; refreshKey: number; onOpen: (r: string) => void; onAsk: (p: string, t?: Track) => void; onRedo: (m: Mistake, t?: Track) => void }) {
-  const [text, setText] = useState<string | null>(null);
-  const [showDone, setShowDone] = useState(false);
-  useEffect(() => {
-    api.readText(ERROR_LOG).then(setText).catch(() => setText(null));
-  }, [refreshKey]);
-  const all = useMemo(() => (text ? parseErrorLog(text) : []), [text]);
-  const trackFor = (m: Mistake) => tracks.find((t) => m.course && courseCode(t).startsWith(m.course.toLowerCase().replace(/\s+/g, "-")));
-  const list = all.filter((m) => (!track || trackFor(m)?.id === track.id) && (showDone || !m.verified));
-  const types = useMemo(() => {
-    const c = new Map<string, number>();
-    all.filter((m) => !track || trackFor(m)?.id === track.id).forEach((m) => c.set(m.type || "other", (c.get(m.type || "other") ?? 0) + 1));
-    return [...c.entries()].sort((a, b) => b[1] - a[1]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, track]);
+/** "[[02-matrices]] Q1" without the link brackets; a matrix like [[1,2],[3,4]] stays as it is. */
+const plain = (s: string) => s.replace(/\[\[([^[\],\n]+)\]\]/g, "$1");
 
+interface MistakesProps {
+  tracks: Track[];
+  track?: Track;
+  refreshKey: number;
+  onOpen: (r: string) => void;
+  onAsk: (p: string, t?: Track) => void;
+  onRedo: (m: Mistake) => void;
+  onCards: (ids: string[]) => void;
+}
+
+function Mistakes({ tracks, track, refreshKey, onOpen, onAsk, onRedo, onCards }: MistakesProps) {
+  const [cards, setCards] = useState<MissedCard[] | null>(null);
+  const [all, setAll] = useState<Mistake[]>([]);
   const [mr, setMr] = useState<MistakeReviews>({});
-  useEffect(() => {
-    void loadMistakeReviews().then(setMr);
-  }, [refreshKey]);
-  /** "Redid it right": move to the next check (1, 3, 7, 21 days); after the last one it is verified. */
-  const redidRight = async (m: Mistake) => {
-    const k = mistakeKey(m);
-    const step = (mr[k]?.step ?? 0) + 1;
-    const next = { ...mr, [k]: { step, last: today() } };
+  const [showDone, setShowDone] = useState(false);
+  const [more, setMore] = useState(false);
+  const load = useCallback(async () => {
+    const scope = track ? [track] : tracks;
+    const [c, m, r] = await Promise.all([loadMissedCards(scope), loadMistakes(scope, tracks), loadMistakeReviews()]);
+    setAll(m);
+    setMr(r);
+    setCards(c);
+  }, [tracks, track]);
+  useEffect(() => void load(), [load, refreshKey]);
+  if (!cards) return null;
+
+  const isDone = (m: Mistake) => m.verified || (mr[m.key]?.step ?? 0) >= MISTAKE_STEPS.length;
+  const list = all.filter((m) => showDone || !isDone(m));
+  const open = all.filter((m) => !isDone(m)).length;
+  const types = [...all.reduce((c, m) => c.set(m.type || "other", (c.get(m.type || "other") ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+  const trackOfCard = (c: Card) => [...tracks].sort((a, b) => b.rel.length - a.rel.length).find((t) => t.rel === "" || c.rel.startsWith(`${t.rel}/`));
+
+  const setStep = async (m: Mistake, step: number) => {
+    const next = { ...mr, [m.key]: { step, last: today() } };
     setMr(next);
     await saveMistakeReviews(next);
-    if (step >= MISTAKE_STEPS.length) await verify(m);
-    else buddySay(`Nice. That mistake comes back in ${MISTAKE_STEPS[step] - MISTAKE_STEPS[step - 1]} days to make sure it sticks.`, "happy");
+    if (step >= MISTAKE_STEPS.length && m.from === "log") await tickInLog(m);
   };
-
-  const verify = async (m: Mistake) => {
-    if (!text) return;
-    const lines = text.split("\n");
-    const cells = lines[m.line].trim().replace(/^\||\|$/g, "").split("|");
+  /** "Redid it right": move to the next check (1, 3, 7, 21 days); after the last one it is done. */
+  const redidRight = async (m: Mistake) => {
+    const step = (mr[m.key]?.step ?? 0) + 1;
+    await setStep(m, step);
+    if (step < MISTAKE_STEPS.length) buddySay(`Nice. That mistake comes back in ${MISTAKE_STEPS[step] - MISTAKE_STEPS[step - 1]} days to make sure it sticks.`, "happy");
+  };
+  const tickInLog = async (m: Mistake) => {
+    const lines = (await api.readText(ERROR_LOG)).split("\n");
+    const cells = lines[m.line!].trim().replace(/^\||\|$/g, "").split("|");
     cells[cells.length - 1] = ` ${cells[cells.length - 1].trim()} (verified ${today()}) `;
-    lines[m.line] = `|${cells.join("|")}|`;
-    const next = lines.join("\n");
-    await api.writeText(ERROR_LOG, next);
-    setText(next);
+    lines[m.line!] = `|${cells.join("|")}|`;
+    await api.writeText(ERROR_LOG, lines.join("\n"));
+    await load();
   };
-
-  if (text === null)
-    return (
-      <div className="empty" style={{ padding: 20 }}>
-        No error log yet. Mistakes are logged in <code>{ERROR_LOG}</code> at the vault root when the agent checks your attempts.
-      </div>
-    );
+  const gotCard = async (c: Card) => {
+    const r = await loadReviews();
+    r[c.id] = { ...r[c.id], missed: "" };
+    await saveReviews(r);
+    setCards((cs) => cs!.filter((x) => x.card.id !== c.id));
+  };
+  const about = (m: Mistake) => (m.from === "log" ? `${m.question} (${m.type}: ${m.note})` : `"${m.question.slice(0, 400)}"${m.mine ? ` (I answered: "${m.mine.slice(0, 300)}")` : ""} from ${m.rel}`);
 
   return (
     <div>
+      <p className="saved mk-how">
+        Three things land here by themselves: flashcards you press <b>Again</b> on, quiz answers marked wrong, and question-bank answers marked wrong. A flashcard leaves when you get it right on a later day; a question comes back after 1, 3, 7 and 21 days.
+      </p>
+
       <div className="row-between">
+        <h3 className="mk-title">
+          <Layers size={15} /> Flashcards you missed <span className="badge">{cards.length}</span>
+        </h3>
+        {cards.length > 0 && (
+          <button className="btn small primary" onClick={() => onCards(cards.map((c) => c.card.id))}>
+            <RotateCcw size={13} /> Practise all {cards.length}
+          </button>
+        )}
+      </div>
+      <div className="list">
+        {cards.length === 0 && <div className="empty">None right now.</div>}
+        {cards.slice(0, more ? undefined : 8).map(({ card, times, last }) => {
+          const t = trackOfCard(card);
+          return (
+            <div key={card.id} className="list-row mistake" style={{ cursor: "default" }}>
+              <Layers size={16} color="var(--warn)" />
+              <div className="mk-body">
+                <Md text={card.question} />
+                <div className="saved">
+                  {!track && t ? `${t.name} · ` : ""}missed {times === 1 ? "once" : `${times} times`}
+                  {last ? ` · ${last === today() ? "today" : last}` : ""}
+                </div>
+              </div>
+              <button className="btn small primary" onClick={() => onCards([card.id])}>
+                <RotateCcw size={13} /> Practise
+              </button>
+              <button
+                className="btn small"
+                onClick={() => {
+                  openBoard();
+                  onAsk(`I keep getting this flashcard wrong (from ${card.rel}): "${card.question.replace(/\s+/g, " ")}". Teach me the idea behind it step by step so I remember it, with one small example.${ON_BOARD}`, t);
+                }}
+              >
+                <Bot size={13} /> Explain
+              </button>
+              <button className="btn small ghost" onClick={() => void gotCard(card)} title="Take it off this list">
+                Got it
+              </button>
+            </div>
+          );
+        })}
+        {cards.length > 8 && !more && (
+          <button className="btn small ghost" style={{ margin: 8 }} onClick={() => setMore(true)}>
+            Show {cards.length - 8} more
+          </button>
+        )}
+      </div>
+
+      <div className="row-between" style={{ marginTop: 18 }}>
+        <h3 className="mk-title">
+          <ListChecks size={15} /> Questions you got wrong <span className="badge">{open}</span>
+        </h3>
         <div className="chips">
-          {types.map(([t, n]) => (
+          {types.slice(0, 6).map(([t, n]) => (
             <span key={t} className="chip">
               {t} · {n}
             </span>
           ))}
         </div>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           <label className="saved" style={{ display: "flex", gap: 5, alignItems: "center" }}>
-            <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show verified
+            <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show finished
           </label>
-          <button className="btn small" onClick={() => onAsk(`Use the error-review skill${track ? ` for ${track.name}` : ""}: go through my unverified mistakes in ${ERROR_LOG}, find the pattern, and set me questions to fix them.`, track)}>
-            <Bot size={13} /> Review my mistakes with the agent
-          </button>
-          <button className="btn small ghost" onClick={() => onOpen(ERROR_LOG)}>
-            <FileText size={13} /> Open log
-          </button>
+          {open > 0 && (
+            <button
+              className="btn small"
+              onClick={() =>
+                onAsk(
+                  `Here are the questions I got wrong${track ? ` in ${track.name}` : ""}:\n${all
+                    .filter((m) => !isDone(m))
+                    .slice(0, 15)
+                    .map((m) => `- ${about(m)}`)
+                    .join("\n")}\nFind the pattern in my mistakes, tell me in two or three lines, then set me one question at a time to fix them.`,
+                  track,
+                )
+              }
+            >
+              <Bot size={13} /> Review them with the agent
+            </button>
+          )}
+          {all.some((m) => m.from === "log") && (
+            <button className="btn small ghost" onClick={() => onOpen(ERROR_LOG)}>
+              <FileText size={13} /> Open log
+            </button>
+          )}
         </div>
       </div>
       <div className="list">
-        {list.length === 0 && <div className="empty">No mistakes waiting to be verified. Nice.</div>}
+        {list.length === 0 && <div className="empty">None right now.</div>}
         {list.map((m) => {
-          const t = trackFor(m);
+          const done = isDone(m);
+          const next = mistakeNext(m, mr);
           return (
-            <div key={m.line} className={`list-row mistake ${m.verified ? "done" : ""}`} style={{ cursor: "default" }}>
-              {m.verified ? <CheckCircle2 size={16} color="var(--good)" /> : <AlertTriangle size={16} color="var(--warn)" />}
+            <div key={m.key} className={`list-row mistake ${done ? "done" : ""}`} style={{ cursor: "default" }}>
+              {done ? <CheckCircle2 size={16} color="var(--good)" /> : <AlertTriangle size={16} color="var(--warn)" />}
               <div className="mk-body">
-                <div>
-                  <b>{m.question.replace(/\[\[|\]\]/g, "")}</b> {m.type && <span className="chip">{m.type}</span>} {!track && t && <span className="meta" style={{ marginLeft: 4 }}>{t.name}</span>}
+                <Md text={plain(m.question)} />
+                <div className="saved">
+                  {m.type && <span className="chip">{m.type}</span>} {!track && m.track ? `${m.track.name} · ` : ""}
+                  {m.mine ? `You answered: ${m.mine.split("\n")[0].slice(0, 120)} · ` : ""}
+                  {m.note}
                 </div>
-                <div className="saved">{m.note}</div>
               </div>
-              <span className="meta" title={`logged ${m.date}`}>
-                {m.verified ? m.date : (() => {
-                  const d = mistakeNext(m, mr);
-                  return d ? (d <= today() ? "due now" : `next ${d.slice(5)}`) : m.date;
-                })()}
+              <span className="meta" title={m.date ? `from ${m.date}` : undefined}>
+                {done || !next ? m.date : next <= today() ? "due now" : `next ${next.slice(5)}`}
               </span>
-              <button className="btn small primary" onClick={() => onRedo(m, t)}>
+              <button className="btn small primary" onClick={() => onRedo(m)}>
                 <RotateCcw size={13} /> Redo
               </button>
-              {!m.verified && (
+              {!done && (
                 <>
                   <button className="btn small" onClick={() => void redidRight(m)} title="I redid it correctly today; check again later">
-                    <CheckCircle2 size={13} /> Redid it right ({Math.min(MISTAKE_STEPS.length, (mr[mistakeKey(m)]?.step ?? 0) + 1)}/{MISTAKE_STEPS.length})
+                    <CheckCircle2 size={13} /> Redid it right ({Math.min(MISTAKE_STEPS.length, (mr[m.key]?.step ?? 0) + 1)}/{MISTAKE_STEPS.length})
                   </button>
-                  <button className="btn small ghost" onClick={() => void verify(m)} title="Mark it fixed for good now">
+                  <button className="btn small ghost" onClick={() => void setStep(m, MISTAKE_STEPS.length)} title="Take it off this list for good">
                     Done
                   </button>
                 </>
               )}
-              <button className="btn small ghost" onClick={() => onAsk(`Check that I've really fixed this mistake: ${m.question} (${m.type}: ${m.note}). Give me a fresh question of the same kind to prove it, wait for my answer, then mark the error-log line as verified if I get it right.`, t)}>
-                <Bot size={13} />
-              </button>
             </div>
           );
         })}
@@ -204,11 +245,8 @@ function Review({ tracks, allTracks, only, refreshKey, onGo, onAsk }: { tracks: 
     api.cards(tracks.map((t) => t.rel)).then(setCards).catch(() => setCards([]));
     loadReviews().then(setReviews);
     Promise.all(tracks.map(loadBanks)).then((b) => setQs(b.flat().flatMap(realQuestions)));
-    api
-      .readText(ERROR_LOG)
-      .then((t) => setMistakes(parseErrorLog(t).filter((m) => !m.verified).length))
-      .catch(() => setMistakes(0));
-  }, [tracks, refreshKey]);
+    void Promise.all([loadMissedCards(tracks), loadMistakes(tracks, allTracks), loadMistakeReviews()]).then(([c, m, r]) => setMistakes(c.length + m.filter((x) => mistakeNext(x, r)).length));
+  }, [tracks, allTracks, refreshKey]);
   const due = cards.filter((c) => isDue(c, reviews) && !isNew(c, reviews)).length;
   const fresh = cards.filter((c) => isNew(c, reviews)).length;
   const redo = qs.filter((q) => q.status === "review" || q.status === "attempted");
@@ -262,7 +300,7 @@ function Review({ tracks, allTracks, only, refreshKey, onGo, onAsk }: { tracks: 
       {tile(<Layers size={18} />, due + Math.min(fresh, 20), "Flashcards due", `${due} due again, ${fresh} new. Spaced so you see each card just before you'd forget it.`, () => onGo({ tab: "cards", start: true }), "Review cards")}
       {tile(<RotateCcw size={18} />, redo.length, "Questions to redo", "Marked review, or attempted but not solved yet.", () => onGo({ tab: "quiz", start: true, topic: "__redo" }), "Redo them")}
       {tile(<Sparkles size={18} />, solvedBefore.length, "Ready for a second clean solve", "Solved on an earlier day. Solve again without notes to make them mastered.", () => onGo({ tab: "quiz", start: true, topic: "__second" }), "Try again")}
-      {tile(<AlertTriangle size={18} />, mistakes, "Mistakes to verify", "From your error log. Each comes back 1, 3, 7 and 21 days after you made it.", () => onGo({ tab: "mistakes" }), "See mistakes")}
+      {tile(<AlertTriangle size={18} />, mistakes, "Mistakes to fix", "Flashcards you missed, and quiz or question answers marked wrong.", () => onGo({ tab: "mistakes" }), "See mistakes")}
     </div>
     </>
   );
@@ -341,10 +379,12 @@ export default function PracticeTabs({ tracks, track, refreshKey, intent, onOpen
   const [bank, setBank] = useState<string | null>(intent?.bank ?? null);
   const [launch, setLaunch] = useState<{ match: (q: BankQuestion) => boolean; n: number; all?: boolean } | null>(null);
   const [cardStart, setCardStart] = useState(0);
+  const [cardPick, setCardPick] = useState<{ ids: string[]; n: number } | null>(null);
   const scope = track ? [track] : tracks;
 
   const go = (i: Omit<PracticeIntent, "n">) => {
     setTab(i.tab);
+    setCardPick(null);
     setBank(i.bank ?? null);
     const special = i.topic?.startsWith("__");
     setTopic(special ? null : i.topic ?? null);
@@ -393,7 +433,7 @@ export default function PracticeTabs({ tracks, track, refreshKey, intent, onOpen
       </div>
       {tab === "review" && <Review tracks={scope} allTracks={tracks} only={track} refreshKey={refreshKey} onGo={go} onAsk={onAsk} />}
       {tab === "cards" && (
-        <Practice tracks={scope} embedded refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} onTrack={(id) => onTrack?.(id)} topic={topic} onClearTopic={() => setTopic(null)} autoStart={cardStart} />
+        <Practice tracks={scope} embedded refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} onTrack={(id) => onTrack?.(id)} topic={topic} onClearTopic={() => setTopic(null)} autoStart={cardStart} pick={cardPick} onMistakes={() => go({ tab: "mistakes" })} />
       )}
       {tab === "quiz" &&
         (track ? (
@@ -436,11 +476,28 @@ export default function PracticeTabs({ tracks, track, refreshKey, intent, onOpen
           refreshKey={refreshKey}
           onOpen={onOpen}
           onAsk={onAsk}
-          onRedo={(m, t) => {
-            if (track) {
-              setTab("quiz");
-              setLaunch({ match: (q) => mistakeMatches(m, q), n: Date.now() });
-            } else if (t) onTrack?.(t.id, { tab: "mistakes" });
+          onCards={(ids) => {
+            setTopic(null);
+            setTab("cards");
+            setCardPick({ ids, n: Date.now() });
+          }}
+          onRedo={(m) => {
+            const t = m.track ?? track;
+            const inBank = (q: BankQuestion) => (m.q ? q.bank === m.q.bank && q.heading === m.q.heading : logRowIsAbout(m, q));
+            const fresh = () =>
+              onAsk(
+                `I got this question wrong${m.date ? ` on ${m.date}` : ""}: ${plain(m.question)}${m.rel ? ` (in ${m.rel})` : ""}${m.mine ? `. I answered: "${m.mine.slice(0, 300)}"` : ""}${m.note ? `. What went wrong: ${m.note}` : ""}. ` +
+                  `Give me one fresh question of the same kind with different numbers or wording. Wait for my answer, then say clearly whether it is right or wrong and why.`,
+                t,
+              );
+            if (m.from === "quiz" || !t) return fresh();
+            void loadBanks(t).then((b) => {
+              if (!b.flatMap(realQuestions).some(inBank)) fresh();
+              else if (track) {
+                setTab("quiz");
+                setLaunch({ match: inBank, n: Date.now() });
+              } else onTrack?.(t.id, { tab: "mistakes" });
+            });
           }}
         />
       )}
@@ -481,28 +538,15 @@ function BankSummary({ tracks, refreshKey, onTrack }: { tracks: Track[]; refresh
 
 /** Quizzes the agent saved in <track>/questions/quizzes, newest first, with their scores. */
 function SavedQuizzes({ track, refreshKey, onOpen, onAsk }: { track: Track; refreshKey: number; onOpen: (rel: string) => void; onAsk: (p: string, t?: Track) => void }) {
-  const [items, setItems] = useState<{ rel: string; title: string; date: string; score: string | null }[] | null>(null);
-  const dir = `${track.rel ? `${track.rel}/` : ""}${practiceDirs(track).quizzes}`;
+  const [items, setItems] = useState<Quiz[] | null>(null);
   useEffect(() => {
     let alive = true;
-    api
-      .listTree(dir)
-      .then(async (entries) => {
-        const files = entries.filter((e) => !e.is_dir && /\.md$/i.test(e.name)).sort((a, b) => b.name.localeCompare(a.name));
-        const out = await Promise.all(
-          files.map(async (f) => {
-            const text = await api.readText(f.rel).catch(() => "");
-            const title = text.match(/^#\s+(.+)$/m)?.[1] ?? f.name.replace(/\.md$/i, "").replace(/^\d{4}-\d{2}-\d{2}-/, "").replace(/-/g, " ");
-            return { rel: f.rel, title, date: f.name.slice(0, 10), score: text.match(/score::\s*([^\n]+)/i)?.[1]?.trim() ?? null };
-          }),
-        );
-        if (alive) setItems(out);
-      })
-      .catch(() => alive && setItems([]));
+    void loadQuizzes(track).then((q) => alive && setItems(q));
     return () => {
       alive = false;
     };
-  }, [dir, refreshKey]);
+  }, [track, refreshKey]);
+  const here = (rel: string) => rel.slice(track.rel ? track.rel.length + 1 : 0);
   return (
     <div style={{ marginTop: 14 }}>
       <div className="section-title">Saved quizzes</div>
@@ -510,22 +554,40 @@ function SavedQuizzes({ track, refreshKey, onOpen, onAsk }: { track: Track; refr
         <p className="saved">No saved quizzes yet. Quizzes you take with the agent are saved in {practiceDirs(track).quizzes}/ with your answers and score.</p>
       ) : (
         <div className="list">
-          {items.map((q) => (
-            <div key={q.rel} className="list-row" onClick={() => onOpen(q.rel)}>
-              <span className="saved" style={{ fontFamily: "var(--mono)", minWidth: 86 }}>{q.date}</span>
-              <span style={{ flex: 1 }}>{q.title}</span>
-              {q.score && <span className="badge">{q.score}</span>}
-              <button
-                className="btn small ghost"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAsk(`Retake the quiz in ${q.rel.slice(track.rel ? track.rel.length + 1 : 0)}: ask me the questions I got wrong or partly wrong first, then the rest, one at a time, with fresh numbers where it makes sense.${saveQuiz(track, `${q.title} retake`)}`, track);
-                }}
-              >
-                Retake
-              </button>
-            </div>
-          ))}
+          {items.map((q) => {
+            const unmarked = q.questions.filter((x) => x.mine && !x.verdict).length;
+            const right = q.questions.filter((x) => x.verdict === "right").length;
+            const wrong = q.questions.filter((x) => x.verdict && x.verdict !== "right").length;
+            return (
+              <div key={q.rel} className="list-row" onClick={() => onOpen(q.rel)}>
+                <span className="saved" style={{ fontFamily: "var(--mono)", minWidth: 86 }}>{q.date}</span>
+                <span style={{ flex: 1 }}>{q.title}</span>
+                {unmarked > 0 && <span className="chip">{unmarked} not marked</span>}
+                {wrong > 0 && <span className="chip">{wrong} in Mistakes</span>}
+                {(q.score || right + wrong > 0) && <span className="badge">{q.score ?? `${right}/${right + wrong}`}</span>}
+                {unmarked > 0 && (
+                  <button
+                    className="btn small primary"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAsk(markQuiz(here(q.rel)), track);
+                    }}
+                  >
+                    <Bot size={13} /> Mark it
+                  </button>
+                )}
+                <button
+                  className="btn small ghost"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAsk(`Retake the quiz in ${here(q.rel)}: ask me the questions I got wrong or partly wrong first, then the rest, one at a time, with fresh numbers where it makes sense.${saveQuiz(track, `${q.title} retake`)}`, track);
+                  }}
+                >
+                  Retake
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

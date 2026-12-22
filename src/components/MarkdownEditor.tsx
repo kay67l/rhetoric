@@ -10,6 +10,7 @@ import { autocompletion, type CompletionContext } from "@codemirror/autocomplete
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import { api, stem } from "../api";
+import { keepPlace, placeIn } from "../place";
 
 const style = HighlightStyle.define([
   { tag: tags.heading1, fontWeight: "700", fontSize: "1.45em" },
@@ -53,11 +54,12 @@ async function linkCompletions(ctx: CompletionContext) {
 }
 
 interface Props {
+  rel: string;
   value: string;
   onChange: (v: string) => void;
 }
 
-export default function MarkdownEditor({ value, onChange }: Props) {
+export default function MarkdownEditor({ rel, value, onChange }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const changeRef = useRef(onChange);
@@ -88,8 +90,33 @@ export default function MarkdownEditor({ value, onChange }: Props) {
       }),
     });
     view.current = v;
+    // Back to the line that was at the top, and the cursor if it is near there.
+    const { line = 0, cursor } = placeIn(rel) ?? {};
+    const doc = v.state.doc;
+    const at = Math.min(doc.lines, Math.floor(line) + 1);
+    const near = cursor !== undefined && cursor <= doc.length && Math.abs(doc.lineAt(cursor).number - at) < 60;
+    v.dispatch({
+      selection: { anchor: near ? cursor : line > 0 ? doc.line(at).from : 0 },
+      effects: line > 0 ? EditorView.scrollIntoView(doc.line(at).from, { y: "start" }) : [],
+    });
     v.focus();
-    return () => v.destroy();
+    let started = false; // the first scroll is our own
+    const scroller = v.scrollDOM;
+    const ready = window.setTimeout(() => (started = true), 400);
+    let width = scroller.clientWidth;
+    const keep = () => {
+      if (!started || !scroller.isConnected || scroller.clientWidth !== width) return void (width = scroller.clientWidth);
+      const b = v.lineBlockAtHeight(scroller.getBoundingClientRect().top - v.documentTop);
+      const top = v.state.doc.lineAt(b.from).number - 1;
+      keepPlace(rel, { line: scroller.scrollTop < 4 ? 0 : top, cursor: v.state.selection.main.head });
+    };
+    scroller.addEventListener("scroll", keep, { passive: true });
+    return () => {
+      window.clearTimeout(ready);
+      scroller.removeEventListener("scroll", keep);
+      if (scroller.isConnected) keepPlace(rel, { cursor: v.state.selection.main.head });
+      v.destroy();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

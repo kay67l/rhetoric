@@ -5,6 +5,7 @@ import { api, isMarkdown, type FileRef, type Track } from "../api";
 import MarkdownEditor from "./MarkdownEditor";
 import Preview from "./Preview";
 import FileView from "./FileView";
+import { followNote } from "../place";
 
 export type Mode = "read" | "edit" | "split";
 
@@ -124,6 +125,14 @@ export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onS
     window.getSelection()?.removeAllRanges();
   };
 
+  // Read mode scrolls the page area; Split scrolls its own half.
+  const loaded = text !== null;
+  useEffect(() => {
+    if (!md || !loaded || mode === "edit") return;
+    const el = mode === "split" ? readRef.current : readRef.current?.closest<HTMLElement>(".page-main");
+    if (el) return followNote(el, rel);
+  }, [md, loaded, mode, rel]);
+
   const outline = useMemo(() => (text ? headings(text) : []), [text]);
 
   const askFloat = ask && (
@@ -154,7 +163,7 @@ export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onS
       <Preview text={text} rel={rel} onOpenLink={openLink} />
     </div>
   );
-  const edit = <MarkdownEditor key={rel} value={text} onChange={onChange} />;
+  const edit = <MarkdownEditor key={rel} rel={rel} value={text} onChange={onChange} />;
 
   return (
     <div className="page-layout" style={{ ["--track" as string]: track?.colour }}>
