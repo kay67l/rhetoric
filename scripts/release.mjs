@@ -47,6 +47,8 @@ export function prepare(from, out, repo) {
   const notes = notesFor(read("CHANGELOG.md"), version);
   const found = readdirSync(from, { recursive: true }).map(String);
   mkdirSync(out, { recursive: true });
+  // A key pasted into GitHub's secret box can pick up line breaks, which the signer rejects.
+  const env = { ...process.env, TAURI_SIGNING_PRIVATE_KEY: (process.env.TAURI_SIGNING_PRIVATE_KEY ?? "").trim() };
   const sums = [];
   const platforms = {};
   for (const kind of INSTALLERS) {
@@ -56,7 +58,7 @@ export function prepare(from, out, repo) {
     const path = join(out, name);
     copyFileSync(join(from, files[0]), path);
     sums.push(`${createHash("sha256").update(readFileSync(path)).digest("hex")}  ${name}`);
-    execFileSync("npx", ["tauri", "signer", "sign", path], { stdio: ["ignore", "ignore", "inherit"] });
+    execFileSync("npx", ["tauri", "signer", "sign", path], { env, stdio: ["ignore", "ignore", "inherit"] });
     platforms[kind.target] = {
       signature: read(`${path}.sig`).trim(),
       url: `https://github.com/${repo}/releases/download/v${version}/${name}`,
