@@ -4,6 +4,15 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.8.0
+
+- **History for every note.** Rhetoric keeps a note as it was before each change, also when an agent or another program changes it. The clock button at the top of a note shows what changed and brings an older version back. Deleted notes can be brought back too, from **All files** in their Track.
+- When the agent changes the note you are reading, Rhetoric tells you, and shows what is different.
+- **Finished a chapter?** When you reach the end of a chapter in a PDF, Rhetoric offers a short quiz and flashcards made from exactly those pages. The **Finished a chapter** button above the PDF does the same at any time, and so does a step on your Path that is done. Nothing is made until you press the button.
+- **Explain it aloud.** Say everything you know about a topic without looking. Pauses are fine. Your agent compares it with the book and tells you what you left out, in writing and aloud, and can turn that into flashcards. You can also type it.
+- **Cards you keep missing come back more often**: after 1, 2, 4 and 8 days, until you know them, and sooner within a session.
+- The buttons above a note stay whole when the window is narrow.
+
 ## 0.7.1
 
 - **Scanned books show their pages.** Some scanned PDFs opened as blank pages, because Rhetoric didn't have the parts that unpack their pictures. Those parts are now built in. PDFs with a password ask for it, and a damaged file says so.

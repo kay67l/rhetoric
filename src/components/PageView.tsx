@@ -1,11 +1,12 @@
 import { ON_BOARD, openBoard } from "../board";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bot, Lightbulb } from "lucide-react";
+import { Bot, Layers, Lightbulb, Mic, X } from "lucide-react";
 import { api, isMarkdown, type FileRef, type Track } from "../api";
 import MarkdownEditor from "./MarkdownEditor";
 import Preview from "./Preview";
 import FileView from "./FileView";
 import { followNote } from "../place";
+import { askedFor, cardsRequest, EXPLAINED, LEFT_OUT, offerExplain } from "../chapter";
 
 export type Mode = "read" | "edit" | "split";
 
@@ -17,6 +18,7 @@ interface Props {
   onOpen: (rel: string) => void;
   onAsk: (prompt: string) => void;
   onSaved: () => void;
+  onHistory: () => void;
 }
 
 function headings(text: string) {
@@ -30,17 +32,21 @@ function headings(text: string) {
   return out;
 }
 
-export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onSaved }: Props) {
+const topicOf = (text: string) => /^#\s+Explained aloud:\s*(.+)$/m.exec(text)?.[1].trim() ?? "";
+
+export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onSaved, onHistory }: Props) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<"saved" | "editing" | "saving">("saved");
   const [backlinks, setBacklinks] = useState<FileRef[]>([]);
   const [ask, setAsk] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [outside, setOutside] = useState(false); // another program changed it while it was open
   const dirty = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   const latest = useRef<string>("");
   const readRef = useRef<HTMLDivElement>(null);
   const md = isMarkdown(rel);
+  const explained = EXPLAINED.test(rel);
 
   const flush = useCallback(async () => {
     window.clearTimeout(timer.current);
@@ -86,6 +92,7 @@ export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onS
         if (!dirty.current && t !== latest.current) {
           latest.current = t;
           setText(t);
+          setOutside(!explained); // there the agent is meant to write
         }
       }).catch(() => undefined);
     }
@@ -175,6 +182,36 @@ export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onS
   return (
     <div className="page-layout" style={{ ["--track" as string]: track?.colour }}>
       <div className="page-main">
+        {explained && (
+          <div className="outside-note explained-bar">
+            {LEFT_OUT.test(text) ? (
+              <button className="btn small primary" onClick={() => onAsk(cardsRequest({ track, title: topicOf(text) }, "", ` about what is under "### Left out" and "### Not right" in ${rel}`))}>
+                <Layers size={13} /> Make flashcards from what I left out
+              </button>
+            ) : (
+              <>
+                <span>What you left out appears below when your agent has compared it, and is read aloud if voice is on.</span>
+                <button className="btn small" onClick={() => void askedFor(rel).then(onAsk)} title="If the agent wasn't ready, or didn't answer">
+                  <Bot size={13} /> Ask it again
+                </button>
+              </>
+            )}
+            <button className="btn small" onClick={() => offerExplain({ track, title: topicOf(text) })}>
+              <Mic size={13} /> Explain it again
+            </button>
+          </div>
+        )}
+        {outside && (
+          <div className="outside-note">
+            <span>The agent or another program changed this note.</span>
+            <button className="btn small" onClick={() => { setOutside(false); onHistory(); }}>
+              See what changed
+            </button>
+            <button className="icon-btn" title="Hide" onClick={() => setOutside(false)}>
+              <X size={13} />
+            </button>
+          </div>
+        )}
         {mode === "read" && read}
         {mode === "edit" && edit}
         {mode === "split" && (

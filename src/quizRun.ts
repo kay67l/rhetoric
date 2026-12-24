@@ -68,6 +68,8 @@ export interface QuizWish {
   /** What to make it from, in words. */
   from?: string;
   minutes?: number;
+  /** Something else the agent should make at the same time. */
+  also?: string;
 }
 export const startQuiz = (w: QuizWish) => window.dispatchEvent(new CustomEvent<QuizWish>("rhetoric-quiz", { detail: w }));
 
@@ -99,7 +101,8 @@ export async function beginQuiz(vault: string, w: QuizWish): Promise<string> {
   const prompt =
     `Write me a quiz with ${w.n} questions ${w.from ?? `${w.topic ? `on "${topic}" ` : ""}made only from my notes, sources and past questions in this Track, with a mix of easy and hard, about a third of them multiple choice`}. ` +
     `I answer it on screen in Rhetoric, so don't ask me the questions here. Save it with your file-writing tool as ${absolute(vault, rel)} in exactly this format:\n\n${QUIZ_FORMAT}\n\n` +
-    `Number the questions Q1 to Q${w.n}. ${RULES} When the file is saved, just say "Your quiz is ready".`;
+    `Number the questions Q1 to Q${w.n}. ${RULES} When the file is saved, just say "Your quiz is ready".` +
+    (w.also ? `\n\nWhen the quiz is saved, do one more thing: ${w.also}` : "");
   put({ rel, trackId: w.track?.id ?? "", title: topic, want: w.n, minutes: w.minutes, stage: "writing", since: Date.now(), asked: [], answers: {}, hand: {}, at: 0, prompt }, null);
   return prompt;
 }

@@ -1,7 +1,8 @@
 import { practiceDirs } from "../practiceFiles";
 import { markPrompt, openQuiz, patchRun, startQuiz, useQuizRun } from "../quizRun";
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Bot, CheckCircle2, FileText, Layers, ListChecks, RotateCcw, Sparkles } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, FileText, Layers, ListChecks, Mic, RotateCcw, Sparkles } from "lucide-react";
+import { offerExplain } from "../chapter";
 import { api, inTauri, type Card, type Track } from "../api";
 import { loadBanks, realQuestions, type BankQuestion } from "../banks";
 import { addDays, isDue, isNew, loadReviews, saveReviews, today, type Reviews } from "../study";
@@ -297,6 +298,11 @@ function Review({ tracks, allTracks, only, refreshKey, onGo, onAsk }: { tracks: 
             return `${agent?.label ?? "The agent"}${agent && !BACKGROUND_AGENTS.includes(agent.id) ? " (in the agent panel)" : ""} reads notes you added or changed${t ? ` since ${new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : " this week"} and adds questions (no answers) and flashcards.`;
           })()}
       </span>
+      {only && (
+        <button className="btn small build-explain" onClick={() => offerExplain({ track: only, title: "" })} title="Say what you know about a topic from memory. The agent tells you what you left out">
+          <Mic size={13} /> Explain a topic aloud
+        </button>
+      )}
     </div>
     <WeekPlan tracks={tracks} refreshKey={refreshKey} />
     <div className="review-tiles">

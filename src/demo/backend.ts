@@ -5,7 +5,7 @@
  */
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
-import type { Card, Entry, FileRef, Graph, Hit, Track, TrackSettings, VaultInfo } from "../api";
+import type { Card, Entry, FileRef, Graph, Hit, Track, TrackSettings, VaultInfo, Version } from "../api";
 import packed from "./vault.json";
 import { version } from "../../package.json";
 import { SKILL_TEMPLATES, skillFile } from "../skillTemplates";
@@ -210,6 +210,15 @@ if (!EMPTY) files.set(
 
 const NOTE = "\x1b[1mThis is a preview in your browser.\x1b[0m\r\n\r\nIn the Rhetoric desktop app this panel runs Claude Code or Antigravity\r\ninside the course folder, so the agent can read all of that course's notes,\r\nsources and questions. The preview can't run programs, so the agent is off here.\r\n";
 
+const versions: (Version & { body: string })[] = [];
+/** Keep a note as it was, the way the app does. */
+function keep(rel: string, by: Version["by"], at = Date.now()) {
+  const body = files.get(rel);
+  const last = versions.filter((v) => v.rel === rel).pop();
+  if (!body?.trim() || !isMd(rel) || rel.startsWith(".rhetoric/") || (by === "you" && last?.by === "you" && at - last.at < 300_000)) return;
+  versions.push({ id: versions.length + 1, rel, at, by, title: titleOf(rel), words: body.split(/\s+/).length, body });
+}
+
 export function installDemoBackend() {
   (window as unknown as { __rhetoricDemo?: boolean }).__rhetoricDemo = true;
   mockIPC(
@@ -237,7 +246,21 @@ export function installDemoBackend() {
         case "read_text":
           if (!files.has(a.rel)) throw new Error("not found");
           return files.get(a.rel);
+        case "history":
+          return versions.filter((v) => v.rel === a.rel && v.by !== "deleted").reverse();
+        case "history_deleted":
+          return versions.filter((v) => v.by === "deleted" && !files.has(v.rel) && under(v.rel, a.prefix));
+        case "history_text":
+          return versions.find((v) => v.id === a.id)?.body;
+        case "history_restore": {
+          const v = versions.find((x) => x.id === a.id)!;
+          keep(v.rel, "restore");
+          files.set(v.rel, v.body);
+          mtimes.set(v.rel, Date.now());
+          return v.rel;
+        }
         case "write_text":
+          keep(a.rel, a.by ?? "you");
           files.set(a.rel, a.content);
           mtimes.set(a.rel, Date.now());
           return null;
@@ -309,6 +332,8 @@ export function installDemoBackend() {
           [...files.keys()].filter((f) => f.startsWith(dir)).forEach((f) => files.delete(f));
           return null;
         }
+        case "clear_reading":
+          return null;
         case "clear_draft":
           files.delete(".rhetoric/schedule-draft.json");
           return null;

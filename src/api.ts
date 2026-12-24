@@ -63,6 +63,17 @@ export interface FileRef {
   mtime: number;
 }
 
+/** A note as it was before a change. */
+export interface Version {
+  id: number;
+  rel: string;
+  /** When it was replaced. */
+  at: number;
+  by: "you" | "other" | "restore" | "deleted";
+  title: string;
+  words: number;
+}
+
 export interface TrackSettings {
   name?: string | null;
   colour?: string | null;
@@ -93,6 +104,10 @@ export const api = {
   listTree: (rel: string) => invoke<Entry[]>("list_tree", { rel }),
   readText: (rel: string) => invoke<string>("read_text", { rel }),
   writeText: (rel: string, content: string) => invoke<void>("write_text", { rel, content }),
+  history: (rel: string) => invoke<Version[]>("history", { rel }),
+  historyText: (id: number) => invoke<string>("history_text", { id }),
+  historyDeleted: (prefix: string) => invoke<Version[]>("history_deleted", { prefix }),
+  historyRestore: (id: number) => invoke<string>("history_restore", { id }),
   createNote: (dir: string, title: string) => invoke<string>("create_note", { dir, title }),
   search: (query: string, prefix?: string) => invoke<Hit[]>("search", { query, prefix }),
   backlinks: (rel: string) => invoke<FileRef[]>("backlinks", { rel }),
@@ -121,6 +136,7 @@ export const api = {
   inkServerStart: () => invoke<string>("ink_server_start"),
   inkServerStop: () => invoke<void>("ink_server_stop"),
   writeBase64: (rel: string, data: string) => invoke<void>("write_base64", { rel, data }),
+  clearReading: () => invoke<void>("clear_reading"),
   clearDraft: () => invoke<void>("clear_draft"),
   /** Asks where to save; null when the user closed the window. */
   saveShared: (name: string, html: string) => invoke<string | null>("save_shared", { name, html }),
@@ -138,7 +154,7 @@ export const api = {
   clearBoard: () => invoke<void>("clear_board"),
   voiceStatus: () => invoke<{ ready: boolean; path: string }>("voice_status"),
   voiceDownload: () => invoke<void>("voice_download"),
-  voiceStart: () => invoke<void>("voice_start"),
+  voiceStart: (long = false) => invoke<void>("voice_start", { long }),
   voiceCancel: () => invoke<void>("voice_cancel"),
   voiceStop: () => invoke<void>("voice_stop"),
   voiceSpeak: (text: string) => invoke<void>("voice_speak", { text }),

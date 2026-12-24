@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Bot, CheckCircle2, Circle, CircleDot, FileText, Layers, ListChecks, Map as MapIcon, Pencil, Plus, RefreshCw, Save, Trash2, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CheckCheck, CheckCircle2, Circle, CircleDot, FileText, Layers, ListChecks, Map as MapIcon, Mic, Pencil, Plus, RefreshCw, Save, Trash2, Wand2, X } from "lucide-react";
 import type { PracticeIntent } from "./PracticeTabs";
 import { api, type Entry, type Track } from "../api";
+import { offerCheck, offerExplain, type Studied } from "../chapter";
 import Md from "./Md";
 import { practiceDirs, slug } from "../practiceFiles";
 import { startQuiz } from "../quizRun";
@@ -274,6 +275,7 @@ export default function PathView({ track, refreshKey, onOpen, onAsk, onPractice 
     setText(t);
   };
 
+  const studied = (s: Step): Studied => ({ track, title: s.title, notes: s.notes?.length ? s.notes : undefined });
   const resolveNote = (n: string) => {
     const clean = n.replace(/^\[\[|\]\]$/g, "").split("|")[0];
     if (clean.includes("/")) return clean.startsWith(track.rel) || !track.rel ? clean : `${track.rel}/${clean}`;
@@ -439,6 +441,17 @@ export default function PathView({ track, refreshKey, onOpen, onAsk, onPractice 
                 </button>
               ))}
             </div>
+            {selected.status === "done" && (
+              <div className="path-check">
+                <span>Done with this one? Check what you kept.</span>
+                <button className="btn small primary" onClick={() => offerCheck(studied(selected))}>
+                  <CheckCheck size={13} /> Quiz and flashcards
+                </button>
+                <button className="btn small" onClick={() => offerExplain(studied(selected))}>
+                  <Mic size={13} /> Explain it aloud
+                </button>
+              </div>
+            )}
             {!!selected.after?.length && (
               <p className="saved">
                 Learn first:{" "}

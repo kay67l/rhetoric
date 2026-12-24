@@ -1,6 +1,7 @@
 //! Search and link index kept in `.rhetoric/index.db`. It is only a fast copy of
 //! what is in the files and can be deleted at any time; it is rebuilt on open.
 
+use crate::history::{By, History};
 use crate::vault::{is_hidden, rel_of, APP_DIR};
 use anyhow::Result;
 use once_cell::sync::Lazy;
@@ -50,6 +51,7 @@ pub struct Graph {
 pub struct Index {
     conn: Connection,
     vault: PathBuf,
+    pub history: History,
 }
 
 /// The name a [[link]] uses for a file: the stem for Markdown, the full file
@@ -116,15 +118,15 @@ impl Index {
         let dir = vault.join(APP_DIR);
         fs::create_dir_all(&dir)?;
         let conn = Connection::open(dir.join("index.db"))?;
-        Self::init(conn, vault)
+        Self::init(conn, vault, History::open(&dir.join("history.db"))?)
     }
 
     #[cfg(test)]
     pub fn in_memory(vault: &Path) -> Result<Self> {
-        Self::init(Connection::open_in_memory()?, vault)
+        Self::init(Connection::open_in_memory()?, vault, History::in_memory()?)
     }
 
-    fn init(conn: Connection, vault: &Path) -> Result<Self> {
+    fn init(conn: Connection, vault: &Path, history: History) -> Result<Self> {
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS files(rel TEXT PRIMARY KEY, name TEXT, title TEXT, mtime INTEGER, is_md INTEGER);
@@ -134,7 +136,7 @@ impl Index {
              CREATE INDEX IF NOT EXISTS links_src ON links(src);
              CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(rel UNINDEXED, title, body);",
         )?;
-        Ok(Self { conn, vault: vault.to_path_buf() })
+        Ok(Self { conn, vault: vault.to_path_buf(), history })
     }
 
     /// Bring the index up to date with the files on disk. Returns files changed.
@@ -144,7 +146,7 @@ impl Index {
         let walker = WalkDir::new(&self.vault)
             .into_iter()
             .filter_entry(|e| e.depth() == 0 || !is_hidden(&e.file_name().to_string_lossy()));
-        let tx = self.conn.transaction()?;
+        let (tx, history) = (self.conn.transaction()?, &self.history);
         for e in walker.flatten() {
             if !e.file_type().is_file() {
                 continue;
@@ -158,7 +160,7 @@ impl Index {
             if old == Some(m) {
                 continue;
             }
-            Self::put(&tx, &rel, e.path(), m)?;
+            Self::put(&tx, history, &rel, e.path(), m, By::Other)?;
             changed += 1;
         }
         let all: Vec<String> = {
@@ -166,25 +168,36 @@ impl Index {
             st.query_map([], |r| r.get(0))?.flatten().collect()
         };
         for rel in all.into_iter().filter(|r| !seen.contains(r)) {
-            Self::drop_file(&tx, &rel)?;
+            Self::gone(&tx, history, &rel)?;
             changed += 1;
         }
         tx.commit()?;
         Ok(changed)
     }
 
-    /// Re-index (or forget) one file after a change on disk.
+    /// Re-index (or forget) one file after a change on disk by another program.
     pub fn sync_path(&mut self, abs: &Path) -> Result<()> {
+        self.sync_path_by(abs, By::Other)
+    }
+
+    pub fn sync_path_by(&mut self, abs: &Path, by: By) -> Result<()> {
         let Some(rel) = rel_of(&self.vault, abs) else { return Ok(()) };
         if rel.split('/').any(is_hidden) {
             return Ok(());
         }
-        let tx = self.conn.transaction()?;
+        let (tx, history) = (self.conn.transaction()?, &self.history);
         if abs.is_file() {
-            Self::put(&tx, &rel, abs, mtime(abs))?;
+            Self::put(&tx, history, &rel, abs, mtime(abs), by)?;
         } else if !abs.exists() {
-            Self::drop_file(&tx, &rel)?;
-            tx.execute("DELETE FROM files WHERE rel LIKE ?1", [format!("{rel}/%")])?;
+            // the file itself, or everything that was in the folder
+            let gone: Vec<String> = {
+                let mut st = tx.prepare("SELECT rel FROM files WHERE rel=?1 OR substr(rel,1,length(?1)+1)=?1||'/'")?;
+                let rows = st.query_map([&rel], |r| r.get(0))?;
+                rows.flatten().collect()
+            };
+            for rel in gone {
+                Self::gone(&tx, history, &rel)?;
+            }
         }
         tx.commit()?;
         Ok(())
@@ -197,15 +210,43 @@ impl Index {
         Ok(())
     }
 
-    fn put(tx: &rusqlite::Transaction, rel: &str, abs: &Path, m: i64) -> Result<()> {
+    /// The note as it was when it was last indexed.
+    fn known(tx: &rusqlite::Transaction, rel: &str) -> Result<Option<(String, String)>> {
+        Ok(tx.query_row("SELECT title,body FROM fts WHERE rel=?1", [rel], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
+    }
+
+    fn gone(tx: &rusqlite::Transaction, history: &History, rel: &str) -> Result<()> {
+        let was = Self::known(tx, rel)?;
         Self::drop_file(tx, rel)?;
+        if let Some((title, body)) = was {
+            // Moved, if the same text is in the vault under another name.
+            let there: Option<String> = tx.query_row("SELECT rel FROM fts WHERE body=?1", [&body], |r| r.get(0)).optional()?;
+            match there {
+                Some(to) if history.of(&to)?.is_empty() => history.moved(rel, &to)?,
+                _ => history.keep(rel, &title, &body, By::Deleted)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn put(tx: &rusqlite::Transaction, history: &History, rel: &str, abs: &Path, m: i64, by: By) -> Result<()> {
         let is_md = rel.to_lowercase().ends_with(".md");
         let (title, body) = if is_md {
             let text = fs::read_to_string(abs).unwrap_or_default();
+            match Self::known(tx, rel)? {
+                Some((title, body)) if body != text => history.keep(rel, &title, &body, by)?,
+                None if !text.trim().is_empty() => {
+                    if let Some(from) = history.deleted_with(&text)? {
+                        history.moved(&from, rel)?;
+                    }
+                }
+                _ => {}
+            }
             (title_of(rel, &text), text)
         } else {
             (rel.rsplit('/').next().unwrap_or(rel).to_string(), String::new())
         };
+        Self::drop_file(tx, rel)?;
         tx.execute(
             "INSERT INTO files(rel,name,title,mtime,is_md) VALUES(?1,?2,?3,?4,?5)",
             params![rel, link_name(rel), title, m, is_md as i64],
@@ -412,9 +453,29 @@ mod tests {
             ix.resolve("Product rule", "Maths/wiki/x.md").unwrap().as_deref(),
             Some("Maths/wiki/Product rule.md")
         );
+        // Every change keeps what was there before, whoever made it.
+        let note = v.join("Maths/wiki/Product rule.md");
+        fs::write(&note, "# Product rule\nChanged by an agent.").unwrap();
+        ix.sync_path(&note).unwrap();
+        ix.sync_path(&note).unwrap(); // seen twice, changed once
+        let old = ix.history.of("Maths/wiki/Product rule.md").unwrap();
+        assert_eq!(old.len(), 1);
+        assert!(ix.history.text(old[0].id).unwrap().1.contains("Differentiate uv."));
+        // A renamed note keeps its history, in whichever order the news arrives.
+        let to = v.join("Maths/wiki/The product rule.md");
+        fs::rename(&note, &to).unwrap();
+        ix.sync_path(&note).unwrap();
+        ix.sync_path(&to).unwrap();
+        assert_eq!(ix.history.of("Maths/wiki/The product rule.md").unwrap().len(), 1);
+        fs::rename(&to, &note).unwrap();
+        ix.sync_path(&note).unwrap();
+        ix.sync_path(&to).unwrap();
+        assert_eq!(ix.history.of("Maths/wiki/Product rule.md").unwrap().len(), 1);
+        assert!(ix.history.deleted("").unwrap().is_empty());
         fs::remove_file(v.join("Physics/wiki/Product rule.md")).unwrap();
         ix.sync_path(&v.join("Physics/wiki/Product rule.md")).unwrap();
         assert_eq!(ix.count("Physics").unwrap(), 0);
+        assert_eq!(ix.history.deleted("Physics/").unwrap()[0].title, "Physics product");
         let g = ix.graph("Maths/").unwrap();
         assert_eq!(g.nodes.len(), 2);
         assert_eq!(g.edges.len(), 1);

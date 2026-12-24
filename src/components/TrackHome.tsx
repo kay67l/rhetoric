@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Archive, Upload, Folder, MessageCircleQuestion, BookOpen, Bot, FilePlus2, FileText, Library, ListChecks, Pencil, ScrollText, Settings2 } from "lucide-react";
+import { Archive, Upload, Folder, MessageCircleQuestion, BookOpen, Bot, FilePlus2, FileText, Library, ListChecks, Pencil, ScrollText, Settings2, Trash2 } from "lucide-react";
 import { api, prefixOf, type Entry, type FileRef, type Track } from "../api";
 import FileTree from "./FileTree";
 import Skills from "./Skills";
@@ -25,6 +25,8 @@ interface Props {
   onEdit: () => void;
   onAgent: () => void;
   onToast?: (m: string) => void;
+  /** Show the notes that were deleted in this Track. */
+  onDeleted: () => void;
 }
 
 function ago(ms: number) {
@@ -39,7 +41,7 @@ export type Tab = "overview" | "ink" | "path" | "skills" | "practice" | "mind" |
 
 const lastFolder = new Map<string, string>();
 
-export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk, onOpen, onNewNote, onEdit, onAgent, initialTab, onTab, practiceIntent, onToast }: Props) {
+export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk, onOpen, onNewNote, onEdit, onAgent, initialTab, onTab, practiceIntent, onToast, onDeleted }: Props) {
   const [intent, setIntent] = useState<PracticeIntent | null>(practiceIntent ?? null);
   useEffect(() => setIntent(practiceIntent ?? null), [practiceIntent]);
   const [tab, setTab] = useState<Tab>(initialTab ?? "overview");
@@ -47,6 +49,7 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
   const [recent, setRecent] = useState<FileRef[]>([]);
   const [top, setTop] = useState<Entry[]>([]);
   const [bump, setBump] = useState(0);
+  const [deleted, setDeleted] = useState(0);
   const [stats, setStats] = useState<{ pages: number; log: string[] }>({ pages: 0, log: [] });
 
   useLayoutEffect(() => {
@@ -61,6 +64,7 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
     const prefix = prefixOf(track);
     api.recent(prefix, 8).then(setRecent).catch(() => setRecent([]));
     api.trackStats(prefix, track.log).then(setStats).catch(() => undefined);
+    api.historyDeleted(prefix).then((d) => setDeleted(d.length)).catch(() => setDeleted(0));
     api.listTree(track.rel).then(setTop).catch(() => setTop([]));
   }, [track, refreshKey, bump]);
 
@@ -256,6 +260,11 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
             </div>
           )}
           <FileTree root={folder} refreshKey={refreshKey} onOpen={onOpen} />
+          {deleted > 0 && (
+            <button className="btn ghost small deleted-link" onClick={onDeleted}>
+              <Trash2 size={13} /> {deleted === 1 ? "1 deleted note" : `${deleted} deleted notes`}
+            </button>
+          )}
         </div>
       )}
     </div>

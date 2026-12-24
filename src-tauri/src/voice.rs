@@ -94,7 +94,11 @@ fn ears() -> Vec<PathBuf> {
 /// Start listening, in a separate program: whatever happens to the sound driver
 /// or the speech engine, the app stays open. Ends by itself after a pause in
 /// speech (or when `stop` is called), then emits `voice://text`.
-pub fn start(app: AppHandle, v: &Voice) -> Result<(), String> {
+///
+/// With `long` it goes on through pauses until `stop`, for explaining a whole
+/// topic, and tells its news as `explain://…` with a `part` for every few sentences.
+pub fn start(app: AppHandle, v: &Voice, long: bool) -> Result<(), String> {
+    let (job, channel) = if long { ("explain", "explain") } else { ("listen", "voice") };
     let model = model_path(&app)?;
     if !model.is_file() {
         return Err("The speech model isn't downloaded yet.".into());
@@ -113,11 +117,11 @@ pub fn start(app: AppHandle, v: &Voice) -> Result<(), String> {
         let tries: Vec<_> = ears.iter().chain(ears.first()).collect();
         for (i, ear) in tries.iter().enumerate() {
             let listening = AtomicBool::new(false);
-            let end = hear(ear, &model, &v.ear, current, |event, value| {
+            let end = hear(ear, job, &model, &v.ear, current, |event, value| {
                 if value == "listening" {
                     listening.store(true, Ordering::SeqCst);
                 }
-                let _ = app.emit(event, value);
+                let _ = app.emit(&format!("{channel}://{event}"), value);
             });
             match end {
                 _ if !current() => return, // stopped, or a newer turn took over
@@ -126,10 +130,10 @@ pub fn start(app: AppHandle, v: &Voice) -> Result<(), String> {
             }
             // It stopped by itself. Start another one, and say so if words were lost.
             if listening.load(Ordering::SeqCst) && i + 1 < tries.len() {
-                let _ = app.emit("voice://again", ());
+                let _ = app.emit(&format!("{channel}://again"), ());
             }
         }
-        let _ = app.emit("voice://error", format!("Voice stopped working on this computer ({why}). The rest of Rhetoric is fine. Press Talk to try again."));
+        let _ = app.emit(&format!("{channel}://error"), format!("Voice stopped working on this computer ({why}). The rest of Rhetoric is fine. You can try again."));
     });
     Ok(())
 }
@@ -141,9 +145,9 @@ const QUIET: Duration = Duration::from_secs(180);
 
 /// Runs one voice program and passes on what it reports. An error means that it
 /// ended, or hung, without giving an answer. It is always gone afterwards.
-fn hear(ear: &Path, model: &Path, slot: &Mutex<Option<Child>>, current: impl Fn() -> bool, emit: impl Fn(&str, Value)) -> Result<(), String> {
+fn hear(ear: &Path, job: &str, model: &Path, slot: &Mutex<Option<Child>>, current: impl Fn() -> bool, emit: impl Fn(&str, Value)) -> Result<(), String> {
     let mut cmd = Command::new(ear);
-    cmd.arg("listen").arg(model).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    cmd.arg(job).arg(model).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // no console window
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
@@ -168,7 +172,7 @@ fn hear(ear: &Path, model: &Path, slot: &Mutex<Option<Child>>, current: impl Fn(
                 for (k, value) in o {
                     answered |= k == "text" || k == "error";
                     if current() {
-                        emit(&format!("voice://{k}"), value);
+                        emit(&k, value);
                     }
                 }
             }
@@ -248,7 +252,7 @@ mod tests {
         std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
         let (seen, slot) = (Mutex::new(vec![]), Mutex::new(None));
-        let res = hear(&p, Path::new("model"), &slot, || true, |e, v| seen.lock().unwrap().push((e.to_string(), v)));
+        let res = hear(&p, "listen", Path::new("model"), &slot, || true, |e, v| seen.lock().unwrap().push((e.to_string(), v)));
         assert!(slot.lock().unwrap().is_none(), "the program must be collected");
         let _ = std::fs::remove_file(&p);
         (res, seen.into_inner().unwrap())
@@ -258,7 +262,7 @@ mod tests {
     fn passes_on_what_was_said() {
         let (res, seen) = fake_ear("ok", r#"echo '{"state":"listening"}'; echo noise; echo '{"text":"hello"}'"#);
         assert!(res.is_ok());
-        assert_eq!(seen, vec![("voice://state".into(), "listening".into()), ("voice://text".into(), "hello".into())]);
+        assert_eq!(seen, vec![("state".into(), "listening".into()), ("text".into(), "hello".into())]);
     }
 
     #[test]

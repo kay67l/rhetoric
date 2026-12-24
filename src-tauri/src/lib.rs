@@ -1,4 +1,5 @@
 mod board;
+mod history;
 mod voice;
 mod index;
 mod office;
@@ -8,11 +9,12 @@ mod study;
 mod updates;
 mod vault;
 
+use history::{By, Version};
 use index::{FileRef, Hit, Index};
 use notify::{RecursiveMode, Watcher};
 use serde::Serialize;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -161,8 +163,8 @@ fn voice_download(app: AppHandle) -> Res<()> {
     voice::download(app)
 }
 #[tauri::command]
-fn voice_start(app: AppHandle, v: State<voice::Voice>) -> Res<()> {
-    voice::start(app.clone(), &v)
+fn voice_start(app: AppHandle, v: State<voice::Voice>, long: Option<bool>) -> Res<()> {
+    voice::start(app.clone(), &v, long.unwrap_or(false))
 }
 #[tauri::command]
 fn voice_stop(v: State<voice::Voice>) {
@@ -224,15 +226,55 @@ fn write_text(state: State<AppState>, rel: String, content: String) -> Res<()> {
     if let Some(parent) = p.parent() {
         fs::create_dir_all(parent).map_err(err)?;
     }
-    fs::write(&p, content).map_err(err)?;
     // app bookkeeping (.rhetoric/…) is not part of the notes index
     if rel.starts_with(vault::APP_DIR) {
-        return Ok(());
+        return fs::write(&p, content).map_err(err);
     }
-    if let Some(ix) = state.index.lock().unwrap().as_mut() {
-        ix.sync_path(&p).map_err(err)?;
+    save_note(&state, &p, &content, By::You)
+}
+
+/// Save a note, and keep what was in it before.
+fn save_note(state: &AppState, p: &Path, content: &str, by: By) -> Res<()> {
+    let mut index = state.index.lock().unwrap();
+    if let Some(ix) = index.as_mut() {
+        let _ = ix.sync_path(p); // another program may have changed it a moment ago
+    }
+    fs::write(p, content).map_err(err)?;
+    if let Some(ix) = index.as_mut() {
+        ix.sync_path_by(p, by).map_err(err)?;
     }
     Ok(())
+}
+
+#[tauri::command]
+fn history(state: State<AppState>, rel: String) -> Res<Vec<Version>> {
+    with_index(&state, |ix| ix.history.of(&rel))
+}
+
+#[tauri::command]
+fn history_text(state: State<AppState>, id: i64) -> Res<String> {
+    with_index(&state, |ix| Ok(ix.history.text(id)?.1))
+}
+
+/// Deleted notes that can still be brought back.
+#[tauri::command]
+fn history_deleted(state: State<AppState>, prefix: String) -> Res<Vec<Version>> {
+    let root = state.root()?;
+    let mut all = with_index(&state, |ix| ix.history.deleted(&prefix))?;
+    all.retain(|v| !root.join(&v.rel).exists());
+    Ok(all)
+}
+
+/// Bring back an older version. What is there now becomes a version itself.
+#[tauri::command]
+fn history_restore(state: State<AppState>, id: i64) -> Res<String> {
+    let (rel, body) = with_index(&state, |ix| ix.history.text(id))?;
+    let p = vault::resolve(&state.root()?, &rel).map_err(err)?;
+    if let Some(parent) = p.parent() {
+        fs::create_dir_all(parent).map_err(err)?;
+    }
+    save_note(&state, &p, &body, By::Restore)?;
+    Ok(rel)
 }
 
 #[tauri::command]
@@ -635,6 +677,19 @@ fn write_base64(state: State<AppState>, rel: String, data: String) -> Res<()> {
     fs::write(p, bytes).map_err(err)
 }
 
+/// Pages saved for an agent to read are thrown away after two days.
+#[tauri::command]
+fn clear_reading(state: State<AppState>) -> Res<()> {
+    let dir = state.root()?.join(vault::APP_DIR).join("reading");
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d > Duration::from_secs(2 * 86400));
+        if old {
+            let _ = if e.path().is_dir() { fs::remove_dir_all(e.path()) } else { fs::remove_file(e.path()) };
+        }
+    }
+    Ok(())
+}
+
 /// Remove the last schedule draft, so that an agent can write a new file without having to read the old one first.
 #[tauri::command]
 fn clear_draft(state: State<AppState>) -> Res<()> {
@@ -748,6 +803,10 @@ pub fn run() {
             read_board,
             clear_board,
             write_text,
+            history,
+            history_text,
+            history_deleted,
+            history_restore,
             read_bytes,
             convert_office,
             list_skills,
@@ -758,6 +817,7 @@ pub fn run() {
             ink_server_stop,
             write_base64,
             clear_draft,
+            clear_reading,
             save_shared,
             updates::update_check,
             updates::update_download,

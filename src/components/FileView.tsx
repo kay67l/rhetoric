@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import DOMPurify from "dompurify";
-import { ExternalLink, LockKeyhole, Minus, Plus } from "lucide-react";
+import { CheckCheck, ExternalLink, LockKeyhole, Minus, Plus, X } from "lucide-react";
 import { setViewing } from "../viewing";
 import { pdfProblem, usePdf, type Locked } from "../pdfDocs";
 import { showPdf, type PdfPages } from "../pdfPages";
 import { followDocument, keepPlace, placeIn } from "../place";
+import { chapterAt, chaptersOf, justFinished, markAsked, markSeen, offerCheck, readIn, type Chapter } from "../chapter";
 import { api, extOf, isCode, isImage, isMedia, isOffice, isPdf } from "../api";
 
 const savedZoom = () => Number(localStorage.getItem("rhetoric.pdfzoom")) || 1.25;
@@ -20,6 +21,29 @@ function PdfView({ doc, rel, name }: { doc: PDFDocumentProxy; rel: string; name:
   const [page, setPage] = useState(placeIn(rel)?.page ?? 1);
   const [error, setError] = useState("");
   const pages = doc.numPages;
+
+  // Chapters: when one was read to its end, offer to check what stayed.
+  const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [ended, setEnded] = useState<Chapter | null>(null);
+  useEffect(() => {
+    let alive = true;
+    chaptersOf(doc, rel).then((c) => alive && setChapters(c), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [doc, rel]);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (!document.hasFocus()) return;
+      markSeen(rel, page); // long enough on screen to have been read
+      setEnded(justFinished(chapters, page, readIn(rel)));
+    }, 5000);
+    return () => window.clearTimeout(t);
+  }, [chapters, page, rel]);
+  const check = (c: Chapter) => {
+    setEnded(null);
+    offerCheck({ title: c.title, rel, from: c.from, to: c.to, pages });
+  };
 
   useLayoutEffect(() => {
     let alive = true;
@@ -92,6 +116,9 @@ function PdfView({ doc, rel, name }: { doc: PDFDocumentProxy; rel: string; name:
         <span className="saved">
           Page {page} of {pages}
         </span>
+        <button className="btn small ghost chapter-btn" onClick={() => check(chapterAt(chapters, page, rel))} title="Finished a chapter? Make flashcards or a short quiz about it, or explain it aloud">
+          <CheckCheck size={14} /> <span>Finished a chapter</span>
+        </button>
         <button className="icon-btn" onClick={() => view.current?.zoom({ by: 1 / 1.12 })} title="Zoom out (Ctrl and -, or Ctrl and the mouse wheel)">
           <Minus size={15} />
         </button>
@@ -104,6 +131,26 @@ function PdfView({ doc, rel, name }: { doc: PDFDocumentProxy; rel: string; name:
       </div>
       {error && <div className="error" style={{ padding: 16 }}>{error}</div>}
       <div className="pdf-pages" ref={host} />
+      {ended && (
+        <div className="chapter-offer" role="status">
+          <span>
+            You reached the end of <b>{ended.title}</b>.
+          </span>
+          <button className="btn small primary" onClick={() => check(ended)}>
+            Check what I kept
+          </button>
+          <button
+            className="icon-btn"
+            title="Not now"
+            onClick={() => {
+              markAsked(rel, ended);
+              setEnded(null);
+            }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

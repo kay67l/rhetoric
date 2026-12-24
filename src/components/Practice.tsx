@@ -2,7 +2,7 @@ import { ON_BOARD, openBoard } from "../board";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, CheckCircle2, ChevronLeft, ChevronRight, FileText, Layers, RotateCcw } from "lucide-react";
 import { api, type Card, type Track } from "../api";
-import { grade, isDue, isNew, loadReviews, preview, saveReviews, today, type Grade, type Reviews, type ReviewState } from "../study";
+import { grade, isDue, isNew, keepsMissing, loadReviews, preview, saveReviews, today, type Grade, type Reviews, type ReviewState } from "../study";
 import Md from "./Md";
 import { setViewing } from "../viewing";
 import { practiceDirs } from "../practiceFiles";
@@ -39,7 +39,8 @@ const NEW_PER_DAY = 20;
 const GRADES: Grade[] = ["again", "hard", "good", "easy"];
 
 /** One turn of a card in a session. Turns stay in the deck once answered, so
- *  the reader can go back to them; "Again" adds another turn at the end. */
+ *  the reader can go back to them; "Again" adds another turn at the end, or a
+ *  few cards on for a card that keeps being missed. */
 interface Turn {
   card: Card;
   grade?: Grade;
@@ -109,9 +110,9 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
 
   const start = (which: typeof stats) => {
     const q = which.flatMap((s) => [...s.due, ...s.fresh.slice(0, NEW_PER_DAY)]);
-    // Mix tracks and keep due cards before new ones.
-    q.sort((a, b) => Number(isNew(a, reviews)) - Number(isNew(b, reviews)) || Math.random() - 0.5);
-    begin(q);
+    // Mix tracks: first the cards that keep being missed, then the others that are due, then new ones.
+    const turn = (c: Card) => (isNew(c, reviews) ? 2 : keepsMissing(reviews[c.id]) ? 0 : 1);
+    begin(q.map((c) => ({ c, o: turn(c) + Math.random() * 0.99 })).sort((a, b) => a.o - b.o).map((x) => x.c));
   };
 
   /** Show another turn. Answered ones open with their answer and can be marked again. */
@@ -138,9 +139,10 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
     const { card } = turn;
     const before = turn.grade ? turn.before : reviews[card.id];
     let d = deck.map((t, i) => (i === at ? { ...t, grade: g, before } : t));
-    if (g === "again" && turn.grade !== "again") d = [...d, { card }];
+    const now = grade(before, g);
+    if (g === "again" && turn.grade !== "again") d.splice(keepsMissing(now) ? at + 5 : d.length, 0, { card });
     if (g !== "again" && turn.grade === "again") d = d.filter((t, i) => i <= at || t.card.id !== card.id || !!t.grade); // no need to see it again after all
-    const next = { ...reviews, [card.id]: grade(before, g) };
+    const next = { ...reviews, [card.id]: now };
     setReviews(next);
     setDeck(d);
     const to = open(d, at);
@@ -209,6 +211,7 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
       );
     }
     const c = turn.card;
+    const stands = turn.grade ? turn.before : reviews[c.id];
     const t = tracks.find((x) => c.rel === x.rel || c.rel.startsWith(`${x.rel}/`) || x.rel === "");
     return (
       <div className={wrap} style={{ maxWidth: 760, margin: "0 auto", ["--track" as string]: t?.colour }}>
@@ -243,7 +246,7 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
               <button key={g} className={`btn grade grade-${g} ${turn.grade === g ? "on" : ""}`} aria-pressed={turn.grade === g} onClick={() => void answer(g)}>
                 <b>{g.charAt(0).toUpperCase() + g.slice(1)}</b>
                 <small>
-                  {preview(turn.grade ? turn.before : reviews[c.id], g)} · {i + 1}
+                  {preview(stands, g)} · {i + 1}
                 </small>
               </button>
             ))}
@@ -258,6 +261,22 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
             Next <ChevronRight size={15} />
           </button>
         </div>
+        {keepsMissing(stands) && (
+          <p className="fc-hard">
+            You have missed this card {stands!.lapses} times, so it comes back more often until you know it.
+            {stands!.lapses >= 4 && (
+              <>
+                {" "}
+                <button
+                  className="linkish"
+                  onClick={() => onAsk(`I keep forgetting this flashcard from ${c.rel}: "${c.question.replace(/\s+/g, " ")}" (answer: "${c.answer.replace(/\s+/g, " ")}"). Find out why it doesn't stick: ask me what I think of when I see it. Then help me with a link to something I already know, or split it into two or three smaller cards. Show me the new cards before you change the file.`, t)}
+                >
+                  Ask the agent to help you remember it
+                </button>
+              </>
+            )}
+          </p>
+        )}
         <div className="review-foot">
           <button className="btn small ghost" onClick={() => onOpen(c.rel)}>
             <FileText size={14} /> {c.rel.split("/").pop()} line {c.line}

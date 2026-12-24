@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, ArrowRight, BookOpen, Bot, Columns2, Menu, Pencil, Search, Share2 } from "lucide-react";
-import { api, isMarkdown, stem, trackOf, type Track, type VaultInfo } from "./api";
+import { ArrowLeft, ArrowRight, BookOpen, Bot, Columns2, History as HistoryIcon, Menu, Pencil, Search, Share2 } from "lucide-react";
+import { api, isMarkdown, prefixOf, stem, trackOf, type Track, type VaultInfo } from "./api";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 import Sidebar from "./components/Sidebar";
 import Welcome from "./components/Welcome";
@@ -26,6 +26,10 @@ import TrackDialog from "./components/TrackDialog";
 import NewNoteDialog from "./components/NewNoteDialog";
 import FriendNote from "./components/FriendNote";
 import ShareDialog from "./components/ShareDialog";
+import HistoryDialog from "./components/HistoryDialog";
+import ChapterDone from "./components/ChapterDone";
+import ExplainAloud from "./components/ExplainAloud";
+import type { Studied } from "./chapter";
 import UpdateCard from "./components/UpdateCard";
 import type { SharedNote } from "./share";
 import SettingsView from "./components/SettingsView";
@@ -111,6 +115,10 @@ export default function App() {
   const [newNoteIn, setNewNoteIn] = useState<string | null>(null);
   const [friendNote, setFriendNote] = useState<SharedNote | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
+  const [pastOf, setPastOf] = useState<{ rel: string | null; prefix?: string } | null>(null); // the History window
+  const [restored, setRestored] = useState(0);
+  const [finished, setFinished] = useState<Studied | null>(null); // a chapter to check
+  const [explaining, setExplaining] = useState<Studied | null>(null);
   const [newTrack, setNewTrack] = useState(false);
   const [board, setBoard] = useState(false);
   const boardText = useBoardText(agentOpen || board);
@@ -305,6 +313,21 @@ export default function App() {
       if ((window as unknown as { __rhetoricDemo?: boolean }).__rhetoricDemo) void import("./demo/quizDemo").then((m) => m.playDemoQuiz());
     });
   };
+  const where = useRef(track);
+  where.current = track;
+  useEffect(() => {
+    const on = (set: (s: Studied) => void) => (e: Event) => {
+      const s = (e as CustomEvent<Studied>).detail;
+      set({ ...s, track: s.track ?? where.current });
+    };
+    const [a, b] = [on(setFinished), on(setExplaining)];
+    window.addEventListener("rhetoric-chapter", a);
+    window.addEventListener("rhetoric-explain", b);
+    return () => {
+      window.removeEventListener("rhetoric-chapter", a);
+      window.removeEventListener("rhetoric-explain", b);
+    };
+  }, []);
   const showQuiz = useRef<(q: Quiz, id: string) => void>(() => undefined);
   showQuiz.current = (q, id) => {
     openQuiz(q, id);
@@ -441,21 +464,26 @@ export default function App() {
           <div className="crumbs">{crumbs}</div>
           <div className="spacer" />
           {view === "page" && openRel && isMarkdown(openRel) && (
-            <div className="segmented" title="Ctrl+E switches Read and Edit">
+            <div className="segmented page-mode" title="Read, Edit or Split. Ctrl+E switches Read and Edit">
               <button className={mode === "read" ? "on" : ""} onClick={() => setMode("read")}>
-                <BookOpen size={14} /> Read
+                <BookOpen size={14} /> <span>Read</span>
               </button>
               <button className={mode === "edit" ? "on" : ""} onClick={() => setMode("edit")}>
-                <Pencil size={14} /> Edit
+                <Pencil size={14} /> <span>Edit</span>
               </button>
               <button className={mode === "split" ? "on" : ""} onClick={() => setMode("split")}>
-                <Columns2 size={14} /> Split
+                <Columns2 size={14} /> <span>Split</span>
               </button>
             </div>
           )}
           {view === "page" && openRel && isMarkdown(openRel) && (
             <button className="btn small share-btn" onClick={() => setSharing(openRel)} title="Make a file of this note to send to a friend">
               <Share2 size={14} /> <span>Share</span>
+            </button>
+          )}
+          {view === "page" && openRel && isMarkdown(openRel) && (
+            <button className="icon-btn" onClick={() => setPastOf({ rel: openRel })} title="History: older versions of this note">
+              <HistoryIcon size={17} />
             </button>
           )}
           <button className="icon-btn" onClick={() => setPalette(true)} title="Search (Ctrl+K)">
@@ -542,11 +570,12 @@ export default function App() {
               onNewNote={() => setNewNoteIn(noteFolder(track))}
               onEdit={() => setEditTrack(track)}
               onAgent={() => setAgentOpen(true)}
+              onDeleted={() => setPastOf({ rel: null, prefix: prefixOf(track) })}
             />
           )}
           {view === "page" && openRel && (
             <PageView
-              key={openRel}
+              key={`${openRel}:${restored}`}
               rel={openRel}
               track={track}
               mode={mode}
@@ -554,6 +583,7 @@ export default function App() {
               onOpen={openPage}
               onAsk={askAgent}
               onSaved={() => setRefreshKey((k) => k + 1)}
+              onHistory={() => setPastOf({ rel: openRel })}
             />
           )}
           {view === "settings" && <SettingsView settings={settings} vaultPath={vault.path} onChange={setSettings} />}
@@ -644,6 +674,22 @@ export default function App() {
             setRefreshKey((k) => k + 1);
             openPage(rel);
             showToast(`Added to ${trackOf(vault.tracks, rel)?.name ?? "your notes"}`);
+          }}
+        />
+      )}
+      {finished && <ChapterDone studied={finished} onAsk={askAgent} onClose={() => setFinished(null)} />}
+      {explaining && <ExplainAloud studied={explaining} onAsk={askAgent} onOpen={openPage} onClose={() => setExplaining(null)} />}
+      {pastOf && (
+        <HistoryDialog
+          rel={pastOf.rel}
+          prefix={pastOf.prefix}
+          onClose={() => setPastOf(null)}
+          onRestored={(rel) => {
+            setPastOf(null);
+            setRestored((n) => n + 1); // read the page again
+            setRefreshKey((k) => k + 1);
+            if (pastOf.rel === null) openPage(rel);
+            showToast(pastOf.rel === null ? "The note is back" : "The older version is back. The newer one is in History.");
           }}
         />
       )}

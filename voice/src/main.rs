@@ -2,17 +2,19 @@
 //! driver or in the speech engine can never close the app.
 //!
 //!   rhetoric-voice listen <model>            microphone -> text
+//!   rhetoric-voice explain <model>           the same, but through pauses, until "stop"
 //!   rhetoric-voice transcribe <model> <wav>  16-bit WAV -> text (for testing)
 //!
 //! It prints one JSON object per line: {"mic":"its name"}, {"state":"listening"}
 //! once sound really arrives, {"level":0.4}, {"state":"thinking"}, then
-//! {"text":"…"} or {"error":"…"}.
+//! {"text":"…"} or {"error":"…"}. "explain" also gives {"part":"…"} for every
+//! few sentences while the person goes on talking.
 //! "stop" on stdin ends the recording early; a closed stdin ends the program.
 mod mic;
 
 use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
@@ -28,8 +30,9 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let res = match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["listen", model] => listen(model),
+        ["explain", model] => explain(model),
         ["transcribe", model, wav] => load(model).and_then(|c| transcribe(&c, &read_wav(wav)?)),
-        _ => Err("usage: rhetoric-voice listen <model> | transcribe <model> <wav>".into()),
+        _ => Err("usage: rhetoric-voice listen <model> | explain <model> | transcribe <model> <wav>".into()),
     };
     match res {
         Ok(text) => say(serde_json::json!({ "text": text })),
@@ -40,7 +43,8 @@ fn main() {
     }
 }
 
-fn listen(model: &str) -> Result<String, String> {
+/// Set once "stop" arrives.
+fn stop_button() -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let s2 = stop.clone();
     std::thread::spawn(move || {
@@ -53,6 +57,11 @@ fn listen(model: &str) -> Result<String, String> {
         }
         std::process::exit(0); // the app is gone or no longer interested
     });
+    stop
+}
+
+fn listen(model: &str) -> Result<String, String> {
+    let stop = stop_button();
     // The model loads while the person is already talking.
     let m = model.to_string();
     let loading = std::thread::spawn(move || load(&m));
@@ -60,6 +69,94 @@ fn listen(model: &str) -> Result<String, String> {
     say(serde_json::json!({ "state": "thinking" }));
     let ctx = loading.join().map_err(|_| "The speech model couldn't be loaded.".to_string())??;
     transcribe(&ctx, &resample(&samples, rate, RATE))
+}
+
+/// Someone explains a whole topic, with pauses to think. Each stretch of speech
+/// is turned into text while they go on.
+fn explain(model: &str) -> Result<String, String> {
+    const LONGEST: Duration = Duration::from_secs(20 * 60);
+    const GIVE_UP: Duration = Duration::from_secs(120); // nobody is talking any more
+    let stop = stop_button();
+    let (send, stretches) = mpsc::channel::<Vec<f32>>();
+    let m = model.to_string();
+    let writer = std::thread::spawn(move || -> Result<String, String> {
+        let ctx = load(&m)?;
+        let mut all: Vec<String> = vec![];
+        for pcm in stretches {
+            let text = transcribe(&ctx, &pcm)?;
+            if text.chars().any(char::is_alphanumeric) {
+                say(serde_json::json!({ "part": text }));
+                all.push(text);
+            }
+        }
+        Ok(all.join(" "))
+    });
+
+    let mic = mic::open(|name| say(serde_json::json!({ "mic": name })))?;
+    let rate = mic.rate;
+    let from = wake_up(&mic, &stop);
+    while mic.sound.lock().unwrap().len() < from && !stop.load(Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(20)); // the click is still coming in
+    }
+    {
+        let mut b = mic.sound.lock().unwrap();
+        let n = from.min(b.len());
+        b.drain(..n);
+    }
+    say(serde_json::json!({ "state": "listening" }));
+    let slice = (rate / 12).max(1) as usize;
+    let time = Duration::from_secs_f32(slice as f32 / rate as f32);
+    let (started, mut last_sound, mut last_word) = (Instant::now(), Instant::now(), Instant::now());
+    let (mut ear, mut peak, mut spoke) = (Ear::new(), 0f32, false);
+    let mut stretch: Vec<f32> = vec![];
+    let mut lost = false;
+    while !stop.load(Ordering::SeqCst) && started.elapsed() < LONGEST && last_word.elapsed() < GIVE_UP {
+        std::thread::sleep(Duration::from_millis(40));
+        loop {
+            let part: Vec<f32> = {
+                let mut b = mic.sound.lock().unwrap();
+                if b.len() < slice {
+                    break;
+                }
+                b.drain(..slice).collect()
+            };
+            last_sound = Instant::now();
+            let rms = (part.iter().map(|s| s * s).sum::<f32>() / slice as f32).sqrt();
+            peak = peak.max(rms);
+            say(serde_json::json!({ "level": (rms * 12.0).min(1.0) }));
+            stretch.extend(part);
+            let paused = ear.finished(rms, time);
+            if ear.heard && ear.quiet.is_zero() {
+                (last_word, spoke) = (Instant::now(), true);
+            }
+            let secs = stretch.len() as f32 / rate as f32;
+            // Cut at a pause, and never in the middle of a word unless it goes on and on.
+            if (paused && secs > 6.0) || (secs > 20.0 && ear.quiet > Duration::from_millis(250)) || secs > 28.0 {
+                let _ = send.send(resample(&std::mem::take(&mut stretch), rate, RATE));
+                ear.next();
+            } else if !ear.heard && secs > 3.0 {
+                stretch.drain(..stretch.len() - rate as usize); // only the last second before they speak
+            }
+        }
+        if last_sound.elapsed() > Duration::from_secs(4) {
+            lost = true;
+            break; // disconnected: use what was said before
+        }
+        if peak < SILENCE && started.elapsed() > Duration::from_secs(20) {
+            return Err(format!("{} only sends silence. {}", mic.name, mic::CHECK));
+        }
+    }
+    let name = mic.name.clone();
+    drop(mic);
+    if ear.heard {
+        let _ = send.send(resample(&stretch, rate, RATE));
+    }
+    drop(send);
+    if !spoke {
+        return Err(if lost { format!("{name} stopped sending sound. {}", mic::CHECK) } else { format!("I didn't hear anything from {name}.") });
+    }
+    say(serde_json::json!({ "state": "thinking" }));
+    writer.join().map_err(|_| "The speech couldn't be turned into text.".to_string())?
 }
 
 fn load(model: &str) -> Result<WhisperContext, String> {
@@ -79,6 +176,10 @@ impl Ear {
     const PAUSE: Duration = Duration::from_millis(1300);
     fn new() -> Self {
         Ear { floor: f32::MAX, heard: false, quiet: Duration::ZERO }
+    }
+    /// Go on listening for the next thing that is said.
+    fn next(&mut self) {
+        (self.heard, self.quiet) = (false, Duration::ZERO);
     }
     /// True once speech was followed by a pause.
     fn finished(&mut self, rms: f32, slice: Duration) -> bool {

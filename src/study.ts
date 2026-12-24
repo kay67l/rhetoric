@@ -36,9 +36,15 @@ export const saveReviews = (r: Reviews) => writeJson(REVIEWS, r);
 export const isDue = (c: Card, r: Reviews, day = today()) => !r[c.id] || r[c.id].due <= day;
 export const isNew = (c: Card, r: Reviews) => !r[c.id];
 
+/** A card missed twice or more comes back in small steps of days, until it was
+ *  right this many times in a row. After that it is a card like any other. */
+const STEPS = [1, 2, 4, 8];
+export const keepsMissing = (r?: ReviewState) => !!r && r.lapses >= 2 && r.reps < STEPS.length;
+
 export function grade(prev: ReviewState | undefined, g: Grade, day = today()): ReviewState {
   const s: ReviewState = prev ? { ...prev } : { due: day, interval: 0, ease: 2.5, reps: 0, lapses: 0 };
   const q = { again: 1, hard: 3, good: 4, easy: 5 }[g];
+  const hardOne = keepsMissing(s);
   if (q < 3) {
     s.reps = 0;
     s.lapses += 1;
@@ -49,7 +55,9 @@ export function grade(prev: ReviewState | undefined, g: Grade, day = today()): R
     if (s.lapses && (s.missed ?? s.last ?? "") < day) s.missed = "";
     if (s.reps === 1) s.interval = g === "easy" ? 3 : 1;
     else if (s.reps === 2) s.interval = g === "hard" ? 3 : 6;
-    else s.interval = Math.round(s.interval * (g === "hard" ? 1.2 : g === "easy" ? s.ease * 1.3 : s.ease));
+    else s.interval = Math.max(s.interval + 1, Math.round(s.interval * (g === "hard" ? 1.2 : g === "easy" ? s.ease * 1.3 : s.ease)));
+    if (hardOne) s.interval = STEPS[g === "easy" ? Math.min(s.reps, STEPS.length - 1) : g === "hard" ? Math.max(0, s.reps - 2) : s.reps - 1];
+    if (s.reps > STEPS.length) s.lapses = Math.min(s.lapses, 1); // learned after all
   }
   s.ease = Math.max(1.3, s.ease + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)));
   s.due = addDays(day, s.interval);
