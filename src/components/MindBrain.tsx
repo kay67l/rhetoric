@@ -4,6 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Maximize2, Minus, Pause, Play, Plus } from "lucide-react";
 import { api, trackOf, type Graph, type Track } from "../api";
 import { loadBanks, realQuestions, type BankQuestion } from "../banks";
+import { resting } from "../rest";
 
 /** "Your mind": the vault as a brain. Each Track is a cluster of stars (its notes)
  *  growing along branches inside a brain-shaped cloud. A star's brightness is how
@@ -397,6 +398,7 @@ export default function MindBrain({ tracks, refreshKey, onOpen }: Props) {
     };
     update();
 
+    let stale = true; // must be drawn again even while resting
     let measured = 0; // when the panels around the brain were last measured
     const resize = () => {
       const w = el.clientWidth, h = el.clientHeight;
@@ -414,6 +416,7 @@ export default function MindBrain({ tracks, refreshKey, onOpen }: Props) {
       // sizes are in pixels as seen from the starting distance
       uniforms.uPx.value = 3.4 * Math.min(2, window.devicePixelRatio || 1) * Math.max(0.6, h / 900 / Math.sqrt(wide));
       measured = 0;
+      stale = true;
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -489,11 +492,17 @@ export default function MindBrain({ tracks, refreshKey, onOpen }: Props) {
 
     let raf = 0;
     const clock = new THREE.Clock();
+    let drawn = performance.now();
     const loop = () => {
       raf = requestAnimationFrame(loop);
-      if (document.hidden) return;
+      if (resting() && !stale) return;
+      // Turning by itself is slow: 30 pictures a second look the same as 60.
+      const since = performance.now() - drawn;
+      if (controls.autoRotate && !stale && since < 30) return;
+      stale = false;
+      drawn += since;
       uniforms.uTime.value = clock.getElapsedTime();
-      controls.update();
+      controls.update(Math.min(since, 100) / 1000);
       renderer.render(scene, camera);
       placeLabels();
     };

@@ -31,3 +31,4 @@ dist-demo
 voice/target
 src-tauri/binaries
 _site
+*.tsbuildinfo

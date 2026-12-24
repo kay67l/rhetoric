@@ -4,7 +4,8 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -108,42 +109,86 @@ pub fn start(app: AppHandle, v: &Voice) -> Result<(), String> {
         let v = app.state::<Voice>();
         let current = || v.turn.load(Ordering::SeqCst) == turn;
         let mut why = String::new();
-        for ear in ears {
-            let end = hear(&ear, &model, |c| *v.ear.lock().unwrap() = Some(c), |event, value| {
-                if current() {
-                    let _ = app.emit(event, value);
+        // The best program first, then the plainer one, then the best once more.
+        let tries: Vec<_> = ears.iter().chain(ears.first()).collect();
+        for (i, ear) in tries.iter().enumerate() {
+            let listening = AtomicBool::new(false);
+            let end = hear(ear, &model, &v.ear, current, |event, value| {
+                if value == "listening" {
+                    listening.store(true, Ordering::SeqCst);
                 }
+                let _ = app.emit(event, value);
             });
             match end {
                 _ if !current() => return, // stopped, or a newer turn took over
                 Ok(()) => return,
-                Err(e) => why = e, // it crashed: try the plainer build
+                Err(e) => why = e,
+            }
+            // It stopped by itself. Start another one, and say so if words were lost.
+            if listening.load(Ordering::SeqCst) && i + 1 < tries.len() {
+                let _ = app.emit("voice://again", ());
             }
         }
-        let _ = app.emit("voice://error", format!("Voice stopped working on this computer ({why}). The rest of Rhetoric is fine."));
+        let _ = app.emit("voice://error", format!("Voice stopped working on this computer ({why}). The rest of Rhetoric is fine. Press Talk to try again."));
     });
     Ok(())
 }
 
+/// How long the program may say nothing at all. While it listens it reports the
+/// loudness many times a second; opening a wireless microphone and turning a
+/// long answer into text take longer.
+const QUIET: Duration = Duration::from_secs(180);
+
 /// Runs one voice program and passes on what it reports. An error means that it
-/// ended without giving an answer.
-fn hear(ear: &Path, model: &Path, started: impl FnOnce(Child), emit: impl Fn(&str, Value)) -> Result<(), String> {
+/// ended, or hung, without giving an answer. It is always gone afterwards.
+fn hear(ear: &Path, model: &Path, slot: &Mutex<Option<Child>>, current: impl Fn() -> bool, emit: impl Fn(&str, Value)) -> Result<(), String> {
     let mut cmd = Command::new(ear);
     cmd.arg("listen").arg(model).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // no console window
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let out = child.stdout.take().ok_or("no output")?;
-    started(child);
-    let mut answered = false;
-    for line in BufReader::new(out).lines().map_while(Result::ok) {
-        let Ok(Value::Object(o)) = serde_json::from_str::<Value>(&line) else { continue };
-        for (k, value) in o {
-            answered |= k == "text" || k == "error";
-            emit(&format!("voice://{k}"), value);
+    let id = child.id();
+    {
+        let mut s = slot.lock().unwrap();
+        if !current() {
+            let _ = child.kill(); // dropped while it was starting
+            let _ = child.wait();
+            return Ok(());
         }
+        *s = Some(child);
     }
-    if answered { Ok(()) } else { Err("the speech engine closed unexpectedly".into()) }
+    let (tx, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || BufReader::new(out).lines().map_while(Result::ok).try_for_each(|l| tx.send(l)));
+    let mut answered = false;
+    let hung = loop {
+        match lines.recv_timeout(QUIET) {
+            Ok(line) => {
+                let Ok(Value::Object(o)) = serde_json::from_str::<Value>(&line) else { continue };
+                for (k, value) in o {
+                    answered |= k == "text" || k == "error";
+                    if current() {
+                        emit(&format!("voice://{k}"), value);
+                    }
+                }
+            }
+            Err(e) => break e == RecvTimeoutError::Timeout,
+        }
+    };
+    // Collect it, so that no dead program is left behind.
+    let mine = {
+        let mut s = slot.lock().unwrap();
+        if s.as_ref().is_some_and(|c| c.id() == id) { s.take() } else { None }
+    };
+    if let Some(mut c) = mine {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+    match (answered, hung) {
+        (true, _) => Ok(()),
+        (_, true) => Err("the speech engine stopped answering".into()),
+        _ => Err("the speech engine closed unexpectedly".into()),
+    }
 }
 
 /// Finish the recording now and use what was said.
@@ -178,8 +223,11 @@ pub fn speak(v: &Voice, text: &str) -> Result<(), String> {
 pub fn stop_speaking(v: &Voice) {
     if let Some(mut c) = v.speaker.lock().unwrap().take() {
         let _ = c.kill();
+        let _ = c.wait();
     }
-    let _ = Command::new("spd-say").arg("-C").stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    if let Ok(mut c) = Command::new("spd-say").arg("-C").stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        std::thread::spawn(move || c.wait());
+    }
 }
 
 pub fn speaking(v: &Voice) -> bool {
@@ -199,8 +247,9 @@ mod tests {
         let p = std::env::temp_dir().join(format!("rhetoric-ear-{}-{name}", std::process::id()));
         std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let seen = Mutex::new(vec![]);
-        let res = hear(&p, Path::new("model"), |_| (), |e, v| seen.lock().unwrap().push((e.to_string(), v)));
+        let (seen, slot) = (Mutex::new(vec![]), Mutex::new(None));
+        let res = hear(&p, Path::new("model"), &slot, || true, |e, v| seen.lock().unwrap().push((e.to_string(), v)));
+        assert!(slot.lock().unwrap().is_none(), "the program must be collected");
         let _ = std::fs::remove_file(&p);
         (res, seen.into_inner().unwrap())
     }

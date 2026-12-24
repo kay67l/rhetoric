@@ -4,6 +4,16 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.7.1
+
+- **Scanned books show their pages.** Some scanned PDFs opened as blank pages, because Rhetoric didn't have the parts that unpack their pictures. Those parts are now built in. PDFs with a password ask for it, and a damaged file says so.
+- **Talk and Call use the microphone you chose in your system**, such as earbuds or a headset, and show its name. Wireless headphones take a few seconds to switch their microphone on, so Rhetoric now waits for real sound before it says "Listening". If the microphone is muted or silent, it tells you.
+- If the listening program stops, Rhetoric starts it again by itself.
+- **Flashcards go back and forward.** Use **Back** and **Next** or the arrow keys, and change an answer if you pressed the wrong one.
+- **Search finds books and slides** by their file name, not only notes.
+- Slides and Word files no longer hang when a folder's name has spaces or accents in it.
+- Rhetoric uses far less of your processor while it is open and you aren't using it.
+
 ## 0.7.0
 
 - **Quizzes run in the app.** The agent writes the questions, you answer them on screen one at a time, by typing, picking or handwriting, and the agent marks every answer. What you get wrong goes to Mistakes.

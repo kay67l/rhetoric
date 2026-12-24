@@ -9,6 +9,7 @@ import { readTimer, writeTimer } from "./FocusTimer";
  *  Anything in the app can make it speak with buddySay(). */
 
 import type { BuddyAction, BuddyLine, Mood } from "../buddy";
+import { resting } from "../rest";
 export { buddySay } from "../buddy";
 
 const KEY = "rhetoric.buddy";
@@ -137,7 +138,7 @@ export default function Buddy() {
       setBlink(true);
       window.setTimeout(() => setBlink(false), 140);
     }, 3800);
-    const t2 = window.setInterval(() => setFrame((f) => f + 1), 900);
+    const t2 = window.setInterval(() => resting() || setFrame((f) => f + 1), 900);
     const t3 = window.setInterval(() => {
       const idle = Date.now() - lastActive.current;
       if (idle > 5 * 60_000) setMood((m) => (m === "idle" ? "sleep" : m));

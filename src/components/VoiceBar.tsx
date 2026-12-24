@@ -6,7 +6,7 @@ import { api } from "../api";
 /** Talk to the agent: speech becomes text on this computer (whisper.cpp, no API
  *  keys), and the agent's short spoken reply (.rhetoric/speak.md) is read aloud. */
 export const SPEAK_FILE = ".rhetoric/speak.md";
-type State = "idle" | "listening" | "thinking" | "waiting" | "speaking";
+type State = "idle" | "opening" | "listening" | "thinking" | "waiting" | "speaking";
 
 const plain = (md: string) =>
   md
@@ -29,6 +29,7 @@ export default function VoiceBar({ vaultPath, onSay }: { vaultPath: string; onSa
   const [level, setLevel] = useState(0);
   const [call, setCall] = useState(false);
   const [heard, setHeard] = useState("");
+  const [mic, setMic] = useState(""); // the microphone in use, as the system calls it
   const [err, setErr] = useState<string | null>(null);
   const callRef = useRef(call);
   callRef.current = call;
@@ -45,10 +46,13 @@ export default function VoiceBar({ vaultPath, onSay }: { vaultPath: string; onSa
   const listenNow = async () => {
     setErr(null);
     setHeard("");
+    setMic("");
+    setLevel(0);
+    setState("opening"); // "listening" arrives as an event once sound really comes in
     try {
       await api.voiceQuiet().catch(() => undefined);
       window.speechSynthesis?.cancel();
-      await api.voiceStart(); // the "listening" state arrives as an event once the mic is open
+      await api.voiceStart();
     } catch (e) {
       setErr(String(e));
       setCall(false);
@@ -60,6 +64,11 @@ export default function VoiceBar({ vaultPath, onSay }: { vaultPath: string; onSa
     const uns = [
       listen<number>("voice://level", (e) => setLevel(e.payload)),
       listen<string>("voice://state", (e) => setState(e.payload as State)),
+      listen<string>("voice://mic", (e) => setMic(e.payload)),
+      listen("voice://again", () => {
+        setState("opening");
+        setErr("The listening program stopped and was started again. Please say that once more.");
+      }),
       listen<string>("voice://error", (e) => {
         setState("idle");
         if (callRef.current && /didn't hear/.test(e.payload)) void listenNow();
@@ -74,8 +83,10 @@ export default function VoiceBar({ vaultPath, onSay }: { vaultPath: string; onSa
         if (!text) {
           setState("idle");
           if (callRef.current) void listenNow();
+          else setErr("I didn't catch that. Press Talk and say it again.");
           return;
         }
+        setErr(null);
         setHeard(text);
         setState("waiting");
         const abs = `${vaultPath.replace(/[\\/]$/, "")}/${SPEAK_FILE}`;
@@ -165,7 +176,7 @@ export default function VoiceBar({ vaultPath, onSay }: { vaultPath: string; onSa
     );
 
   const busy = state !== "idle";
-  const label = { idle: "", listening: "Listening… pause to send", thinking: "Writing down what you said…", waiting: "Agent is answering…", speaking: "Speaking…" }[state];
+  const label = { idle: "", opening: mic ? `Waking up ${mic}…` : "Opening the microphone…", listening: "Listening… pause to send", thinking: "Writing down what you said…", waiting: "Agent is answering…", speaking: "Speaking…" }[state];
   return (
     <div className={`voice-bar ${state}`}>
       {state === "listening" ? (
@@ -173,7 +184,7 @@ export default function VoiceBar({ vaultPath, onSay }: { vaultPath: string; onSa
           <MicOff size={13} /> Done
         </button>
       ) : (
-        <button className="btn small" onClick={() => void listenNow()} disabled={!ready || state === "thinking"} title="Talk to the agent (it stops when you pause)">
+        <button className="btn small" onClick={() => void listenNow()} disabled={!ready || state === "opening" || state === "thinking"} title="Talk to the agent (it stops when you pause)">
           <Mic size={13} /> Talk
         </button>
       )}
@@ -199,6 +210,11 @@ export default function VoiceBar({ vaultPath, onSay }: { vaultPath: string; onSa
           )}
           {state === "speaking" && <Volume2 size={14} className="voice-speak-icon" />}
           <span className="voice-state">{label}</span>
+          {state === "listening" && mic && (
+            <span className="voice-mic" title={`Using ${mic}. To use another microphone, choose it in your system's sound settings.`}>
+              <Mic size={11} /> {mic}
+            </span>
+          )}
           {state !== "listening" && (
             <button className="icon-btn" onClick={stopAll} title="Stop">
               <Square size={12} />

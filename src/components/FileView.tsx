@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import DOMPurify from "dompurify";
-import { ExternalLink, Minus, Plus } from "lucide-react";
+import { ExternalLink, LockKeyhole, Minus, Plus } from "lucide-react";
 import { setViewing } from "../viewing";
-import { usePdf } from "../pdfDocs";
+import { pdfProblem, usePdf, type Locked } from "../pdfDocs";
 import { showPdf, type PdfPages } from "../pdfPages";
 import { followDocument, keepPlace, placeIn } from "../place";
 import { api, extOf, isCode, isImage, isMedia, isOffice, isPdf } from "../api";
@@ -108,6 +108,28 @@ function PdfView({ doc, rel, name }: { doc: PDFDocumentProxy; rel: string; name:
   );
 }
 
+/** Some PDFs open only with a password. It is used once and not kept. */
+function PdfLock({ name, locked }: { name: string; locked: Locked }) {
+  const [password, setPassword] = useState("");
+  return (
+    <form
+      className="pdf-lock"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (password) locked.give(password);
+      }}
+    >
+      <LockKeyhole size={22} />
+      <b>{name} needs a password</b>
+      <input type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" aria-label="Password" />
+      {locked.wrong && <span className="error">That password didn't work. Try again.</span>}
+      <button className="btn primary" disabled={!password}>
+        Open
+      </button>
+    </form>
+  );
+}
+
 /** Word without LibreOffice: mammoth turns .docx into HTML. */
 async function docxHtml(data: ArrayBuffer) {
   const mammoth = await import("mammoth");
@@ -138,6 +160,7 @@ export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: strin
   const name = rel.split("/").pop() ?? rel;
   const ext = extOf(rel);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  const [locked, setLocked] = useState<Locked | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [text, setText] = useState<string | null>(null);
@@ -149,12 +172,15 @@ export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: strin
     let alive = true;
     let release: (() => void) | undefined;
     const openPdf = async (load: () => Promise<ArrayBuffer>) => {
-      const p = usePdf(rel, load);
+      const p = usePdf(rel, load, (l) => alive && setLocked(l));
       release = p.release;
       const doc = await p.doc;
-      if (alive) setPdf(doc);
+      if (!alive) return;
+      setLocked(null);
+      setPdf(doc);
     };
     setPdf(null);
+    setLocked(null);
     setHtml(null);
     setText(null);
     setSrc(null);
@@ -163,7 +189,9 @@ export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: strin
     (async () => {
       try {
         if (isPdf(rel)) {
-          await openPdf(() => api.readBytes(rel));
+          await openPdf(() => api.readBytes(rel)).catch((e) => {
+            throw pdfProblem(e);
+          });
         } else if (isOffice(rel)) {
           try {
             await openPdf(async () => api.readBytes(await api.convertOffice(rel)));
@@ -231,7 +259,8 @@ export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: strin
       {askBar}
       {note && <div className="saved" style={{ padding: "8px 16px" }}>{note}</div>}
       {/* gone in the same step as the file appears, or it would push the page down under the reader */}
-      {loading && !note && !pdf && !flows && !src && <div className="empty">Opening {name}…</div>}
+      {locked && <PdfLock key={rel} name={name} locked={locked} />}
+      {loading && !locked && !note && !pdf && !flows && !src && <div className="empty">Opening {name}…</div>}
       {pdf && <PdfView key={rel} doc={pdf} rel={rel} name={name} />}
       {html !== null && <div className="prose office" dangerouslySetInnerHTML={{ __html: html }} />}
       {text !== null && <pre className="code-view">{text}</pre>}

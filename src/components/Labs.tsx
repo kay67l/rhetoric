@@ -6,6 +6,7 @@ import { ArrowLeft, Box, ExternalLink, FlaskConical, Plus, Trash2 } from "lucide
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { openLink } from "./Skills";
 import { readJson, writeJson } from "../api";
+import { resting } from "../rest";
 import LabSuggestions, { type Suggestion } from "./LabSuggestions";
 
 const math = create(all, { number: "number" });
@@ -64,15 +65,17 @@ function Surface() {
       renderer.setSize(w, h);
       camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
     };
     size();
     const ro = new ResizeObserver(size);
     ro.observe(el);
     let raf = 0;
     const loop = () => {
+      raf = requestAnimationFrame(loop);
+      if (resting()) return;
       controls.update();
       renderer.render(scene, camera);
-      raf = requestAnimationFrame(loop);
     };
     loop();
     three.current = { scene, render: () => renderer.render(scene, camera) };

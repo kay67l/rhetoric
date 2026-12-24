@@ -287,6 +287,9 @@ a { color: var(--accent); }
 .grade-hard { border-color: var(--warn); }
 .grade-good { border-color: var(--good); }
 .grade-easy { border-color: var(--accent); }
+.grade.on { background: var(--select); box-shadow: inset 0 0 0 1px currentColor; }
+.fc-steps { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.fc-done { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .review-foot { display: flex; justify-content: space-between; margin-top: 16px; }
 
 /* A quiz on screen */
@@ -480,6 +483,10 @@ a { color: var(--accent); }
 .pdf-pages { display: flex; flex-direction: column; gap: 14px; padding: 18px 12px 80px; background: var(--code-bg); flex: 1; box-sizing: border-box; width: max-content; min-width: 100%; }
 .pdf-page { position: relative; margin: 0 auto; background: white; box-shadow: 0 2px 12px rgba(0,0,0,.18); flex: none; }
 .pdf-page canvas { display: block; width: 100%; height: 100%; }
+.pdf-lock { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(300px, 90%); margin: 12vh auto 0; text-align: center; }
+.pdf-lock > svg { color: var(--accent); }
+.pdf-lock b { overflow-wrap: anywhere; }
+.pdf-lock input { width: 100%; box-sizing: border-box; padding: 8px 12px; }
 .textLayer { position: absolute; inset: 0; overflow: hidden; opacity: 1; line-height: 1; text-align: initial; transform-origin: 0 0; z-index: 1; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
 .textLayer span, .textLayer br { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
 .textLayer > span { --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
@@ -851,13 +858,17 @@ code.install { font-size: 12px; background: var(--code-bg); padding: 3px 7px; bo
 @media (max-width: 760px) { .ink-pages { display: none; } }
 
 /* ---------- Bit, the corner companion ---------- */
+/* Bit moves in whole steps, like the pixels it is made of. A smooth endless
+   animation would redraw the window 60 times a second all day. */
 .bit { position: fixed; left: 254px; bottom: 32px; z-index: 55; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; }
 .bit > * { pointer-events: auto; }
-.bit-body { width: 52px; height: 46px; border: 0; background: none; padding: 0; cursor: pointer; position: relative; animation: bit-in .5s cubic-bezier(.2, 1.6, .4, 1) both, bit-bob 2.6s ease-in-out .5s infinite; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
-.bit[data-mood="sleep"] .bit-body { animation: bit-breathe 4s ease-in-out infinite; }
+.bit-body { width: 52px; height: 46px; border: 0; background: none; padding: 0; cursor: pointer; position: relative; animation: bit-in .5s cubic-bezier(.2, 1.6, .4, 1) both, bit-bob 2.6s steps(3) .5s infinite; will-change: transform; }
+.bit[data-mood="sleep"] .bit-body { animation: bit-breathe 4s steps(4) infinite; }
 .bit[data-mood="happy"] .bit-body, .bit[data-mood="wow"] .bit-body { animation: bit-in .5s cubic-bezier(.2, 1.6, .4, 1) both, bit-hop .55s ease-out .1s 2; }
-.bit[data-mood="think"] .bit-body { animation: bit-tilt 2.4s ease-in-out infinite; }
-.bit-sprite { width: 100%; height: 100%; }
+.bit[data-mood="think"] .bit-body { animation: bit-tilt 2.4s steps(4) infinite; }
+.bit-sprite { width: 100%; height: 100%; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+/* nobody is looking, see rest.ts */
+[data-resting] :is(.bit-body, .bit-z), [data-resting] .bit-bubble::after, [data-resting] .hero h1::after { animation-play-state: paused; }
 .bit-z { position: absolute; right: -4px; top: -6px; font-family: var(--mono); font-size: 12px; color: var(--accent); animation: bit-z 2s ease-in infinite; }
 .bit-bubble { max-width: 260px; margin: 0 0 8px 6px; padding: 8px 11px; font-family: var(--mono); font-size: 11.5px; line-height: 1.45; color: var(--text); background: var(--panel); border: 1px solid var(--accent); border-radius: 8px 8px 8px 2px; box-shadow: 0 6px 20px rgba(0,0,0,.35); animation: bit-say .35s cubic-bezier(.2, 1.4, .4, 1) both; position: relative; }
 .bit-bubble::after { content: "▍"; color: var(--accent); margin-left: 2px; animation: blink 1s steps(1) infinite; }
@@ -1195,6 +1206,7 @@ code.install { font-size: 12px; background: var(--code-bg); padding: 3px 7px; bo
 .voice-level { width: 70px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .voice-level i { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform .08s; }
 .voice-state { color: var(--muted); }
+.voice-mic { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voice-bar.listening .voice-state { color: var(--accent); }
 .voice-heard { color: var(--muted); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 .voice-err { color: var(--danger, #e5534b); }

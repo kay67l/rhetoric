@@ -1,11 +1,12 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import pdfParts from "./vite.pdf";
 
 // Browser preview: one script with a fixed name, so an update changes only a few files.
 // npx vite build --config vite.demo.config.ts
 export default defineConfig({
   base: "./",
-  plugins: [react()],
+  plugins: [react(), pdfParts()],
   build: {
     outDir: "dist-demo",
     emptyOutDir: true,

@@ -226,16 +226,23 @@ impl Index {
         }
         let like = format!("{}%", prefix.unwrap_or(""));
         let mut out: Vec<Hit> = Vec::new();
-        // Title and file-name matches first, then full-text matches.
-        let mut st = self.conn.prepare(
-            "SELECT rel,title FROM files WHERE is_md=1 AND rel LIKE ?1 AND (title LIKE ?2 OR name LIKE ?2)
-             ORDER BY length(title) LIMIT ?3",
-        )?;
-        let pat = format!("%{}%", q.trim());
-        for r in st.query_map(params![like, pat, limit as i64], |r| {
-            Ok(Hit { rel: r.get(0)?, title: r.get(1)?, snippet: String::new() })
-        })? {
-            out.push(r?);
+        // Title and file-name matches first, then full-text matches. Books,
+        // slides and other files are found by their name, in which words are
+        // often joined ("Calculus_Made_Easy.pdf").
+        let words: Vec<String> = q.to_lowercase().split_whitespace().map(str::to_string).collect();
+        let named = |s: &str| {
+            let s = s.to_lowercase();
+            words.iter().all(|w| s.contains(w.as_str()))
+        };
+        let mut st = self.conn.prepare("SELECT rel,title,name FROM files WHERE rel LIKE ?1 ORDER BY is_md DESC, length(title)")?;
+        for r in st.query_map(params![like], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))? {
+            let (rel, title, name) = r?;
+            if named(&title) || named(&name) {
+                out.push(Hit { rel, title, snippet: String::new() });
+                if out.len() == limit {
+                    break;
+                }
+            }
         }
         let mut st = self.conn.prepare(
             "SELECT rel,title,snippet(fts,2,'<mark>','</mark>','…',14) FROM fts
@@ -389,6 +396,12 @@ mod tests {
         let hits = ix.search("differentiate", None, 10).unwrap();
         assert_eq!(hits[0].rel, "Maths/wiki/Product rule.md");
         assert!(hits[0].snippet.contains("<mark>"));
+        fs::write(v.join("Maths/Calculus_Made_Easy.pdf"), "%PDF").unwrap();
+        ix.sync_path(&v.join("Maths/Calculus_Made_Easy.pdf")).unwrap();
+        assert_eq!(ix.search("calculus easy", Some("Maths/"), 10).unwrap()[0].rel, "Maths/Calculus_Made_Easy.pdf");
+        assert_eq!(ix.search("product", None, 1).unwrap().len(), 1);
+        fs::remove_file(v.join("Maths/Calculus_Made_Easy.pdf")).unwrap();
+        ix.sync_path(&v.join("Maths/Calculus_Made_Easy.pdf")).unwrap();
         let bl = ix.backlinks("Maths/wiki/Product rule.md").unwrap();
         assert_eq!(bl.len(), 1);
         assert_eq!(

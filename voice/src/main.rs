@@ -4,14 +4,15 @@
 //!   rhetoric-voice listen <model>            microphone -> text
 //!   rhetoric-voice transcribe <model> <wav>  16-bit WAV -> text (for testing)
 //!
-//! It prints one JSON object per line: {"state":"listening"}, {"level":0.4},
-//! {"state":"thinking"}, then {"text":"…"} or {"error":"…"}.
+//! It prints one JSON object per line: {"mic":"its name"}, {"state":"listening"}
+//! once sound really arrives, {"level":0.4}, {"state":"thinking"}, then
+//! {"text":"…"} or {"error":"…"}.
 //! "stop" on stdin ends the recording early; a closed stdin ends the program.
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, Sample, SampleFormat, SizedSample};
+mod mic;
+
 use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
@@ -65,26 +66,6 @@ fn load(model: &str) -> Result<WhisperContext, String> {
     WhisperContext::new_with_params(model, WhisperContextParameters::default()).map_err(|e| format!("The speech model couldn't be loaded ({e})."))
 }
 
-type Buffer = Arc<Mutex<Vec<f32>>>;
-
-fn open<T: SizedSample + Send + 'static>(dev: &cpal::Device, cfg: &cpal::SupportedStreamConfig, buf: Buffer) -> Result<cpal::Stream, cpal::Error>
-where
-    f32: FromSample<T>,
-{
-    let channels = cfg.channels().max(1) as usize;
-    dev.build_input_stream(
-        cfg.clone().into(),
-        move |data: &[T], _: &_| {
-            let mut b = buf.lock().unwrap();
-            for frame in data.chunks(channels) {
-                b.push(frame.iter().map(|s| f32::from_sample(*s)).sum::<f32>() / channels as f32);
-            }
-        },
-        |e| eprintln!("mic: {e}"),
-        None,
-    )
-}
-
 /// Decides from the loudness of each short slice when someone started and
 /// finished speaking. It follows the background noise, so it works in a quiet
 /// room, next to a fan, and when the person starts talking at once.
@@ -112,35 +93,44 @@ impl Ear {
     }
 }
 
-fn record(stop: &AtomicBool) -> Result<(Vec<f32>, u32), String> {
-    const CHECK: &str = "Check that it is plugged in, not muted, and allowed in your sound settings.";
-    let dev = cpal::default_host().default_input_device().ok_or("No microphone found.")?;
-    let cfg = dev.default_input_config().map_err(|e| format!("Couldn't open the microphone ({e}). {CHECK}"))?;
-    let rate = cfg.sample_rate();
-    let buf: Buffer = Arc::default();
-    let b = buf.clone();
-    let stream = match cfg.sample_format() {
-        SampleFormat::F32 => open::<f32>(&dev, &cfg, b),
-        SampleFormat::F64 => open::<f64>(&dev, &cfg, b),
-        SampleFormat::I8 => open::<i8>(&dev, &cfg, b),
-        SampleFormat::I16 => open::<i16>(&dev, &cfg, b),
-        SampleFormat::I32 => open::<i32>(&dev, &cfg, b),
-        SampleFormat::U8 => open::<u8>(&dev, &cfg, b),
-        SampleFormat::U16 => open::<u16>(&dev, &cfg, b),
-        SampleFormat::U32 => open::<u32>(&dev, &cfg, b),
-        f => return Err(format!("This microphone's format ({f:?}) isn't supported.")),
+/// Wireless headphones play music and listen in different ways, and need a few
+/// seconds to change over. Until then the microphone sends nothing, or pure
+/// silence, and anything said would be lost. Waits for real sound, and gives
+/// the place where it starts.
+fn wake_up(mic: &mic::Mic, stop: &AtomicBool) -> usize {
+    const PATIENCE: Duration = Duration::from_secs(6);
+    let started = Instant::now();
+    let mut seen = 0;
+    while started.elapsed() < PATIENCE && !stop.load(Ordering::SeqCst) {
+        {
+            let b = mic.sound.lock().unwrap();
+            if let Some(i) = b[seen..].iter().position(|s| s.abs() > 1e-6) {
+                // A microphone that was asleep starts with a click: leave that out.
+                return if seen + i > mic.rate as usize / 10 { seen + i + mic.rate as usize / 5 } else { seen + i };
+            }
+            seen = b.len();
+        }
+        std::thread::sleep(Duration::from_millis(20));
     }
-    .map_err(|e| format!("Couldn't open the microphone ({e}). {CHECK}"))?;
-    stream.play().map_err(|e| format!("Couldn't start the microphone ({e}). {CHECK}"))?;
+    seen
+}
+
+const SILENCE: f32 = 1e-5; // quieter than any real microphone
+
+fn record(stop: &AtomicBool) -> Result<(Vec<f32>, u32), String> {
+    let mic = mic::open(|name| say(serde_json::json!({ "mic": name })))?;
+    let rate = mic.rate;
+    let from = wake_up(&mic, stop);
     say(serde_json::json!({ "state": "listening" }));
 
     let started = Instant::now();
     let slice = (rate / 12).max(1) as usize; // about 80 ms
-    let (mut ear, mut seen, mut peak, mut done) = (Ear::new(), 0usize, 0f32, false);
+    let (mut ear, mut seen, mut peak, mut done) = (Ear::new(), from, 0f32, false);
+    let mut last = (from, Duration::ZERO); // how far the sound had come, and when
     while !done && !stop.load(Ordering::SeqCst) {
         std::thread::sleep(Duration::from_millis(40));
         loop {
-            let part: Vec<f32> = match buf.lock().unwrap().get(seen..seen + slice) {
+            let part: Vec<f32> = match mic.sound.lock().unwrap().get(seen..seen + slice) {
                 Some(p) => p.to_vec(),
                 None => break,
             };
@@ -150,17 +140,28 @@ fn record(stop: &AtomicBool) -> Result<(Vec<f32>, u32), String> {
             say(serde_json::json!({ "level": (rms * 12.0).min(1.0) }));
             done = done || ear.finished(rms, Duration::from_secs_f32(slice as f32 / rate as f32));
         }
-        if started.elapsed() > Duration::from_secs(if ear.heard { 90 } else { 15 }) {
+        let waited = started.elapsed();
+        if seen > last.0 {
+            last = (seen, waited);
+        } else if waited - last.1 > Duration::from_secs(4) {
+            if !ear.heard {
+                return Err(format!("{} stopped sending sound. {}", mic.name, mic::CHECK));
+            }
+            break; // it was disconnected: use what was said before
+        }
+        let limit = if ear.heard { 90 } else if peak < SILENCE { 7 } else { 15 };
+        if waited > Duration::from_secs(limit) {
             break;
         }
     }
-    drop(stream);
-    let samples = std::mem::take(&mut *buf.lock().unwrap());
-    if peak < 1e-5 {
-        return Err(format!("The microphone only sends silence. {CHECK}"));
+    let samples = std::mem::take(&mut *mic.sound.lock().unwrap()).split_off(from.min(seen));
+    let name = mic.name.clone();
+    drop(mic);
+    if peak < SILENCE {
+        return Err(format!("{name} only sends silence. {}", mic::CHECK));
     }
     if !ear.heard && !stop.load(Ordering::SeqCst) {
-        return Err("I didn't hear anything.".into());
+        return Err(format!("I didn't hear anything from {name}."));
     }
     Ok((samples, rate))
 }
