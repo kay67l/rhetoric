@@ -66,6 +66,8 @@ Press **Turn on voice** once. It downloads about 140 MB. After that:
 - **Talk** listens until you pause, then sends what you said.
 - **Call** is hands-free. The agent answers out loud and then listens again. Press **End call** to stop.
 
+Rhetoric uses the microphone chosen in your system's sound settings and shows its name while it listens. Wireless headphones can take a few seconds to start, so wait for "Listening" before you speak.
+
 Your speech is turned into text on your own computer. On Linux, spoken answers need a speech program. On Fedora, run `sudo dnf install espeak-ng`.
 
 ### Gemini
@@ -87,10 +89,10 @@ Click any note to read it. Maths, links, tables and callouts are shown properly.
 - Mermaid diagrams, the kind Obsidian uses, show as drawings.
 
 ### Open other files
-PDFs, Word documents, PowerPoint, pictures, audio, video and code open inside the Track. They are all under **All files**. Word and PowerPoint files look best with the free LibreOffice installed. Without it you see their text only.
+PDFs, Word documents, PowerPoint, pictures, audio, video and code open inside the Track. They are all under **All files**. Word and PowerPoint files look best with the free LibreOffice installed. Without it you see their text only. Scanned books show their pages, and a PDF with a password asks you for it.
 
 ### Search
-Press **Ctrl+K** and type. It looks through every note in the folder, or in one Track.
+Press **Ctrl+K** and type. It looks through every note in the folder, or in one Track, and finds books and slides by their file name.
 
 ### Share a note
 Press **Share** at the top of a note, or the share button on the board, then **Save the file**. You get one file with the note's maths, pictures and diagrams in it, and nothing else from your folder. Send it on WhatsApp, by email or on a USB stick. It opens in any browser, on a phone too.
@@ -134,7 +136,7 @@ Open a Track, then **Practice**, then **Quizzes**. Press **5 questions** or **10
 
 ### Review on a schedule
 - **Review** shows what is due today and this week.
-- **Flashcards** come back just before you would forget them. To make one yourself, write `Q:` on one line of a note and `A:` on the next.
+- **Flashcards** come back just before you would forget them. To make one yourself, write `Q:` on one line of a note and `A:` on the next. **Back** and **Next**, or the left and right arrow keys, move between cards. Go back to change an answer if you pressed the wrong one.
 - **Quizzes** holds all your question banks, the quizzes you have taken and your scores. Inside a Track, **Mark it** has the agent mark a quiz that has no marks yet.
 - **Mistakes** lists the flashcards you missed and the questions you got wrong. A missed card leaves the list once you get it right on a later day. A question comes back 1, 3, 7 and 21 days after the mistake. **Explain** and **Review them with the agent** help you see what went wrong.
 
