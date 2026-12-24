@@ -171,6 +171,9 @@ export const plus = (time: string, mins: number) => {
 
 const overlap = (a: ScheduleItem, b: ScheduleItem) => !!a.start && !!b.start && a.date === b.date && a.start < (b.end ?? plus(b.start, 60)) && b.start < (a.end ?? plus(a.start, 60));
 
+/** Add sessions to the draft the reader checks, beside what is already in it. */
+export const suggest = (items: DraftItem[], saved: ScheduleItem[]) => setDraft({ stage: "ready", since: Date.now(), items: tidy([...(draft?.stage === "ready" ? draft.items : []), ...items], saved) });
+
 /** An hour that is still free on a day: from five in the afternoon if it can be, or earlier. */
 export function freeTime(date: string, taken: ScheduleItem[], mins = 60, now = new Date()): { start: string; end: string } {
   const soon = date === toDay(now) ? now.getHours() * 60 + Math.ceil((now.getMinutes() + 10) / 15) * 15 : 0;

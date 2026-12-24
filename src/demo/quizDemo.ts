@@ -23,10 +23,10 @@ export async function playDemoQuiz() {
   const run = currentQuiz();
   if (!run) return;
   const n = Math.min(run.want, QUESTIONS.length);
-  let text = `# Quiz: ${run.title === "mixed" ? "matrices" : run.title}\n`;
+  let text = run.mock ? `# Mock exam: Algebra\n\nminutes:: ${run.minutes}\n` : `# Quiz: ${run.title === "mixed" ? "matrices" : run.title}\n`;
   for (let i = 0; i < n; i++) {
     await sleep(700);
-    text += `\n### Q${i + 1}\n${QUESTIONS[i]}\n\n**My answer:**\n`;
+    text += `\n### Q${i + 1}\n${run.mock ? `topic:: ${["Matrices", "Determinants", "Linear systems"][i % 3]}\nmarks:: 20\n` : ""}${QUESTIONS[i]}\n\n**My answer:**\n`;
     if (currentQuiz()?.rel === run.rel) await api.writeText(run.rel, text);
   }
 }
@@ -42,7 +42,7 @@ export async function markDemoQuiz() {
     const at = lines.findIndex((l) => l.trim() === `### Q${i + 1}`);
     let a = lines.findIndex((l, k) => k > at && l.startsWith("**My answer:**"));
     while (lines[a + 1]?.trim()) a++;
-    lines.splice(a + 1, 0, `**Mark:** ${ok ? "right, " : mine.trim() ? "wrong, " : "wrong, the answer is: "}${WHY[i % WHY.length]}`);
+    lines.splice(a + 1, 0, `**Mark:** ${run.mock ? (ok ? "right, 20/20. " : mine.trim() ? "partly, 8/20. " : "wrong, 0/20. ") : ok ? "right, " : mine.trim() ? "wrong, " : "wrong, the answer is: "}${WHY[i % WHY.length]}`);
     await api.writeText(run.rel, lines.join("\n"));
   }
 }

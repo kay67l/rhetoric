@@ -360,6 +360,34 @@ a { color: var(--accent); }
 .exam-chip small { display: flex; align-items: center; gap: 8px; }
 .exam-chip em, .plan-row em { font-style: normal; font-size: 11.5px; padding: 1px 8px; border-radius: 20px; background: var(--select); color: var(--text); }
 
+.coach-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 7px 12px; border-left: 3px solid var(--accent); background: var(--select); font-size: 12.5px; }
+
+/* A mock exam covers everything else until it is handed in */
+.mock { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+.mock-bar { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.mock-bar > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mock-clock { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 18px; font-variant-numeric: tabular-nums; }
+.mock-clock.late, .mock-clock.over { color: var(--bad); }
+.mock-body { flex: 1; min-height: 0; display: flex; }
+.mock-body > main { flex: 1; min-width: 0; overflow: auto; padding: 26px 20px 60px; }
+.mock-calc { flex: none; width: min(400px, 44vw); overflow: auto; padding: 16px; border-left: 1px solid var(--line); background: var(--panel); }
+.mock-over { flex-direction: row; align-items: center; gap: 16px; margin-bottom: 18px; border-color: var(--bad); }
+.mock-over > div { flex: 1; }
+.mock-over p { margin: 4px 0 0; }
+.mock .overlay { z-index: 1; }
+.mock .attempt { min-height: 180px; }
+.chapter-dialog .field .segmented { align-self: flex-start; }
+.mock-ready .field { width: min(420px, 100%); text-align: left; }
+.debrief { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.debrief h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.debrief label { margin-top: 6px; font-weight: 600; font-size: 14px; }
+.debrief p { margin: 0; }
+.debrief .debrief-facts { font-size: 14px; color: var(--muted); }
+.debrief textarea { width: 100%; resize: vertical; }
+.debrief .row-end { flex-wrap: wrap; }
+.debrief-open { margin-bottom: 14px; }
+@container (max-width: 640px) { .mock-bar .btn span { display: none; } }
+
 /* One exam: how ready each topic is, and the plan for it */
 .exam-page { max-width: 860px; }
 .exam-page section + section { margin-top: 30px; }
@@ -1398,3 +1426,10 @@ code.install { font-size: 12px; background: var(--code-bg); padding: 3px 7px; bo
 .explained-bar > span { flex: 1 1 260px; }
 /* WebKit draws the page's scrollbar on top of an open window */
 :root:not([data-look="dev"]):has(.overlay) :is(.content, .page-main) { scrollbar-width: none; }
+
+/* WebKit draws its own checkboxes badly on dark themes */
+input[type="checkbox"] { appearance: none; flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; margin: 0; border: 1.5px solid var(--faint); border-radius: 4px; background: transparent; cursor: pointer; vertical-align: -3px; }
+input[type="checkbox"]:checked { border-color: var(--accent); background: var(--accent); }
+input[type="checkbox"]:checked::before { content: ""; width: 10px; height: 10px; background: var(--on-accent, #fff); clip-path: polygon(14% 47%, 5% 60%, 40% 92%, 96% 18%, 84% 8%, 38% 70%); }
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="checkbox"]:disabled { opacity: .5; cursor: default; }

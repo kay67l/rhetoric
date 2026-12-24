@@ -85,13 +85,25 @@ export interface QuizQuestion {
   mine: string;
   mark: string; // the agent's words
   verdict: Verdict | null; // null = not marked
+  /** In a mock exam: what it is worth, and which topic it tests. */
+  marks?: number;
+  topic?: string;
 }
 export interface Quiz {
   rel: string;
   title: string;
   date: string;
   score: string | null;
+  /** A mock exam says how long it takes. */
+  minutes?: number;
   questions: QuizQuestion[];
+}
+
+/** "partly, 6/10" or "6 out of 10": the marks it got. */
+export function pointsOf(mark: string): { got: number; of: number } | null {
+  const m = /(\d+(?:\.\d+)?)\s*(?:\/|out of|of)\s*(\d+(?:\.\d+)?)/i.exec(mark.split("\n")[0].slice(0, 60));
+  const [got, of] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+  return of > 0 && got <= of ? { got, of } : null;
 }
 
 export function verdictOf(mark: string): Verdict | null {
@@ -100,8 +112,12 @@ export function verdictOf(mark: string): Verdict | null {
   if (/^\W*(not (right|correct|quite)|wrong|incorrect|false|no\b|0(\/|(?!\.)\b)|✗|❌|✘)/.test(m)) return /not quite/.test(m) ? "partly" : "wrong";
   if (/^\W*(part|half|almost|nearly|mostly|~|½|0?\.\d)/.test(m)) return "partly";
   if (/^\W*(right|correct|yes\b|true|good|full|✓|✔|✅|1(\/1)?\b)/.test(m)) return "right";
-  return /\b(wrong|incorrect)\b/.test(m) ? "wrong" : /\bpart(ly|ial)/.test(m) ? "partly" : /\b(right|correct)\b/.test(m) ? "right" : null;
+  return /\b(wrong|incorrect)\b/.test(m) ? "wrong" : /\bpart(ly|ial)/.test(m) ? "partly" : /\b(right|correct)\b/.test(m) ? "right" : byPoints(mark);
 }
+const byPoints = (mark: string): Verdict | null => {
+  const p = pointsOf(mark);
+  return !p ? null : p.got === p.of ? "right" : p.got ? "partly" : "wrong";
+};
 
 export function parseQuiz(rel: string, raw: string): Quiz {
   const text = raw.replace(/\r/g, "");
@@ -111,6 +127,7 @@ export function parseQuiz(rel: string, raw: string): Quiz {
     title: /^#\s+(.+)$/m.exec(text)?.[1].trim() ?? file.replace(/^\d{4}-\d{2}-\d{2}-/, "").replace(/-/g, " "),
     date: /^\d{4}-\d{2}-\d{2}/.exec(file)?.[0] ?? "",
     score: /^\W*score\W*::?\W*([^\n*]+)/im.exec(text)?.[1].trim() || null,
+    minutes: Number(/^\W*minutes\W*::\W*(\d+)/im.exec(text)?.[1]) || undefined,
     questions: [],
   };
   let q: QuizQuestion | null = null;
@@ -124,6 +141,12 @@ export function parseQuiz(rel: string, raw: string): Quiz {
       continue;
     }
     if (!q || !part || /^\s*([-*_])\1{2,}\s*$/.test(l)) continue; // a line between questions
+    const about = part === "question" && /^\W*(topic|marks|points)\W*::\W*(.+?)\W*$/i.exec(l);
+    if (about) {
+      if (/topic/i.test(about[1])) q.topic = about[2].replace(/^\[\[|\]\]$/g, "");
+      else q.marks = Number(/\d+(\.\d+)?/.exec(about[2])?.[0]) || undefined;
+      continue;
+    }
     if (/^#{1,3}\s/.test(l) || /^\W*(score|revise)\b\W*:/i.test(l)) {
       part = null;
       continue;
@@ -136,6 +159,7 @@ export function parseQuiz(rel: string, raw: string): Quiz {
   }
   for (const x of quiz.questions) {
     x.question = x.question.trim();
+    x.marks ??= Number(/[[(]\s*(\d+)\s*(?:marks?|points?)\s*[\])]/i.exec(x.question)?.[1]) || undefined;
     x.mine = x.mine.trim();
     x.mark = x.mark.trim();
     x.verdict = verdictOf(x.mark);

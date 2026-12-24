@@ -1,6 +1,6 @@
 import { api, readJson, writeJson, type Entry, type Track } from "./api";
 import { loadBanks, realQuestions, type Bank, type Status } from "./banks";
-import { loadMistakes, loadQuizzes, type Verdict } from "./mistakes";
+import { loadMistakes, loadQuizzes, type Quiz, type QuizQuestion, type Verdict } from "./mistakes";
 import { practiceDirs, slug, today } from "./practiceFiles";
 import { topicOf } from "./shuffle";
 import { addDays, type ScheduleItem } from "./study";
@@ -151,19 +151,27 @@ export async function readiness(t: Track, all: Track[]): Promise<Readiness> {
   const nameFor = (topic: string) => [...names.keys()].find((n) => words(n) === words(topic)) ?? [...names.keys()].find((n) => sameTopic(n, topic));
   for (const r of past) if (!nameFor(r.topic)) names.set(r.topic, undefined);
 
+  for (const z of quizzes) for (const q of z.questions) if (q.topic && q.verdict && !nameFor(q.topic)) names.set(q.topic, undefined);
+
   const byMarks = past.length > 0 && past.filter((r) => r.marks).length >= past.length * 0.7;
   const size = (r: PastRow) => (byMarks ? r.marks : r.questions);
   const total = past.reduce((n, r) => n + size(r), 0);
   const since = addDays(today(), -60);
 
+  const isAbout = (z: Quiz, q: QuizQuestion, topic: string) => sameTopic(q.topic ?? z.title.replace(/^quiz\s*[:-]\s*/i, ""), topic);
+  const quizMistake = (key: string, topic: string) => quizzes.some((z) => key.startsWith(`${z.rel}#`) && z.questions.some((q) => key === `${z.rel}#${q.name}` && isAbout(z, q, topic)));
+
   const topics = [...names].map(([topic, bank]): TopicState => {
     const qs = bank ? realQuestions(bank) : [];
     const rows = past.filter((r) => nameFor(r.topic) === topic);
-    const marks = quizzes.filter((z) => (!z.date || z.date >= since) && sameTopic(z.title.replace(/^quiz\s*[:-]\s*/i, ""), topic)).flatMap((z) => z.questions.map((q) => q.verdict).filter((v): v is Verdict => !!v));
+    const marks = quizzes
+      .filter((z) => !z.date || z.date >= since)
+      .flatMap((z) => z.questions.filter((q) => isAbout(z, q, topic)).map((q) => q.verdict))
+      .filter((v): v is Verdict => !!v);
     const tried = qs.filter((q) => q.status !== "unsolved" || q.parts.Attempt?.trim()).length;
     const n = qs.length + marks.length;
     const strength = n ? (qs.reduce((s, q) => s + WORTH[q.status], 0) + marks.reduce((s, v) => s + POINTS[v], 0)) / n : 0;
-    const wrong = mistakes.filter((m) => !m.verified && (m.q ? m.q.bank === bank?.rel : m.from === "quiz" ? sameTopic(quizzes.find((z) => z.rel === m.rel)?.title.replace(/^quiz\s*[:-]\s*/i, "") ?? "", topic) : sameTopic(/\[\[([^\]|#]+)/.exec(m.question)?.[1]?.split("/").pop() ?? "", topic))).length;
+    const wrong = mistakes.filter((m) => !m.verified && (m.q ? m.q.bank === bank?.rel : m.from === "quiz" ? quizMistake(m.key, topic) : sameTopic(/\[\[([^\]|#]+)/.exec(m.question)?.[1]?.split("/").pop() ?? "", topic))).length;
     // Before the papers are sorted, a bank's own "source:: past-question" still says something.
     const share = total ? rows.reduce((s, r) => s + size(r), 0) / total : 0;
     return {

@@ -30,6 +30,7 @@ import HistoryDialog from "./components/HistoryDialog";
 import ChapterDone from "./components/ChapterDone";
 import ExplainAloud from "./components/ExplainAloud";
 import { GuessDialog } from "./components/GuessFirst";
+import MockExam, { MockDialog, type MockWish } from "./components/MockExam";
 import type { Studied } from "./chapter";
 import UpdateCard from "./components/UpdateCard";
 import type { SharedNote } from "./share";
@@ -47,7 +48,7 @@ import CheckIn from "./components/CheckIn";
 import { parseQuiz, type Quiz } from "./mistakes";
 import { watchGuesses } from "./guess";
 import type { ScheduleItem } from "./study";
-import { beginQuiz, currentQuiz, openQuiz, watchQuiz, type QuizWish } from "./quizRun";
+import { beginQuiz, currentQuiz, openQuiz, useQuizRun, watchQuiz, type QuizWish } from "./quizRun";
 import OpenFiles from "./components/OpenFiles";
 import SafeArea from "./components/SafeArea";
 import Edge, { useWidth } from "./components/Edge";
@@ -123,6 +124,15 @@ export default function App() {
   const [finished, setFinished] = useState<Studied | null>(null); // a chapter to check
   const [explaining, setExplaining] = useState<Studied | null>(null);
   const [guessing, setGuessing] = useState<Studied | null>(null);
+  const [mocking, setMocking] = useState<MockWish | null>(null); // a mock exam to set up
+  const run = useQuizRun();
+  const sitting = !!run?.mock && run.stage === "answering";
+  useEffect(() => {
+    if (!sitting) return;
+    setAgentOpen(false);
+    setBoard(false);
+    setPalette(false);
+  }, [sitting]);
   const [newTrack, setNewTrack] = useState(false);
   const [board, setBoard] = useState(false);
   const boardText = useBoardText(agentOpen || board);
@@ -304,12 +314,12 @@ export default function App() {
 
   const askAgent = (raw: string, t?: Track) => {
     const demo = (window as unknown as { __rhetoricDemo?: boolean }).__rhetoricDemo;
-    if (demo && raw.startsWith("Mark my quiz")) void import("./demo/quizDemo").then((m) => m.markDemoQuiz());
+    if (demo && /^Mark my (quiz|mock exam)/.test(raw)) void import("./demo/quizDemo").then((m) => m.markDemoQuiz());
     if (demo && raw.includes(ON_BOARD)) void import("./demo/boardDemo").then((m) => m.playDemoBoard());
     const text = raw.split(ON_BOARD).join(vault ? onBoard(vault.path) : "");
     if (t) setTrackId(t.id);
     setAgentOpen(true);
-    if (demo && /^(Mark my|Write me a) quiz/.test(raw)) return; // the preview has no agent to send it to
+    if (demo && /^(Mark my|Write me a) (quiz|mock exam)/.test(raw)) return; // the preview has no agent to send it to
     setInject((p) => ({ text, n: (p?.n ?? 0) + 1 }));
   };
 
@@ -335,11 +345,14 @@ export default function App() {
     window.addEventListener("rhetoric-chapter", a);
     window.addEventListener("rhetoric-explain", b);
     window.addEventListener("rhetoric-guess", c);
+    const mock = (e: Event) => setMocking((e as CustomEvent<MockWish>).detail);
+    window.addEventListener("rhetoric-mock", mock);
     const stop = watchGuesses();
     return () => {
       window.removeEventListener("rhetoric-chapter", a);
       window.removeEventListener("rhetoric-explain", b);
       window.removeEventListener("rhetoric-guess", c);
+      window.removeEventListener("rhetoric-mock", mock);
       stop();
     };
   }, []);
@@ -356,6 +369,13 @@ export default function App() {
       window.removeEventListener("rhetoric-quiz", f);
       stop();
     };
+  }, []);
+  const toSchedule = useRef(() => undefined as void);
+  toSchedule.current = () => openExam(null);
+  useEffect(() => {
+    const f = () => toSchedule.current();
+    window.addEventListener("rhetoric-schedule", f);
+    return () => window.removeEventListener("rhetoric-schedule", f);
   }, []);
   // A quiz the agent wrote because the reader asked for one in the chat.
   const offered = useRef(new Set<string>());
@@ -694,6 +714,16 @@ export default function App() {
       )}
       {finished && <ChapterDone studied={finished} onAsk={askAgent} onClose={() => setFinished(null)} />}
       {guessing && <GuessDialog studied={guessing} onAsk={askAgent} onClose={() => setGuessing(null)} />}
+      {mocking && <MockDialog {...mocking} tracks={vault.tracks} vaultPath={vault.path} onClose={() => setMocking(null)} />}
+      {sitting && (
+        <MockExam
+          run={run}
+          track={vault.tracks.find((t) => t.id === run.trackId)}
+          vaultPath={vault.path}
+          onAsk={askAgent}
+          onDone={() => run.trackId && goTrack(run.trackId, "practice", { tab: "quiz" })}
+        />
+      )}
       {explaining && <ExplainAloud studied={explaining} onAsk={askAgent} onOpen={openPage} onClose={() => setExplaining(null)} />}
       {pastOf && (
         <HistoryDialog

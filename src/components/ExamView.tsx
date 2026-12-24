@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Bot, CalendarPlus, Check, FileText, Pencil, Plus, Shuffle, X } from "lucide-react";
+import { ArrowLeft, Bot, CalendarPlus, Check, FileText, Pencil, Plus, Shuffle, Timer, X } from "lucide-react";
 import type { Track } from "../api";
 import { buddySay } from "../buddy";
 import { emptyPlan, LEVEL, loadPlans, readiness, savePlan, sortPapersPrompt, startWith, writePlanNote, type ExamPlan, type Readiness, type TopicState } from "../exams";
-import { freeTime, setDraft, tidy, type DraftItem } from "../planner";
-import { startQuiz } from "../quizRun";
+import { freeTime, suggest, type DraftItem } from "../planner";
+import { loadQuizzes, type Quiz } from "../mistakes";
+import { isMock, mockScore, openQuiz, startQuiz } from "../quizRun";
 import { addDays, daysUntil, newId, today, type ScheduleItem } from "../study";
+import { offerMock } from "./MockExam";
 import type { PracticeIntent } from "./PracticeTabs";
 
 interface Props {
@@ -29,6 +31,14 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 export default function ExamView({ exam, track, tracks, saved, vaultPath, refreshKey, onAsk, onPractice, onOpen, onEdit, onBack }: Props) {
   const [state, setState] = useState<Readiness | null>(null);
   const [plan, setPlan] = useState<ExamPlan | null>(null);
+  const [mocks, setMocks] = useState<Quiz[]>([]);
+  useEffect(() => {
+    let alive = true;
+    if (track) void loadQuizzes(track).then((q) => alive && setMocks(q.filter((z) => isMock(z.title) && z.questions.length)));
+    return () => {
+      alive = false;
+    };
+  }, [track, refreshKey]);
   useEffect(() => {
     let alive = true;
     void loadPlans().then((p) => alive && setPlan(p[exam.id] ?? emptyPlan()));
@@ -147,6 +157,42 @@ export default function ExamView({ exam, track, tracks, saved, vaultPath, refres
         </section>
       )}
 
+      {track && (
+        <section>
+          <div className="skills-head wraps">
+            <h3 style={{ margin: 0 }}>Mock exams</h3>
+            <div className="spacer" />
+            <button className={`btn small ${mocks.length ? "" : "primary"}`} onClick={() => offerMock({ track, exam })}>
+              <Timer size={13} /> Sit a mock exam
+            </button>
+          </div>
+          {mocks.length ? (
+            <div className="list" style={{ marginTop: 10 }}>
+              {mocks.slice(0, 6).map((z) => {
+                const marked = z.questions.some((q) => q.verdict);
+                const { got, of } = mockScore(z.questions);
+                return (
+                  <button
+                    key={z.rel}
+                    className="list-row"
+                    onClick={() => {
+                      openQuiz(z, track.id);
+                      onPractice(track.id, { tab: "quiz" });
+                    }}
+                  >
+                    <span style={{ flex: 1 }}>{z.date ? day(z.date) : z.title}</span>
+                    <small className="saved">{z.minutes ? `${z.minutes} minutes` : ""}</small>
+                    <span className="badge">{marked ? `${Math.round((100 * got) / Math.max(1, of))}%` : z.questions.some((q) => q.mine) ? "not marked" : "not sat yet"}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="saved">A paper made from your past papers, against the clock, with your notes and the agent closed. The agent marks it afterwards.</p>
+          )}
+        </section>
+      )}
+
       {plan && <Plan key={exam.id} exam={exam} track={track} plan={plan} days={n} state={state} saved={saved} onOpen={onOpen} onPlan={(p) => (setPlan(p), savePlan(exam.id, p))} onDraft={onBack} />}
     </div>
   );
@@ -185,6 +231,7 @@ function Topic({ x, papers, of, onPractise, onOut }: { x: TopicState; papers: nu
 
 const WAYS: { what: string; why: string }[] = [
   { what: "Past papers", why: "For example: the questions look like the real ones" },
+  { what: "A mock exam", why: "For example: I always run out of time" },
   { what: "Question banks", why: "For example: I keep mixing up two methods" },
   { what: "Flashcards", why: "For example: there are definitions to know by heart" },
   { what: "My notes", why: "For example: the lecturer stressed things that aren't in the book" },
@@ -221,7 +268,7 @@ function Plan({ exam, track, plan, days, state, saved, onOpen, onPlan, onDraft }
     const items: DraftItem[] = [];
     for (const u of next.use)
       if (u.date) items.push({ id: newId(), title: `${track?.name ?? exam.title}: ${u.what.toLowerCase()}`, kind: "study", track: track?.id, date: u.date, ...freeTime(u.date, [...saved, ...items]), on: true, why: u.why.trim() || `for ${exam.title || "the exam"}` });
-    setDraft({ stage: "ready", since: Date.now(), items: tidy(items, saved) });
+    suggest(items, saved);
     buddySay("Check the times, then add them.", "happy", 8000);
     onDraft();
   };

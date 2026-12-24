@@ -22,7 +22,7 @@ function browserVoice() {
   return s && s.getVoices().length ? s : null;
 }
 
-export default function VoiceBar({ vaultPath, onSay }: { vaultPath: string; onSay: (text: string) => Promise<void> | void }) {
+export default function VoiceBar({ vaultPath, onSay }: { vaultPath: string; onSay: (text: string) => Promise<unknown> | void }) {
   const [ready, setReady] = useState<boolean | null>(null);
   const [dl, setDl] = useState<number | null>(null);
   const [state, setState] = useState<State>("idle");

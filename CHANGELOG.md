@@ -4,6 +4,14 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.10.0
+
+- **Mock exam.** Your agent writes a paper from the past papers in your Track, with the topics mixed and the numbers changed. You sit it against the clock, and your notes and the agent stay closed until you hand in or time is up. Then your agent marks it like an examiner, and the questions you missed go to **Mistakes**. Start one from an exam in **Schedule**, or in a Track under **Practice**, **Quizzes**.
+- **Look back.** After a mock exam or a quiz, answer four short questions: what you were aiming for, what happened, why, and what you will change. Rhetoric keeps your answers with the exam, and can put the change on your schedule once you have checked it.
+- **Coach mode.** Press **Coach** above the agent, and it asks what you think first and gives one hint at a time, not the answer. Say "show me" when you want the full solution. A line above the chat shows that it is on, and turns it off.
+- How ready you are for an exam now counts each question of a mock exam under its own topic.
+- Checkboxes are easier to see on dark themes.
+
 ## 0.9.0
 
 - **Shuffled practice.** Questions from several topics come mixed, and you aren't told which topic each one is from. Working out which method a question needs is half of an exam. At the end you see the topics and how each one went. Find it in a Track under **Practice**, **Quizzes**. Your earlier attempts are kept.

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { Bot, Presentation, Send, Sparkles, ChevronDown, MessageSquare, Pencil, PenLine, Play, Plus, RotateCcw, ShieldCheck, Square, Trash2, X } from "lucide-react";
+import { Bot, EyeOff, GraduationCap, Presentation, Send, Sparkles, ChevronDown, MessageSquare, Pencil, PenLine, Play, Plus, RotateCcw, ShieldCheck, Square, Trash2, X } from "lucide-react";
 import WebPane from "./WebPane";
 import VoiceBar from "./VoiceBar";
 import Ink from "./Ink";
@@ -11,11 +11,12 @@ import { chatCommand, groupChats, loadChats, saveChats, splitName, uuid, type Ch
 import { api, isPdf, stem, type Track } from "../api";
 import type { AgentDef } from "../settings";
 import { agentReady, pasteToAgent } from "../agentSend";
+import { COACH_OFF, COACH_ON, setCoach, wantsCoach } from "../coach";
 import { NOW_FILE, agentHint } from "../viewing";
 import { BOARD_DIR } from "../board";
 import { isWindows, shq } from "../platform";
 import { DRAFT_FILE } from "../planner";
-import { startQuiz } from "../quizRun";
+import { startQuiz, useQuizRun } from "../quizRun";
 
 const NOTES_FILE = ".rhetoric/agent-notes.md";
 
@@ -27,6 +28,7 @@ interface Session {
   started: boolean;
   lastOutput: number;
   left: boolean; // the agent quit and a plain shell is showing
+  coach: boolean; // this conversation is in coach mode
 }
 
 // Terminals live outside React so switching Tracks keeps each conversation.
@@ -70,7 +72,7 @@ function getSession(id: string): Session {
     term.onData((d) => {
       if (sessions.get(id)?.running) void api.ptyWrite(id, d);
     });
-    const made: Session = { term, fit, el, running: false, started: false, lastOutput: 0, left: false };
+    const made: Session = { term, fit, el, running: false, started: false, lastOutput: 0, left: false, coach: false };
     // printed by the shell when the agent quits (see pty.rs)
     term.parser.registerOscHandler(777, (d) => {
       if (d === "rhetoric-agent-left") made.left = true;
@@ -174,6 +176,10 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   const sid = chat ? `chat::${chat.id}` : scopeKey;
   const session = getSession(sid);
   const lastInject = useRef(0);
+  // The agent's window would give away a mock exam's questions.
+  const quiz = useQuizRun();
+  const [peek, setPeek] = useState("");
+  const curtain = quiz?.mock && (quiz.stage === "writing" || quiz.stage === "ready") && session.started && peek !== quiz.rel;
 
   useEffect(() => ensureListeners(() => force((n) => n + 1)), []);
 
@@ -201,13 +207,14 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   // let Claude Code read the whole vault too.
   const shared = !!track?.rel && [track.wiki, track.schema, track.log].some((r) => r && !r.startsWith(`${track.rel}/`));
   const isOpenCode = agent.id === "opencode" || /(^|[\s/\\])opencode(\.exe)?(\s|$)/.test(agent.command ?? "");
+  const readsNotes = agent.id === "claude" || agent.id === "antigravity" || isOpenCode; // from the moment they start
   const command = () => {
     if (!agent.command) return null;
     const sq = shq;
     let c = agent.command;
     if (shared && agent.id === "claude" && !c.includes("--add-dir")) c += ` --add-dir ${sq(vaultPath)}`;
     // let Claude see what's open in the app (.rhetoric/now-viewing.md)
-    if (agent.id === "claude" && !c.includes("--append-system-prompt")) c += ` --add-dir ${sq(`${vaultPath}/.rhetoric`)} --append-system-prompt ${sq(agentHint(vaultPath))}`;
+    if (agent.id === "claude" && !c.includes("--append-system-prompt")) c += ` --add-dir ${sq(`${vaultPath}/.rhetoric`)} --append-system-prompt ${sq(agentHint(vaultPath, wantsCoach()))}`;
     // Board steps, quizzes, checks and schedule drafts are saved without asking each time (only those places).
     if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md"].map((p) => `Edit(/${vaultPath}/${p})`).join(","))}`;
     // OpenCode reads the same notes through an extra instructions file.
@@ -226,7 +233,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
 
   const start = async () => {
     // Agents other than Claude Code learn about the open page and the board from this file.
-    await api.writeText(NOTES_FILE, `# Notes for AI agents working in Rhetoric\n\n${agentHint(vaultPath)}\n`).catch(() => undefined);
+    await api.writeText(NOTES_FILE, `# Notes for AI agents working in Rhetoric\n\n${agentHint(vaultPath, wantsCoach())}\n`).catch(() => undefined);
     if (agent.id === "antigravity" && track?.rel) {
       const rel = `${track.rel}/AGENTS.md`;
       const has = await api.readText(rel).catch(() => null);
@@ -241,6 +248,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     if (chat) void updateChats(chats.map((c) => (c.id === chat.id ? { ...c, used: agent.id === "claude" || c.used, last: Date.now() } : c)));
     session.running = true;
     session.started = true;
+    session.coach = readsNotes && wantsCoach();
     session.term.focus();
     force((n) => n + 1);
     return at;
@@ -252,21 +260,39 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     force((n) => n + 1);
   };
 
-  const send = async (text: string) => {
-    if (!agent.command) return onToast("Pick an agent first: a plain terminal can't answer questions.");
+  /** Type a request into the agent. True once it is on its way. */
+  const send = async (text: string): Promise<boolean> => {
+    const no = (why: string) => (onToast(why), false);
+    if (!agent.command) return no("Pick an agent first: a plain terminal can't answer questions.");
     const write = (d: string) => api.ptyWrite(sid, d);
     // Never type a question into the plain shell an agent leaves behind when it quits.
     const fresh = !session.running || session.left;
     if (fresh) {
       const at = await start();
       const ok = await agentReady(session, at, isWindows);
-      if (session.left || !session.running) return onToast(`${agent.label} didn't start. The reason is in the agent window.`);
-      if (!ok) return onToast(`${agent.label} is taking long to start. Try again when its text box shows.`);
+      if (session.left || !session.running) return no(`${agent.label} didn't start. The reason is in the agent window.`);
+      if (!ok) return no(`${agent.label} is taking long to start. Try again when its text box shows.`);
     }
+    // An agent that doesn't read the notes hears about coach mode with the first request.
+    const coach = fresh && wantsCoach() && !session.coach && text !== COACH_ON;
     // No Enter unless the question is in the box: Enter could answer something else, like a sign-in or permission question.
-    if (await pasteToAgent(session, text, write, fresh ? 3 : 1)) await write("\r");
+    const sent = await pasteToAgent(session, coach ? `${COACH_ON}\n\nMy first request: ${text}` : text, write, fresh ? 3 : 1);
+    if (sent) await write("\r");
     else onToast(`${agent.label} isn't ready for a question: it may be asking you something first. Answer it in the agent window, then try again.`);
+    if (sent && coach) session.coach = true;
     session.term.focus();
+    return sent;
+  };
+
+  // Coach mode belongs to a conversation; a new one starts the way the switch was left.
+  const live = session.running && !session.left;
+  const coached = live ? session.coach : wantsCoach();
+  const toggleCoach = async () => {
+    const on = !coached;
+    if (live && !(await send(on ? COACH_ON : COACH_OFF))) return;
+    session.coach = on;
+    setCoach(on);
+    force((n) => n + 1);
   };
 
   useEffect(() => {
@@ -379,12 +405,25 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
           <button className="btn small chat-btn" onClick={() => setPicker((p) => !p)} title="Named chats you can come back to">
             <MessageSquare size={13} /> <span>{chat ? chat.name : "Quick chat"}</span> <ChevronDown size={13} />
           </button>
+          {agent.command && (
+            <button className={`btn small ${coached ? "primary" : ""}`} aria-pressed={coached} onClick={() => void toggleCoach()} title={coached ? "Coach mode is on. Press to get direct answers again" : "Coach mode: the agent asks what you think first and gives hints, not answers"}>
+              <GraduationCap size={14} /> Coach
+            </button>
+          )}
           {track && (track.schema || track.sources) && agent.id === "claude" && (
             <button className="btn small ghost" onClick={prepare} title="Create CLAUDE.md pointing at the track rules, and stop the agent editing sources">
               <ShieldCheck size={14} /> Set up track
             </button>
           )}
         </div>}
+        {mode === "agent" && agent.command && coached && (
+          <div className="coach-line">
+            <span>Coach mode is on: hints first. Say "show me" when you want the full answer.</span>
+            <button className="linkish" onClick={() => void toggleCoach()}>
+              Turn it off
+            </button>
+          </div>
+        )}
         {mode === "agent" && agent.command && <VoiceBar vaultPath={vaultPath} onSay={send} />}
       </div>
       {mode === "ink" && (
@@ -438,7 +477,17 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
         />
       )}
       <div className="agent-body" style={mode !== "agent" ? { display: "none" } : undefined}>
-        <div className="agent-term" ref={host} style={{ visibility: session.started ? "visible" : "hidden" }} />
+        <div className="agent-term" ref={host} style={{ visibility: session.started && !curtain ? "visible" : "hidden" }} />
+        {curtain && (
+          <div className="agent-idle">
+            <EyeOff size={30} />
+            <div>{quiz.stage === "writing" ? "Your mock exam is being written" : "Your mock exam is ready"}</div>
+            <p>The agent window is covered, so that you don't see the questions before you start.</p>
+            <button className="btn small" onClick={() => setPeek(quiz.rel)} title="For example if the agent is asking for permission">
+              Show it anyway
+            </button>
+          </div>
+        )}
         {!session.started && (
           <div className="agent-idle">
             <Bot size={34} />

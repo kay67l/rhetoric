@@ -1,17 +1,27 @@
 import { useSyncExternalStore } from "react";
 import { api, type Track } from "./api";
 import { buddySay } from "./buddy";
-import { parseQuiz, type Quiz, type Verdict } from "./mistakes";
+import { parseQuiz, pointsOf, verdictOf, type Quiz, type Verdict } from "./mistakes";
 import { practiceDirs, slug, today } from "./practiceFiles";
 
 /** A quiz answered on screen.
  *   1. writing:   the agent saves the questions in questions/quizzes/<date>-<topic>.md
+ *      (a mock exam waits at "ready" until the reader starts the clock)
  *   2. answering: the reader answers here, one question at a time
  *   3. marking:   the answers go into that file and the agent adds a mark to each
  *   4. done:      the marks are shown, and wrong answers are in Mistakes
  *  The file is the only thing the app and the agent share, so any agent can do it. */
 
-export type QuizStage = "writing" | "answering" | "marking" | "done";
+export type QuizStage = "writing" | "ready" | "answering" | "marking" | "done";
+/** A mock exam: the clock runs from the moment it starts, and nothing else opens until it is handed in. */
+export interface Mock {
+  /** What the reader wants from it, asked before it starts. */
+  aim?: string;
+  /** The exam on the schedule it is for. */
+  exam?: string;
+  /** Seconds it took, once handed in. */
+  took?: number;
+}
 export interface QuizRun {
   rel: string;
   trackId: string;
@@ -21,7 +31,8 @@ export interface QuizRun {
   stage: QuizStage;
   since: number; // when this stage began
   /** The questions as they were asked, kept in case the agent rewrites the file. */
-  asked: { name: string; question: string }[];
+  asked: { name: string; question: string; marks?: number; topic?: string }[];
+  mock?: Mock;
   answers: Record<string, string>;
   hand: Record<string, string>; // handwritten answers: question name to picture
   at: number; // question on screen
@@ -70,6 +81,7 @@ export interface QuizWish {
   minutes?: number;
   /** Something else the agent should make at the same time. */
   also?: string;
+  mock?: Mock;
 }
 export const startQuiz = (w: QuizWish) => window.dispatchEvent(new CustomEvent<QuizWish>("rhetoric-quiz", { detail: w }));
 
@@ -87,6 +99,25 @@ the next question
 
 **My answer:**`;
 
+const MOCK_FORMAT = (title: string, minutes: number) => `# ${title}
+
+minutes:: ${minutes}
+
+### Q1
+topic:: the topic it tests
+marks:: 10
+the question
+
+**My answer:**
+
+### Q2
+topic:: the topic it tests
+marks:: 15
+the next question
+
+**My answer:**`;
+export const isMock = (title: string) => /^mock exam\b/i.test(title);
+
 const RULES =
   `Leave every "**My answer:**" empty and don't put answers, hints or solutions anywhere in the file. ` +
   `For a multiple-choice question put each choice on its own line: "A) ...", "B) ...", "C) ...", "D) ...". Write maths as LaTeX between dollar signs, like $x^2$.`;
@@ -98,12 +129,16 @@ export async function beginQuiz(vault: string, w: QuizWish): Promise<string> {
   const base = `${dir}/${today()}-${slug(topic)}`;
   let rel = `${base}.md`;
   for (let i = 2; await exists(rel); i++) rel = `${base}-${i}.md`;
-  const prompt =
-    `Write me a quiz with ${w.n} questions ${w.from ?? `${w.topic ? `on "${topic}" ` : ""}made only from my notes, sources and past questions in this Track, with a mix of easy and hard, about a third of them multiple choice`}. ` +
+  const title = w.track ? `Mock exam: ${w.track.name}` : "Mock exam";
+  const prompt = w.mock
+    ? `Write me a mock exam with ${w.n} questions, to sit on screen in ${w.minutes} minutes. ${w.from} ` +
+      `I sit it in Rhetoric with my notes closed, so don't show me the questions here. Save it with your file-writing tool as ${absolute(vault, rel)} in exactly this format:\n\n${MOCK_FORMAT(title, w.minutes ?? 60)}\n\n` +
+      `Number the questions Q1 to Q${w.n}. The "topic::" line is hidden from me until it is marked, so don't name the topic in the question. ${RULES} When the file is saved, just say "Your paper is ready".`
+    : `Write me a quiz with ${w.n} questions ${w.from ?? `${w.topic ? `on "${topic}" ` : ""}made only from my notes, sources and past questions in this Track, with a mix of easy and hard, about a third of them multiple choice`}. ` +
     `I answer it on screen in Rhetoric, so don't ask me the questions here. Save it with your file-writing tool as ${absolute(vault, rel)} in exactly this format:\n\n${QUIZ_FORMAT}\n\n` +
     `Number the questions Q1 to Q${w.n}. ${RULES} When the file is saved, just say "Your quiz is ready".` +
     (w.also ? `\n\nWhen the quiz is saved, do one more thing: ${w.also}` : "");
-  put({ rel, trackId: w.track?.id ?? "", title: topic, want: w.n, minutes: w.minutes, stage: "writing", since: Date.now(), asked: [], answers: {}, hand: {}, at: 0, prompt }, null);
+  put({ rel, trackId: w.track?.id ?? "", title: topic, want: w.n, minutes: w.minutes, mock: w.mock, stage: "writing", since: Date.now(), asked: [], answers: {}, hand: {}, at: 0, prompt }, null);
   return prompt;
 }
 
@@ -113,19 +148,24 @@ const exists = (rel: string) =>
     () => false,
   );
 
+const ask = ({ name, question, marks, topic }: Quiz["questions"][number]) => ({ name, question, marks, topic });
+
 /** Answer a quiz whose questions are already in a file. */
 export function openQuiz(q: Quiz, trackId: string) {
   const answers = Object.fromEntries(q.questions.filter((x) => x.mine && x.mine !== NO_ANSWER).map((x) => [x.name, x.mine]));
   const next = q.questions.findIndex((x) => !answers[x.name]);
+  const mock = isMock(q.title) && !!q.minutes;
   put(
     {
       rel: q.rel,
       trackId,
       title: q.title,
       want: 0,
-      stage: q.questions.some((x) => x.verdict) ? "done" : "answering",
+      stage: q.questions.some((x) => x.verdict) ? "done" : mock && !Object.keys(answers).length ? "ready" : "answering",
+      minutes: mock ? q.minutes : undefined,
+      mock: mock ? {} : undefined,
       since: Date.now(),
-      asked: q.questions.map(({ name, question }) => ({ name, question })),
+      asked: q.questions.map(ask),
       answers,
       hand: {},
       at: Math.max(0, next),
@@ -190,6 +230,18 @@ export function scoreOf(verdicts: (Verdict | null | undefined)[]) {
   const got = verdicts.reduce((n, v) => n + (v ? POINTS[v] : 0), 0);
   return `${got}/${verdicts.length}`;
 }
+/** What one answer got, in marks: what the agent wrote, or worked out from right, partly and wrong. */
+export function marksOf(q: { marks?: number }, mark: string): { got: number; of: number } {
+  const of = q.marks ?? 1;
+  const p = pointsOf(mark);
+  if (p && p.of === of) return p;
+  const v = verdictOf(mark);
+  return { got: v ? POINTS[v] * of : 0, of };
+}
+export function mockScore(rows: { marks?: number; mark: string }[]) {
+  const all = rows.map((r) => marksOf(r, r.mark));
+  return { got: Math.round(all.reduce((n, r) => n + r.got, 0) * 10) / 10, of: all.reduce((n, r) => n + r.of, 0) };
+}
 
 /** Put the score at the end of the file if the agent left it out. */
 const withScore = (text: string, score: string) => (/^\W*score\W*::?\W*\d/im.test(text) ? text : `${text.trimEnd()}\n\nscore:: ${score}\n`);
@@ -202,15 +254,16 @@ export async function handIn(vault: string): Promise<string | null> {
   const text = await api.readText(run.rel).catch(() => `# Quiz: ${run!.title}\n`);
   await api.writeText(run.rel, withAnswers(text, run.asked, answers));
   file = parseQuiz(run.rel, await api.readText(run.rel));
-  const prompt = markPrompt(vault, run.rel, run.asked.map((q) => q.name), Object.values(run.hand));
-  put({ ...run, stage: "marking", since: Date.now(), prompt });
+  const prompt = markPrompt(vault, run.rel, run.asked.map((q) => q.name), Object.values(run.hand), !!run.mock);
+  const took = run.mock && Math.round(Math.min(Date.now() - run.since, (run.minutes ?? 1e6) * 60_000) / 1000);
+  put({ ...run, stage: "marking", since: Date.now(), prompt, mock: run.mock && { ...run.mock, took: run.mock.took ?? took } });
   return prompt;
 }
 
-export function markPrompt(vault: string, rel: string, names: string[], pictures: string[] = []) {
+export function markPrompt(vault: string, rel: string, names: string[], pictures: string[] = [], mock = false) {
   return (
-    `Mark my quiz. I answered it on screen, and my answers are in ${absolute(vault, rel)}. Read that file. For ${names.join(", ")}: work out the right answer yourself, check it against my notes and sources in this Track, and compare it with what I wrote after "**My answer:**". ` +
-    `Then edit the same file with your edit tool: on a new line under each of my answers write "**Mark:** " followed by the word right, partly or wrong, then one line saying why, with the correct answer if I was wrong. For example: "**Mark:** wrong, the determinant is 0 so there is no inverse". ` +
+    `Mark my ${mock ? "mock exam" : "quiz"}. I answered it on screen${mock ? ", without notes and against the clock" : ""}, and my answers are in ${absolute(vault, rel)}. Read that file. For ${names.join(", ")}: work out the right answer yourself, check it against my notes and sources in this Track, and compare it with what I wrote after "**My answer:**". ` +
+    `Then edit the same file with your edit tool: on a new line under each of my answers write "**Mark:** " followed by the word right, partly or wrong, then one line saying why, with the correct answer if I was wrong. For example: ${mock ? `"**Mark:** partly, 6/10. The method is right, but the last sign is wrong". The marks a question is worth are on its "marks::" line; give marks for method as a real examiner would, and be as strict` : `"**Mark:** wrong, the determinant is 0 so there is no inverse"`}. ` +
     `"${NO_ANSWER}" counts as wrong: tell me the answer. ` +
     (pictures.length ? `A picture like ![[name.png]] is my handwriting: read these first: ${pictures.map((p) => absolute(vault, p)).join(", ")}. ` : "") +
     `Mark every question, don't change the questions or my answers, and add a last line "revise:: " with the topics I should look at again. Rhetoric shows me the marks, so just say "Marked" here.`
@@ -245,11 +298,12 @@ async function look() {
   const quiz = parseQuiz(run.rel, text);
   if (run.stage === "writing") {
     const n = quiz.questions.filter((q) => q.question).length;
-    const asked = quiz.questions.map(({ name, question }) => ({ name, question }));
+    const asked = quiz.questions.map(ask);
     // All of them are there and the agent has stopped writing, or it stopped short.
     if (n && ((n >= run.want && still >= 1) || still >= 8)) {
-      put({ ...run, title: quiz.title.replace(/^quiz\s*[:-]\s*/i, "") || run.title, stage: "answering", since: Date.now(), asked, at: 0 }, quiz);
-      announce(`Your quiz is ready: ${asked.length} question${asked.length > 1 ? "s" : ""}. Answer it on screen.`, "wow", 9000);
+      put({ ...run, title: quiz.title.replace(/^quiz\s*[:-]\s*/i, "") || run.title, stage: run.mock ? "ready" : "answering", since: Date.now(), asked, at: 0 }, quiz);
+      if (run.mock) announce("Your mock exam is ready. Start it when you have the time.", "wow", 12000);
+      else announce(`Your quiz is ready: ${asked.length} question${asked.length > 1 ? "s" : ""}. Answer it on screen.`, "wow", 9000);
     } else if (asked.length !== run.asked.length) put({ ...run, asked }, quiz);
     return;
   }
@@ -257,7 +311,8 @@ async function look() {
   const before = JSON.stringify(file?.questions);
   file = quiz;
   if (run.stage === "marking" && marks.length && marks.every(Boolean) && still >= 1) {
-    const score = quiz.score && /\d/.test(quiz.score) ? quiz.score : scoreOf(marks);
+    const sum = run.mock && mockScore(run.asked.map((q) => ({ ...q, mark: quiz.questions.find((x) => x.name === q.name)?.mark ?? "" })));
+    const score = sum ? `${sum.got}/${sum.of}` : quiz.score && /\d/.test(quiz.score) ? quiz.score : scoreOf(marks);
     await api.writeText(run.rel, withScore(text, score)).catch(() => undefined);
     const wrong = marks.filter((m) => m !== "right").length;
     put({ ...run, stage: "done", since: Date.now() }, { ...quiz, score });

@@ -1,7 +1,7 @@
 import { practiceDirs } from "../practiceFiles";
-import { markPrompt, openQuiz, patchRun, startQuiz, useQuizRun } from "../quizRun";
+import { isMock, markPrompt, openQuiz, patchRun, startQuiz, useQuizRun } from "../quizRun";
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Bot, CheckCircle2, FileText, Layers, ListChecks, Mic, RotateCcw, Sparkles } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, FileText, Layers, ListChecks, Mic, RotateCcw, Sparkles, Timer } from "lucide-react";
 import { offerExplain } from "../chapter";
 import { api, inTauri, type Card, type Track } from "../api";
 import { loadBanks, realQuestions, type BankQuestion } from "../banks";
@@ -13,6 +13,7 @@ import Md from "./Md";
 import { buddySay } from "../buddy";
 import { BACKGROUND_AGENTS, buildPractice, lastBuilt, practiceAgent, practiceAgents, setPracticeAgent } from "../practiceBuilder";
 import Count from "./Count";
+import { offerMock } from "./MockExam";
 import Practice from "./Practice";
 import QuizRunner from "./QuizRunner";
 import QuestionBanks, { StatusBar } from "./QuestionBanks";
@@ -400,10 +401,12 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
     <div className="card static quiz-resume">
       <ListChecks size={18} />
       <div>
-        <b>Quiz: {run.title}</b>
+        <b>{run.mock ? run.title : `Quiz: ${run.title}`}</b>
         <p>
           {run.stage === "writing"
             ? "The agent is writing the questions."
+            : run.stage === "ready"
+              ? "Ready to start."
             : run.stage === "answering"
               ? `${run.asked.filter((q) => run.answers[q.name]?.trim() || run.hand[q.name]).length} of ${run.asked.length} answered.`
               : run.stage === "marking"
@@ -493,13 +496,8 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
                     <Bot size={13} /> {n} questions
                   </button>
                 ))}
-                <button
-                  className="btn small"
-                  onClick={() =>
-                    startQuiz({ track, n: 3, minutes: 30, topic: topic ? `${topic} mini-exam` : "mini-exam", from: `in the style of my past papers${topic ? `, on ${topic}` : ""}: long questions with their marks in brackets, none of them multiple choice` })
-                  }
-                >
-                  <Bot size={13} /> Past-paper style mini-exam
+                <button className="btn small" onClick={() => offerMock({ track })} title="A paper made from your past papers, against the clock, with your notes and the agent closed">
+                  <Timer size={13} /> Mock exam
                 </button>
               </div>
             </div>
@@ -600,7 +598,7 @@ function SavedQuizzes({ track, vaultPath, refreshKey, onOpen, onAsk }: { track: 
             const fresh = q.questions.length > 0 && q.questions.every((x) => !x.mine && !x.verdict);
             const right = q.questions.filter((x) => x.verdict === "right").length;
             const wrong = q.questions.filter((x) => x.verdict && x.verdict !== "right").length;
-            const ask = markPrompt(vaultPath, q.rel, q.questions.map((x) => x.name));
+            const ask = markPrompt(vaultPath, q.rel, q.questions.map((x) => x.name), [], isMock(q.title));
             return (
               <div key={q.rel} className="list-row" onClick={() => (q.questions.length ? openQuiz(q, track.id) : onOpen(q.rel))}>
                 <span className="saved" style={{ fontFamily: "var(--mono)", minWidth: 86 }}>{q.date}</span>
@@ -622,7 +620,7 @@ function SavedQuizzes({ track, vaultPath, refreshKey, onOpen, onAsk }: { track: 
                     <Bot size={13} /> Mark it
                   </button>
                 )}
-                <button
+                {!isMock(q.title) && <button
                   className="btn small ghost"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -630,7 +628,7 @@ function SavedQuizzes({ track, vaultPath, refreshKey, onOpen, onAsk }: { track: 
                   }}
                 >
                   Retake
-                </button>
+                </button>}
               </div>
             );
           })}
