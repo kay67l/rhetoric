@@ -55,6 +55,9 @@ With Claude Code, press **Set up track** once per course. It points Claude at yo
 ### Keep separate chats
 Press **Quick chat** and give the chat a name, such as "Linear algebra / Echelon form". With Claude Code you can come back later and carry on the same conversation.
 
+### Coach mode
+Press **Coach** above the agent when you want to work things out yourself. The agent asks what you think first and gives one hint at a time, not the answer. Say "show me" when you want the full solution. A line above the chat shows that it's on, with a button to turn it off.
+
 ### Whiteboard
 Press **Board** at the top of the agent panel, then **Explain what I'm reading on the board**. The agent writes the working step by step, with equations, graphs and diagrams, beside your page. You can also ask it to put anything there, such as "solve question 2 on the board". The buttons at the top of the board switch the handwriting on or off, save the board to your notes, share it, and clear it. The half-circle button turns the board black or white.
 
@@ -117,6 +120,11 @@ To keep a note somebody sent you, press **Ctrl+N**, then **Add a note from a fri
 
 If the phone can't connect on Fedora, run `sudo firewall-cmd --add-port=8765-8784/tcp`. On Windows, allow Rhetoric on private networks when asked.
 
+### Guess first
+Before you read a chapter in a PDF, press **Guess first** above it. Check the page numbers and press **Write the questions**. The agent asks three to five questions about those pages, and you guess the answers. A wrong guess helps you remember too.
+
+Then press **Start reading**. The questions stay beside the book. When you find an answer, write it down and press **Found on page**. At the end, **Check my answers** has the agent compare them with the book.
+
 ## Practice
 
 ### Make questions from your notes
@@ -139,7 +147,10 @@ Open a Track, then **Practice**, then **Quizzes**. Press **5 questions** or **10
 - **Pause** keeps your answers so you can come back later.
 - **Mark my quiz** has the agent mark every answer and say why. What you got wrong goes to **Mistakes**, and **Explain on the board** shows you how to do it.
 
-**Past-paper style mini-exam** gives you three long questions and 30 minutes. Every quiz is saved with your answers and score, and you can take it again.
+Every quiz is saved with your answers and score, and you can take it again.
+
+### Shuffled practice
+In a Track, open **Practice**, then **Quizzes**, and press **Shuffled**. Tick at least two topics and press **Start**. The questions come mixed, and you aren't told which topic each one is from, because working out the method is half of an exam. **Finish** shows the topics and how each one went.
 
 ### Check yourself after a chapter
 When you reach the end of a chapter in a PDF, Rhetoric offers a five-question quiz and flashcards made from exactly those pages. You can also press **Finished a chapter** above the PDF at any time. Check the page numbers, untick what you don't want, then press **Make them**. A finished step on your Path offers the same.
@@ -169,6 +180,20 @@ Press **Not today** to skip it. You can ask for a plan later with **Plan my day*
 **Schedule** shows one week. Press **+** on a day to add a study block, class or exam. **Add exam** starts a countdown.
 
 To have the week planned for you, press **Draft it with the agent**. Say how long to plan for, how many hours a day you want, when you study best and which days to keep free, then press **Draft it**. The agent reads your roadmaps and exams and writes a draft. Change any row, or press **Ask for changes** and say what you want, such as "nothing on Friday". Press the **Add to my schedule** button when you're happy with it.
+
+### Get ready for an exam
+Click an exam in **Schedule** or on **Today** to see how ready you are. Each topic shows how strong you are in it, from your questions, quizzes and mistakes. **Practise the weakest** starts a session on the topics that need it most. If a topic isn't in the exam, press the x beside it.
+
+Put past papers in the Track's past-questions folder and press **Sort my past papers by topic**. The agent reads them, and then the topics that would bring you the most marks come first.
+
+Under **Plan it**, write what you think will come, choose what to study with, and say why it will help and when. **Save and add to my schedule** finds free times, and you check them before they're added.
+
+### Sit a mock exam
+Press **Sit a mock exam** on an exam's page, or **Mock exam** in a Track under **Practice**, **Quizzes**. Choose the time and the number of questions, then press **Write my paper**. The agent makes it from your past papers, with the topics mixed and the numbers changed. Without past papers, it uses your questions and notes.
+
+- Press **Start the clock** when you're ready. Your notes and the agent stay closed until you hand in or time is up. The calculator still works.
+- Press **Hand in**, and the agent marks the paper like an examiner. What you missed goes to **Mistakes**.
+- **Look back** then asks what you were aiming for, what happened, why, and what you will change. **Put the change on my schedule** saves you a time for it. After a normal quiz, press **Look back at it for two minutes**.
 
 ### Path
 The **Path** tab on a Track is a flowchart of what to learn and in what order. Let the agent draft it, or add steps yourself with **Add step**. Click a step to mark it done, open its notes, or practise just that topic.

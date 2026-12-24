@@ -50,6 +50,16 @@ const CHAPTERS = [
     await d.cap("Split shows your writing beside the page", "Ctrl+E switches between reading and editing", "Split shows your writing beside the finished page. Control E switches between reading and editing, and your changes save by themselves.");
     await d.click(d.button(/^\s*Split/), 2500);
     await d.click(d.button(/^\s*Read/), 500);
+    await d.cap("Every note has a history", "Also when the agent changes it", "Every note has a history, even when the agent makes the change. Press the clock to see what changed, and bring an older version back. Deleted notes can come back too.");
+    await d.app(async (_, call) => {
+      const rel = "sem-1/math-140-algebra/notes/week-3-matrices.md";
+      const text = await call("read_text", { rel });
+      await call("write_text", { rel, by: "other", content: text.replace("has no unique solution.", "has no unique solution, because the two lines are parallel or the same.") });
+    });
+    await d.click(d.page.locator('button[title^="History"]'), 3500);
+    await d.point(d.button("Bring this version back"), 1500);
+    await d.hush();
+    await d.page.keyboard.press("Escape");
     await d.cap("Ctrl+K searches all your notes", "", "Press Control K to search all of your notes at once.");
     await d.page.keyboard.press("Control+k");
     await d.wait(500);
@@ -74,6 +84,10 @@ const CHAPTERS = [
     await d.point(d.page.locator(".agent select"));
     await d.cap("Set up track stops Claude editing your sources", "", "With Claude Code, press Set up track once. It stops Claude from editing your books.");
     await d.point(d.button("Set up track"));
+    await d.cap("Coach gives hints, not answers", "Say \"show me\" when you want the full answer", "Want to work it out yourself? Turn on Coach. The agent asks what you think first, and gives one hint at a time. Say show me, when you want the full answer.");
+    await d.click(d.button(/^\s*Coach/), 3500);
+    await d.hush();
+    await d.click(d.button("Turn it off"), 500);
     await d.cap("Quick chat gives a conversation a name", "So you can come back to it later", "You can name a chat, so you can find it again and carry on later.");
     await d.click(d.button("Quick chat"), 2200);
     await d.click(d.button("Quick chat"), 300);
@@ -143,6 +157,40 @@ const CHAPTERS = [
     await d.wait(1500);
     await d.point(d.button("Add to my notes"), 1200);
   }],
+  ["Reading a book: guess first, then check", "", async (d) => {
+    await d.book("sem-1/math-140-algebra/sources");
+    await d.track("Algebra");
+    await d.click(d.button(/^\s*All files/), 900);
+    await d.cap("Open a book from the course", "", "Rhetoric also helps you remember what you read. Open a book from the course.");
+    const file = d.page.getByText("Linear algebra", { exact: false }).last();
+    if (!(await file.isVisible())) await d.click(d.page.locator(".main, .content").getByText("sources").last(), 700);
+    await d.click(file, 2000);
+    await d.cap("Guess first asks about a chapter before you read it", "A wrong guess helps you remember too", "Before a chapter, press Guess first. The agent asks a few questions about it, and you guess the answers. A wrong guess helps you remember too.");
+    await d.click(d.page.locator(".doc-bar button", { hasText: "Guess first" }), 1500);
+    await d.hush();
+    await d.high(true);
+    await d.click(d.button("Write the questions"), 800);
+    await d.page.keyboard.press("Control+j");
+    await d.app(async (_, call) => {
+      const g = Object.values(JSON.parse(localStorage.getItem("rhetoric.guess") ?? "{}"))[0];
+      if (g) await call("write_text", { rel: g.rel, by: "other", content: "# Guess first\n\n### Q1\nWhat happens to a vector when you multiply it by a negative number?\n\n### Q2\nWhen can two vectors not reach every point of the plane?\n\n### Q3\nHow can you tell that two vectors are at a right angle?\n\n### Q4\nWhy do we measure the length of a vector with a square root?\n" });
+    });
+    await d.cap("The questions stay beside the book", "These are sample questions", "Then start reading. The questions stay beside the book, and you write down each answer when you find it. These are sample questions.");
+    await d.page.locator(".guess-card textarea").first().waitFor({ timeout: 15000 });
+    await d.click(d.page.locator(".guess-card textarea"), 200);
+    await d.type("It turns around");
+    await d.click(d.button("Start reading"), 900);
+    await d.click(d.page.locator(".guess-pill"), 900);
+    await d.click(d.page.locator(".guess-card textarea"), 200);
+    await d.type("It points the opposite way");
+    await d.click(d.button("Found on page"), 1200);
+    await d.hush();
+    await d.click(d.page.locator('.guess-card button[title="Fold away"]'), 400);
+    await d.high(false);
+    await d.cap("Finished a chapter? Check what you kept", "A short quiz and flashcards from exactly those pages", "When you finish a chapter, Rhetoric offers a short quiz and flashcards, made from exactly those pages. You can press this button at any time.");
+    await d.click(d.page.locator(".doc-bar button", { hasText: "Finished a chapter" }), 2500);
+    await d.point(d.button("Make them"), 1500);
+  }],
   ["Practice", "", async (d) => {
     await d.nav("Practice");
     await d.cap("Practice shows what is due today and this week", "", "Practice shows what is due today, and for the rest of the week.");
@@ -156,10 +204,23 @@ const CHAPTERS = [
     await d.click(d.button("Write it by hand"), 1500);
     await d.point(d.button("Explain on the board"));
     await d.nav("Practice");
-    await d.cap("Flashcards come back just before you forget them", "Write Q: and A: lines in any note to make one", "Flashcards come back just before you'd forget them. To make your own, write a line starting with Q, and a line starting with A, in any note.");
+    await d.cap("Flashcards come back just before you forget them", "Write Q: and A: lines in any note to make one", "Flashcards come back just before you'd forget them, and the ones you keep missing come back more often. To make your own, write a line starting with Q, and a line starting with A, in any note.");
     await d.click(d.button(/Flashcards/), 1500);
     await d.cap("Mistakes come back after 1, 3, 7 and 21 days", "", "And Mistakes collects what you got wrong. Questions come back after one, three, seven, and twenty-one days, until they stick.");
     await d.click(d.button(/^\s*Mistakes/), 1500);
+    await d.track("Algebra");
+    await d.click(d.page.locator(".tabs button", { hasText: "Practice" }), 700);
+    await d.cap("Explain a topic aloud, without the book", "You can type it instead", "You can also explain a topic aloud, without looking at the book. Say everything you know, or type it instead.");
+    await d.click(d.button("Explain a topic aloud"), 900);
+    await d.click(d.page.locator("#explain-topic"), 200);
+    await d.type("Determinants");
+    await d.point(d.button("Turn on voice"), 500);
+    await d.hush();
+    await d.click(d.button("Type it instead"), 500);
+    await d.cap("The agent tells you what you left out", "", "Then the agent compares it with your book, tells you what you left out, and can turn that into flashcards.");
+    await d.click(d.page.locator(".explain-text"), 200);
+    await d.type("The determinant of a two by two matrix is ad minus bc. If it is zero there is no inverse.");
+    await d.point(d.button("What did I leave out?"), 1200);
   }],
   ["Quizzes", "", async (d) => {
     await d.track("Algebra");
@@ -185,8 +246,19 @@ const CHAPTERS = [
     await d.cap("Mark my quiz has the agent mark every answer", "", "At the end, press Mark my quiz. The agent marks every answer, and tells you why.");
     await d.click(d.button("Mark my quiz"), 5500);
     await d.show(d.page.locator(".quiz-result.wrong"), 1500);
-    await d.cap("What you got wrong goes to Mistakes", "Explain on the board shows you how to do it", "What you got wrong goes to Mistakes, and you can have it explained on the board. There's also a thirty minute mini exam, in the style of your past papers.");
+    await d.cap("What you got wrong goes to Mistakes", "Explain on the board shows you how to do it", "What you got wrong goes to Mistakes, and you can have it explained on the board.");
     await d.point(d.page.locator(".quiz-result.wrong button", { hasText: "Explain on the board" }), 1500);
+    await d.hush();
+    await d.page.keyboard.press("Control+j");
+    await d.track("Applied Electr");
+    await d.click(d.page.locator(".tabs button", { hasText: "Practice" }), 600);
+    await d.click(d.button(/^\s*Quizzes/), 600);
+    await d.cap("Shuffled mixes questions from several topics", "You aren't told which topic each one is from", "Shuffled practice mixes questions from several topics, and doesn't tell you which topic each one is from. Working out the method is half of an exam.");
+    await d.click(d.button(/^\s*Shuffled/), 2200);
+    await d.click(d.page.locator(".shuffle-setup button", { hasText: /^\s*Start/ }), 1500);
+    await d.cap("At the end you see the topics", "And how each one went", "At the end, you see the topics, and how each one went.");
+    await d.click(d.page.locator('.qb-session button[title="Next question"]'), 900);
+    await d.click(d.button(/^\s*Finish/), 1500);
   }],
   ["Today, Schedule, Path and the timer", "", async (d) => {
     await d.cap("Today shows your plan, your exams and what to practise", "", "Today is your first screen. It shows your plan, how long until each exam, and what to practise.");
@@ -218,6 +290,58 @@ const CHAPTERS = [
     await d.click(d.page.getByText("Matrices and determinants"), 1500);
     await d.cap("The focus timer stays on every screen", "25 minutes of work, then a 5 minute break", "The focus timer stays with you on every screen. Twenty-five minutes of work, then a five minute break.");
     await d.nav("Focus timer");
+  }],
+  ["Exams: get ready and sit a mock", "", async (d) => {
+    await d.app(async (_, call) => {
+      await call("import_files", { dest: "sem-1/elec-130-applied-electricity/past-questions", paths: ["2024 mid-sem.pdf", "2025 mid-sem.pdf"] });
+    });
+    await d.nav("Schedule");
+    await d.cap("Click an exam to see how ready you are", "", "Click an exam to see how ready you are. Each topic shows how strong you are in it, from your questions, quizzes and mistakes.");
+    await d.click(d.page.locator(".exam-chip", { hasText: "Applied Electricity" }), 2500);
+    await d.point(d.button("Practise the weakest"), 600);
+    await d.cap("Have the agent sort your past papers", "Then the topics worth the most marks come first", "Put your past papers in the Track, and the agent sorts them by topic. Then the topics that would bring you the most marks come first.");
+    await d.point(d.button(/Sort my/), 1000);
+    await d.hush();
+    await d.high(true);
+    await d.cap("Plan the exam", "What will come, what to study with, why and when", "Below, plan the exam. Write what you think will come, choose what to study with, and say why it will help, and when. Rhetoric finds free times for your schedule.");
+    await d.click(d.page.locator(".exam-plan .exam-line"), 200);
+    await d.type("Thevenin with two sources");
+    await d.click(d.page.locator(".exam-plan .topic-pick", { hasText: "Past papers" }), 500);
+    await d.click(d.page.locator('input[aria-label="Why Past papers"]'), 200);
+    await d.type("The questions look like the real ones");
+    await d.point(d.page.locator('select[aria-label="When Past papers"]'), 300);
+    await d.page.locator('select[aria-label="When Past papers"]').selectOption({ index: 3 });
+    await d.wait(500);
+    await d.point(d.button("Save and add to my schedule"), 900);
+    await d.hush();
+    await d.high(false);
+    await d.nav("Schedule");
+    if (!(await d.page.locator(".exam-chip").first().isVisible())) await d.click(d.page.locator(".exam-page button", { hasText: "Schedule" }), 500);
+    await d.click(d.page.locator(".exam-chip", { hasText: "Algebra quiz" }), 900);
+    await d.cap("Sit a mock exam", "Made from your past papers, or your questions and notes", "When you're ready, sit a mock exam. The agent writes a paper from your past papers, with the topics mixed and the numbers changed.");
+    await d.click(d.button("Sit a mock exam"), 1800);
+    await d.click(d.button("Write my paper"), 1000);
+    await d.page.locator("#mock-aim").waitFor({ timeout: 20000 });
+    await d.hush();
+    await d.cap("Your notes and the agent stay closed", "Until you hand in, or time is up. This is a sample paper.", "Say what you're aiming for, and start the clock. Your notes and the agent stay closed until you hand in, or time is up. This is a sample paper.");
+    await d.click(d.page.locator("#mock-aim"), 200);
+    await d.type("65%");
+    await d.click(d.button("Start the clock"), 1500);
+    await d.click(d.page.locator(".mock .quiz-choices button").first(), 800);
+    await d.click(d.page.locator(".mock button", { hasText: /^\s*Next/ }), 600);
+    await d.click(d.page.locator(".mock textarea"), 200);
+    await d.type("It has no inverse");
+    await d.click(d.page.locator(".mock button", { hasText: /^\s*Next/ }), 600);
+    await d.click(d.page.locator(".mock textarea"), 200);
+    await d.type("x = 1, y = 3");
+    await d.hush();
+    await d.cap("Hand in, and the agent marks it like an examiner", "", "Hand in, and the agent marks it like an examiner. What you missed goes to Mistakes.");
+    await d.click(d.page.locator(".mock-bar button", { hasText: "Hand in" }), 1000);
+    await d.click(d.button("Hand in for marking"), 6500);
+    await d.cap("Look back for two minutes", "What you aimed for, what happened, why, and what you will change", "Then look back for two minutes. What were you aiming for, what happened, why, and what will you change? You can put that change on your schedule.");
+    await d.click(d.page.locator("#db-next"), 300);
+    await d.type("Practise ten questions on inverses");
+    await d.point(d.button("Put the change on my schedule"), 1500);
   }],
   ["Mind", "", async (d) => {
     await d.nav("Mind");
@@ -322,6 +446,19 @@ function director(page, name, misses, voice, spoken) {
     point: (l, ms = 600) => attempt(l, () => wait(ms)),
     show: (l, ms) => attempt(l, () => wait(ms)),
     type: async (t) => { await page.keyboard.type(t, { delay: 55 }); await wait(250); },
+    /** Move the caption to the top, or back, when it would cover something. */
+    high: (on) => page.evaluate((on) => Object.assign(document.getElementById("cap").style, on ? { top: "52px", bottom: "auto" } : { top: "", bottom: "" }), on),
+    /** Do something inside the preview that the agent or a file manager would do. */
+    app: (f, arg) => page.evaluate(`(${f})(${JSON.stringify(arg ?? null)}, window.__TAURI_INTERNALS__.invoke)`).catch((e) => misses.push(`${name}: ${e.message.split("\n")[0]}`)),
+    /** Put a small textbook in a folder, because the preview has no PDFs. */
+    book: async (dest) => {
+      const rel = `${dest}/Linear algebra.pdf`;
+      const data = fs.readFileSync(path.join(work, "book.pdf")).toString("base64");
+      await d.app(async ({ dest, rel, data }, call) => {
+        await call("import_files", { dest, paths: ["Linear algebra.pdf"] });
+        await call("write_base64", { rel, data });
+      }, { dest, rel, data });
+    },
     /** Choose the file that Share saved last. */
     open: async (l) => { if (d.shared) await l.setInputFiles(await d.shared); await wait(1200); },
     fill: (l, t) => attempt(l, async (x, y) => { await page.mouse.click(x, y); await page.keyboard.type(t, { delay: 45 }); await wait(400); }),
@@ -365,6 +502,32 @@ function director(page, name, misses, voice, spoken) {
     return to;
   })()));
   return d;
+}
+
+/** A made-up textbook: three short chapters with a table of contents. */
+const BOOK = [
+  ["1 Vectors", [
+    ["Arrows and numbers", "A vector has a length and a direction. We draw it as an arrow and write it as a list of numbers, such as (3, 2): three steps to the right and two steps up. Two arrows with the same length and direction are the same vector, wherever they start.", "To add two vectors, walk along the first and then along the second. In numbers, add the parts one by one: (3, 2) + (1, 4) = (4, 6)."],
+    ["Scaling and reach", "Multiplying a vector by a number changes its length. By 2 it becomes twice as long. By a negative number it points the opposite way.", "With two vectors that don't lie on one line, scaling and adding can reach every point of the plane. When they lie on the same line, you can never leave that line."],
+    ["Length and angle", "By Pythagoras, the length of (a, b) is the square root of a² + b².", "The dot product of (a, b) and (c, d) is ac + bd. When it is zero, the vectors are at a right angle. The sign tells you whether the angle is smaller or larger than that."],
+  ]],
+  ["2 Matrices", [
+    ["What a matrix does", "A matrix is a table of numbers that moves every vector to a new place. Its columns say where the arrows (1, 0) and (0, 1) end up."],
+    ["Multiplying", "Doing one matrix after another gives a third matrix, their product. The order matters: turning and then stretching is not the same as stretching and then turning."],
+    ["Systems of equations", "Two equations in x and y are one matrix equation. Solving it asks which vector ends up at the right-hand side."],
+  ]],
+  ["3 Determinants", [
+    ["Area", "The determinant ad - bc tells you how much a two by two matrix changes areas."],
+    ["Zero", "A determinant of zero means the plane is squashed onto a line, so the matrix has no inverse."],
+    ["Using it", "Check the determinant before you solve a system. If it isn't zero, there is exactly one solution."],
+  ]],
+];
+async function printBook(browser) {
+  const page = await browser.newPage();
+  const parts = BOOK.map(([title, pages]) => pages.map(([head, ...text], i) => `<section>${i ? "" : `<h1>${title}</h1>`}<h2>${head}</h2>${text.map((x) => `<p>${x}</p>`).join("")}</section>`).join("")).join("");
+  await page.setContent(`<title>Linear algebra</title><style>body{font:19px/1.65 Georgia,serif}section{break-after:page}section:last-child{break-after:auto}h1{font-size:38px;margin:0 0 30px}h2{font-size:25px}</style>${parts}`);
+  await page.pdf({ path: path.join(work, "book.pdf"), format: "A5", margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" }, outline: true, tagged: true });
+  await page.close();
 }
 
 /** Every line the voice says, found by running the chapters against a stand-in that does nothing. */
@@ -438,6 +601,9 @@ async function record(browser, port, i, misses, voice) {
   const only = process.argv.slice(2).map(Number);
   const queue = CHAPTERS.map((_, i) => i).filter((i) => !only.length || only.includes(i));
   const misses = [];
+  const printer = await chromium.launch();
+  await printBook(printer);
+  await printer.close();
   // Three at a time, each in its own browser, so the recordings stay smooth.
   await Promise.all([0, 1, 2].map(async () => {
     const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
