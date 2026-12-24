@@ -7,6 +7,8 @@ import type { Place } from "./place";
 export interface PdfPages {
   /** Zoom to a chosen size, or by a factor of what shows now. */
   zoom: (to: { size?: number; by?: number }, at?: { x: number; y: number }) => void;
+  /** Bring a page to the top. */
+  go: (page: number) => void;
   close: () => void;
 }
 
@@ -199,6 +201,10 @@ export async function showPdf(o: {
       if (chosen <= room() || size > chosen) chosen = size;
       rezoom(size, at?.x ?? e.midX, at?.y ?? e.midY);
       o.onZoom(zoom, chosen);
+    },
+    go: (page) => {
+      const e = edges();
+      bring({ page, y: 0, x: 0.5 }, e.top, e.midX);
     },
     close: () => {
       alive = false;

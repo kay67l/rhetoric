@@ -4,6 +4,13 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.9.0
+
+- **Shuffled practice.** Questions from several topics come mixed, and you aren't told which topic each one is from. Working out which method a question needs is half of an exam. At the end you see the topics and how each one went. Find it in a Track under **Practice**, **Quizzes**. Your earlier attempts are kept.
+- **Guess first.** Before you read a chapter in a PDF, your agent asks 3 to 5 questions about it. You guess, then read, and the questions stay beside the book until you have found the answers. Your agent can check them at the end.
+- **How ready you are, for every exam.** Click an exam in **Schedule** or on **Today**. Each topic shows how strong you are in it, from your questions, quizzes and mistakes. Your agent can sort your past papers by topic, and then the topics that would bring you the most marks come first.
+- **Plan an exam.** About a week before, write what you think will come, choose what to study with, and say why it will help and when. Rhetoric finds free times, and you check them before they go on your schedule.
+
 ## 0.8.0
 
 - **History for every note.** Rhetoric keeps a note as it was before each change, also when an agent or another program changes it. The clock button at the top of a note shows what changed and brings an older version back. Deleted notes can be brought back too, from **All files** in their Track.

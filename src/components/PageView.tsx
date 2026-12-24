@@ -5,6 +5,7 @@ import { api, isMarkdown, type FileRef, type Track } from "../api";
 import MarkdownEditor from "./MarkdownEditor";
 import Preview from "./Preview";
 import FileView from "./FileView";
+import { GUESSES } from "../guess";
 import { followNote } from "../place";
 import { askedFor, cardsRequest, EXPLAINED, LEFT_OUT, offerExplain } from "../chapter";
 
@@ -92,7 +93,7 @@ export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onS
         if (!dirty.current && t !== latest.current) {
           latest.current = t;
           setText(t);
-          setOutside(!explained); // there the agent is meant to write
+          setOutside(!explained && !GUESSES.test(rel)); // there the agent is meant to write
         }
       }).catch(() => undefined);
     }
@@ -163,7 +164,7 @@ export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onS
   if (!md) {
     return (
       <div ref={readRef} onMouseUp={onMouseUp} style={{ height: "100%" }}>
-        <FileView rel={rel} onAsk={onAsk} />
+        <FileView rel={rel} track={track} onAsk={onAsk} onOpen={onOpen} />
         {askFloat}
       </div>
     );

@@ -2,18 +2,27 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import DOMPurify from "dompurify";
-import { CheckCheck, ExternalLink, LockKeyhole, Minus, Plus, X } from "lucide-react";
+import { CheckCheck, CircleHelp, ExternalLink, LockKeyhole, Minus, Plus, X } from "lucide-react";
 import { setViewing } from "../viewing";
 import { pdfProblem, usePdf, type Locked } from "../pdfDocs";
 import { showPdf, type PdfPages } from "../pdfPages";
 import { followDocument, keepPlace, placeIn } from "../place";
-import { chapterAt, chaptersOf, justFinished, markAsked, markSeen, offerCheck, readIn, type Chapter } from "../chapter";
-import { api, extOf, isCode, isImage, isMedia, isOffice, isPdf } from "../api";
+import { chapterAhead, chapterAt, chaptersOf, justBegun, justFinished, markAsked, markGuessed, markSeen, offerCheck, readIn, type Chapter } from "../chapter";
+import { offerGuess, useGuess } from "../guess";
+import GuessPanel from "./GuessFirst";
+import { api, extOf, isCode, isImage, isMedia, isOffice, isPdf, type Track } from "../api";
 
 const savedZoom = () => Number(localStorage.getItem("rhetoric.pdfzoom")) || 1.25;
 
+interface Props {
+  rel: string;
+  track?: Track;
+  onAsk: (prompt: string, track?: Track) => void;
+  onOpen: (rel: string) => void;
+}
+
 /** A PDF with selectable text. It opens at the page it was left on, and zooms around what is being read. */
-function PdfView({ doc, rel, name }: { doc: PDFDocumentProxy; rel: string; name: string }) {
+function PdfView({ doc, rel, name, track, onAsk, onOpen }: { doc: PDFDocumentProxy; name: string } & Props) {
   const host = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const view = useRef<PdfPages | null>(null);
@@ -25,6 +34,8 @@ function PdfView({ doc, rel, name }: { doc: PDFDocumentProxy; rel: string; name:
   // Chapters: when one was read to its end, offer to check what stayed.
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [ended, setEnded] = useState<Chapter | null>(null);
+  const [begins, setBegins] = useState<Chapter | null>(null);
+  const guess = useGuess(rel);
   useEffect(() => {
     let alive = true;
     chaptersOf(doc, rel).then((c) => alive && setChapters(c), () => undefined);
@@ -32,6 +43,19 @@ function PdfView({ doc, rel, name }: { doc: PDFDocumentProxy; rel: string; name:
       alive = false;
     };
   }, [doc, rel]);
+  useEffect(() => {
+    setBegins(null);
+    const t = window.setTimeout(() => {
+      const r = readIn(rel);
+      if (!justFinished(chapters, page, r)) setBegins(justBegun(chapters, page, r)); // one offer at a time
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [chapters, page, rel]);
+  const askFirst = (c: Chapter) => {
+    markGuessed(rel, c);
+    setBegins(null);
+    offerGuess({ title: c.title, rel, from: c.from, to: c.to, pages });
+  };
   useEffect(() => {
     const t = window.setTimeout(() => {
       if (!document.hasFocus()) return;
@@ -116,6 +140,11 @@ function PdfView({ doc, rel, name }: { doc: PDFDocumentProxy; rel: string; name:
         <span className="saved">
           Page {page} of {pages}
         </span>
+        {!guess && (
+          <button className="btn small ghost chapter-btn" onClick={() => askFirst(chapterAhead(chapters, page, pages))} title="Before you read a chapter: guess the answers to a few questions, then look for them while you read">
+            <CircleHelp size={14} /> <span>Guess first</span>
+          </button>
+        )}
         <button className="btn small ghost chapter-btn" onClick={() => check(chapterAt(chapters, page, rel))} title="Finished a chapter? Make flashcards or a short quiz about it, or explain it aloud">
           <CheckCheck size={14} /> <span>Finished a chapter</span>
         </button>
@@ -131,26 +160,50 @@ function PdfView({ doc, rel, name }: { doc: PDFDocumentProxy; rel: string; name:
       </div>
       {error && <div className="error" style={{ padding: 16 }}>{error}</div>}
       <div className="pdf-pages" ref={host} />
-      {ended && (
-        <div className="chapter-offer" role="status">
-          <span>
-            You reached the end of <b>{ended.title}</b>.
-          </span>
-          <button className="btn small primary" onClick={() => check(ended)}>
-            Check what I kept
-          </button>
-          <button
-            className="icon-btn"
-            title="Not now"
-            onClick={() => {
-              markAsked(rel, ended);
-              setEnded(null);
-            }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <div className="doc-dock">
+        {guess && <GuessPanel g={guess} page={page} track={track} onAsk={onAsk} onOpen={onOpen} onGo={(n) => view.current?.go(n)} />}
+        {ended && !guess && (
+          <div className="chapter-offer" role="status">
+            <span>
+              You reached the end of <b>{ended.title}</b>.
+            </span>
+            <button className="btn small primary" onClick={() => check(ended)}>
+              Check what I kept
+            </button>
+            <button
+              className="icon-btn"
+              title="Not now"
+              onClick={() => {
+                markAsked(rel, ended);
+                setEnded(null);
+                setBegins(justBegun(chapters, page, readIn(rel)));
+              }}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
+        {begins && !ended && !guess && (
+          <div className="chapter-offer" role="status">
+            <span>
+              <b>{begins.title}</b> starts here. Guess a few answers before you read it?
+            </span>
+            <button className="btn small primary" onClick={() => askFirst(begins)}>
+              Guess first
+            </button>
+            <button
+              className="icon-btn"
+              title="Not now"
+              onClick={() => {
+                markGuessed(rel, begins);
+                setBegins(null);
+              }}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -203,7 +256,7 @@ async function pptxHtml(data: ArrayBuffer) {
   return parts.join("");
 }
 
-export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: string) => void }) {
+export default function FileView({ rel, track, onAsk, onOpen }: Props) {
   const name = rel.split("/").pop() ?? rel;
   const ext = extOf(rel);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -308,7 +361,7 @@ export default function FileView({ rel, onAsk }: { rel: string; onAsk: (p: strin
       {/* gone in the same step as the file appears, or it would push the page down under the reader */}
       {locked && <PdfLock key={rel} name={name} locked={locked} />}
       {loading && !locked && !note && !pdf && !flows && !src && <div className="empty">Opening {name}…</div>}
-      {pdf && <PdfView key={rel} doc={pdf} rel={rel} name={name} />}
+      {pdf && <PdfView key={rel} doc={pdf} rel={rel} name={name} track={track} onAsk={onAsk} onOpen={onOpen} />}
       {html !== null && <div className="prose office" dangerouslySetInnerHTML={{ __html: html }} />}
       {text !== null && <pre className="code-view">{text}</pre>}
       {src && isImage(rel) && (

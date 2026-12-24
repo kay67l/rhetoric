@@ -29,6 +29,7 @@ import ShareDialog from "./components/ShareDialog";
 import HistoryDialog from "./components/HistoryDialog";
 import ChapterDone from "./components/ChapterDone";
 import ExplainAloud from "./components/ExplainAloud";
+import { GuessDialog } from "./components/GuessFirst";
 import type { Studied } from "./chapter";
 import UpdateCard from "./components/UpdateCard";
 import type { SharedNote } from "./share";
@@ -44,6 +45,8 @@ import { watchDraft } from "./planner";
 import { endSplash, playSplash } from "./splash";
 import CheckIn from "./components/CheckIn";
 import { parseQuiz, type Quiz } from "./mistakes";
+import { watchGuesses } from "./guess";
+import type { ScheduleItem } from "./study";
 import { beginQuiz, currentQuiz, openQuiz, watchQuiz, type QuizWish } from "./quizRun";
 import OpenFiles from "./components/OpenFiles";
 import SafeArea from "./components/SafeArea";
@@ -119,6 +122,7 @@ export default function App() {
   const [restored, setRestored] = useState(0);
   const [finished, setFinished] = useState<Studied | null>(null); // a chapter to check
   const [explaining, setExplaining] = useState<Studied | null>(null);
+  const [guessing, setGuessing] = useState<Studied | null>(null);
   const [newTrack, setNewTrack] = useState(false);
   const [board, setBoard] = useState(false);
   const boardText = useBoardText(agentOpen || board);
@@ -143,6 +147,7 @@ export default function App() {
   const [changed, setChanged] = useState<{ rels: string[]; n: number }>({ rels: [], n: 0 });
   const [toast, setToast] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(false);
+  const [exam, setExam] = useState<string | null>(null); // the exam open in Schedule
   const [practiceIntent, setPracticeIntent] = useState<PracticeIntent | null>(null);
 
   const look = settings.look ?? DEFAULT_LOOK;
@@ -270,6 +275,12 @@ export default function App() {
     visit({ view: "track", track: id });
   };
 
+  const openExam = (it: ScheduleItem | null) => {
+    setExam(it?.id ?? null);
+    if (it?.track) setTrackId(it.track); // so the agent beside it is that Track's
+    setView("schedule");
+  };
+
   const step = (by: number) => {
     const s = hist.stack[hist.i + by];
     if (!s) return;
@@ -320,12 +331,16 @@ export default function App() {
       const s = (e as CustomEvent<Studied>).detail;
       set({ ...s, track: s.track ?? where.current });
     };
-    const [a, b] = [on(setFinished), on(setExplaining)];
+    const [a, b, c] = [on(setFinished), on(setExplaining), on(setGuessing)];
     window.addEventListener("rhetoric-chapter", a);
     window.addEventListener("rhetoric-explain", b);
+    window.addEventListener("rhetoric-guess", c);
+    const stop = watchGuesses();
     return () => {
       window.removeEventListener("rhetoric-chapter", a);
       window.removeEventListener("rhetoric-explain", b);
+      window.removeEventListener("rhetoric-guess", c);
+      stop();
     };
   }, []);
   const showQuiz = useRef<(q: Quiz, id: string) => void>(() => undefined);
@@ -403,7 +418,7 @@ export default function App() {
   draftTracks.current = vault?.tracks ?? [];
   const hasVault = !!vault;
   useEffect(() => {
-    if (hasVault) return watchDraft(() => draftTracks.current, (day) => setView(day ? "today" : "schedule"));
+    if (hasVault) return watchDraft(() => draftTracks.current, (day) => (setExam(null), setView(day ? "today" : "schedule")));
   }, [hasVault]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!vault) return <Welcome onPick={pickVault} error={error} busy={busy} />;
@@ -443,7 +458,7 @@ export default function App() {
         activeTrack={trackId}
         view={view}
         agentOpen={agentOpen}
-        onView={(v) => setView(v as View)}
+        onView={(v) => (setExam(null), setView(v as View))}
         onTrack={goTrack}
         onSearch={() => setPalette(true)}
         onAgent={() => setAgentOpen((a) => !a)}
@@ -497,7 +512,7 @@ export default function App() {
         <div className="content" ref={content}>
           <SafeArea on={`${view}:${view === "page" ? openRel : trackId}`}>
           {view === "today" && (
-            <Today vault={vault} refreshKey={refreshKey} onNewTrack={() => setNewTrack(true)} onTrack={(id) => goTrack(id)} onOpen={openPage} onPractice={() => setView("practice")} onSchedule={() => setView("schedule")} onAsk={(p) => askAgent(p)} />
+            <Today vault={vault} refreshKey={refreshKey} onNewTrack={() => setNewTrack(true)} onTrack={(id) => goTrack(id)} onOpen={openPage} onPractice={() => setView("practice")} onSchedule={() => (setExam(null), setView("schedule"))} onExam={openExam} onAsk={(p) => askAgent(p)} />
           )}
           {view === "practice" && (
             <div className="page-wrap">
@@ -510,7 +525,7 @@ export default function App() {
               <PracticeTabs tracks={vault.tracks} vaultPath={vault.path} refreshKey={refreshKey} onOpen={openPage} onAsk={askAgent} onTrack={(id, intent) => goTrack(id, "practice", intent)} />
             </div>
           )}
-          {view === "schedule" && <Schedule tracks={vault.tracks} vaultPath={vault.path} refreshKey={refreshKey} onAsk={(p) => askAgent(p)} />}
+          {view === "schedule" && <Schedule tracks={vault.tracks} vaultPath={vault.path} refreshKey={refreshKey} onAsk={askAgent} exam={exam} onExam={openExam} onPractice={(id, intent) => goTrack(id, "practice", intent)} onOpen={openPage} />}
           {view === "mind" && (
             <div className={`graph-page ${mindMode === "graph" ? "flat" : ""}`}>
               <div className="segmented mind-mode">
@@ -597,7 +612,7 @@ export default function App() {
         <AgentBoard
           vaultPath={vault.path}
           text={boardText ?? ""}
-          track={view === "schedule" ? undefined : track}
+          track={view === "schedule" && !exam ? undefined : track}
           onAsk={(p) => askAgent(p, track ?? undefined)}
           onClose={() => setBoard(false)}
           onToast={showToast}
@@ -610,7 +625,7 @@ export default function App() {
           onWidth={setPanelWidth}
           refreshKey={refreshKey}
           onAsk={askAgent}
-          track={view === "schedule" ? undefined : track}
+          track={view === "schedule" && !exam ? undefined : track}
           vaultPath={vault.path}
           agents={settings.agents}
           defaultAgent={settings.defaultAgent}
@@ -678,6 +693,7 @@ export default function App() {
         />
       )}
       {finished && <ChapterDone studied={finished} onAsk={askAgent} onClose={() => setFinished(null)} />}
+      {guessing && <GuessDialog studied={guessing} onAsk={askAgent} onClose={() => setGuessing(null)} />}
       {explaining && <ExplainAloud studied={explaining} onAsk={askAgent} onOpen={openPage} onClose={() => setExplaining(null)} />}
       {pastOf && (
         <HistoryDialog

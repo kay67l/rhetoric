@@ -5,6 +5,7 @@ import { daysUntil, isDue, isNew, loadReviews, loadSchedule, saveSchedule, today
 import { countStatuses, loadBanks, realQuestions, type BankQuestion } from "../banks";
 import { greeting } from "../greet";
 import { useDraft } from "../planner";
+import { loadPlans, wantsPlan, type ExamPlan } from "../exams";
 import { openCheckIn } from "./CheckIn";
 import Count from "./Count";
 import PlanDraft from "./PlanDraft";
@@ -16,6 +17,7 @@ interface Props {
   onOpen: (rel: string) => void;
   onPractice: () => void;
   onSchedule: () => void;
+  onExam: (exam: ScheduleItem) => void;
   onNewTrack: () => void;
   onAsk: (prompt: string) => void;
 }
@@ -35,7 +37,7 @@ export function groupTracks(tracks: Track[]) {
 
 export const groupLabel = (g: string) => (g ? g.split("/").pop()!.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "");
 
-export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, onSchedule, onNewTrack, onAsk }: Props) {
+export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, onSchedule, onExam, onNewTrack, onAsk }: Props) {
   const draft = useDraft();
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
@@ -43,9 +45,11 @@ export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, 
   const [skills, setSkills] = useState<Record<string, SkillStat>>({});
   const [recent, setRecent] = useState<FileRef[]>([]);
   const [bankQs, setBankQs] = useState<BankQuestion[]>([]);
+  const [plans, setPlans] = useState<Record<string, ExamPlan>>({});
 
   useEffect(() => {
     loadSchedule().then(setItems);
+    loadPlans().then(setPlans);
     loadReviews().then(setReviews);
     Promise.all(vault.tracks.map(loadBanks)).then((b) => setBankQs(b.flat().flatMap(realQuestions)));
     api.recent("", 8).then(setRecent).catch(() => setRecent([]));
@@ -188,11 +192,12 @@ export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, 
             const n = daysUntil(e.date);
             const t = trackById(e.track);
             return (
-              <div key={e.id} className="plan-row static">
+              <button key={e.id} className="plan-row" onClick={() => onExam(e)} title="How ready you are, and your plan">
                 <span className="dot" style={{ background: t?.colour ?? "var(--accent)" }} />
                 <span>{e.title || t?.name}</span>
+                {wantsPlan(n, plans[e.id]) && <em>Plan it</em>}
                 <small>{n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`}</small>
-              </div>
+              </button>
             );
           })}
         </div>

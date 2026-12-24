@@ -208,8 +208,8 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     if (shared && agent.id === "claude" && !c.includes("--add-dir")) c += ` --add-dir ${sq(vaultPath)}`;
     // let Claude see what's open in the app (.rhetoric/now-viewing.md)
     if (agent.id === "claude" && !c.includes("--append-system-prompt")) c += ` --add-dir ${sq(`${vaultPath}/.rhetoric`)} --append-system-prompt ${sq(agentHint(vaultPath))}`;
-    // Board steps, quizzes and schedule drafts are saved without asking each time (only those places).
-    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**"].map((p) => `Edit(/${vaultPath}/${p})`).join(","))}`;
+    // Board steps, quizzes, checks and schedule drafts are saved without asking each time (only those places).
+    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md"].map((p) => `Edit(/${vaultPath}/${p})`).join(","))}`;
     // OpenCode reads the same notes through an extra instructions file.
     if (isOpenCode && !c.includes("OPENCODE_CONFIG_CONTENT")) {
       const cfg = sq(

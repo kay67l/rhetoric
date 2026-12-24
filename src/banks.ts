@@ -153,7 +153,7 @@ export async function loadBanks(t: Track): Promise<Bank[]> {
   }
   const banks = await Promise.all(
     mdFiles(entries)
-      .filter((rel) => !/\/(flashcards|quizzes|explained)\//.test(rel)) // practice files, not banks
+      .filter((rel) => !/\/(flashcards|quizzes|explained|guesses)\//.test(rel)) // practice files, not banks
       .map(async (rel) => {
       try {
         return parseBank(rel, await api.readText(rel));

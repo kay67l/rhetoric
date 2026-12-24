@@ -25,6 +25,7 @@ export interface PracticeIntent {
   tab: PracticeTab;
   topic?: string; // flashcards / banks about this
   bank?: string; // a question bank file
+  shuffle?: string[]; // question banks to mix
   n: number; // bump to re-trigger
   start?: boolean;
 }
@@ -387,7 +388,7 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
   const [tab, setTab] = useState<PracticeTab>(intent?.tab ?? "review");
   const [topic, setTopic] = useState<string | null>(intent?.topic ?? null);
   const [bank, setBank] = useState<string | null>(intent?.bank ?? null);
-  const [launch, setLaunch] = useState<{ match: (q: BankQuestion) => boolean; n: number; all?: boolean } | null>(null);
+  const [launch, setLaunch] = useState<{ match: (q: BankQuestion) => boolean; n: number; all?: boolean; shuffle?: boolean } | null>(null);
   const [cardStart, setCardStart] = useState(0);
   const [cardPick, setCardPick] = useState<{ ids: string[]; n: number } | null>(null);
   const scope = track ? [track] : tracks;
@@ -429,12 +430,14 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
       const match =
         i.topic === "__redo"
           ? (q: BankQuestion) => q.status === "review" || q.status === "attempted"
-          : i.topic === "__second"
+          : i.shuffle
+            ? (q: BankQuestion) => i.shuffle!.includes(q.bank) && q.status !== "mastered"
+            : i.topic === "__second"
             ? (q: BankQuestion) => q.status === "solved" && !!q.fields["last-attempt"] && q.fields["last-attempt"] < day
             : i.bank
               ? (q: BankQuestion) => (q.bank.endsWith(i.bank!) || q.bank.endsWith(`${i.bank}.md`)) && q.status !== "mastered"
               : () => true;
-      if (track) setLaunch({ match, n: Date.now() });
+      if (track) setLaunch({ match, n: Date.now(), shuffle: !!i.shuffle });
       else if (tracks.length) {
         // across Tracks: open the first Track that has matching questions
         void Promise.all(tracks.map(async (t) => [t, (await loadBanks(t)).flatMap(realQuestions).some(match)] as const)).then((r) => {

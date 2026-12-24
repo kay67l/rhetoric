@@ -4,13 +4,21 @@ import type { Track } from "../api";
 import { buddySay } from "../buddy";
 import { askForDraft, planPrompt, useDraft, type Wish } from "../planner";
 import { addDays, daysUntil, loadSchedule, newId, saveSchedule, today, type ScheduleItem } from "../study";
+import { loadPlans, wantsPlan, type ExamPlan } from "../exams";
+import ExamView from "./ExamView";
 import PlanDraft, { PlanQuestions } from "./PlanDraft";
+import type { PracticeIntent } from "./PracticeTabs";
 
 interface Props {
   tracks: Track[];
   vaultPath: string;
   refreshKey: number;
-  onAsk: (prompt: string) => void;
+  onAsk: (prompt: string, track?: Track) => void;
+  /** The exam that is open, by its id on the schedule. */
+  exam: string | null;
+  onExam: (exam: ScheduleItem | null) => void;
+  onPractice: (id: string, intent: Omit<PracticeIntent, "n">) => void;
+  onOpen: (rel: string) => void;
 }
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -24,7 +32,7 @@ function monday(day: string) {
 const fmt = (day: string) =>
   new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
-export default function Schedule({ tracks, vaultPath, refreshKey, onAsk }: Props) {
+export default function Schedule({ tracks, vaultPath, refreshKey, onAsk, exam, onExam, onPractice, onOpen }: Props) {
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [week, setWeek] = useState(monday(today()));
   const [edit, setEdit] = useState<ScheduleItem | null>(null);
@@ -32,6 +40,10 @@ export default function Schedule({ tracks, vaultPath, refreshKey, onAsk }: Props
   useEffect(() => {
     loadSchedule().then(setItems);
   }, [refreshKey]);
+  const [plans, setPlans] = useState<Record<string, ExamPlan>>({});
+  useEffect(() => {
+    void loadPlans().then(setPlans);
+  }, [refreshKey, exam]);
 
   const persist = useCallback(async (next: ScheduleItem[]) => {
     setItems(next);
@@ -64,7 +76,13 @@ export default function Schedule({ tracks, vaultPath, refreshKey, onAsk }: Props
     buddySay(`Added ${more.length} to your schedule.`, "happy", 12_000, [{ label: "Undo", run: () => void loadSchedule().then((now) => persist(now.filter((x) => !more.some((m) => m.id === x.id)))) }]);
   };
 
+  const shown = exam ? items.find((i) => i.id === exam) : undefined;
+
   return (
+    <>
+    {shown ? (
+      <ExamView exam={shown} track={trackOf(shown.track)} tracks={tracks} saved={items} vaultPath={vaultPath} refreshKey={refreshKey} onAsk={onAsk} onPractice={onPractice} onOpen={onOpen} onEdit={() => setEdit(shown)} onBack={() => onExam(null)} />
+    ) : (
     <div className="page-wrap" style={{ maxWidth: 1180 }}>
       <div className="hero wraps">
         <div>
@@ -100,10 +118,13 @@ export default function Schedule({ tracks, vaultPath, refreshKey, onAsk }: Props
             const t = trackOf(e.track);
             const n = daysUntil(e.date);
             return (
-              <button key={e.id} className="exam-chip" onClick={() => setEdit(e)} style={{ borderColor: t?.colour }}>
+              <button key={e.id} className="exam-chip" onClick={() => onExam(e)} style={{ borderColor: t?.colour }} title="How ready you are, and your plan">
                 <b>{n === 0 ? "Today" : n === 1 ? "Tomorrow" : `${n} days`}</b>
                 <span>{e.title || t?.name}</span>
-                <small>{fmt(e.date)}</small>
+                <small>
+                  {fmt(e.date)}
+                  {wantsPlan(n, plans[e.id]) && <em>Plan it</em>}
+                </small>
               </button>
             );
           })}
@@ -152,6 +173,8 @@ export default function Schedule({ tracks, vaultPath, refreshKey, onAsk }: Props
           );
         })}
       </div>
+    </div>
+    )}
 
       {edit && (
         <div className="overlay" onMouseDown={() => setEdit(null)}>
@@ -216,6 +239,7 @@ export default function Schedule({ tracks, vaultPath, refreshKey, onAsk }: Props
                   onClick={async () => {
                     await persist(items.filter((x) => x.id !== edit.id));
                     setEdit(null);
+                    if (exam === edit.id) onExam(null);
                   }}
                 >
                   <Trash2 size={14} /> Delete
@@ -231,6 +255,6 @@ export default function Schedule({ tracks, vaultPath, refreshKey, onAsk }: Props
           </form>
         </div>
       )}
-    </div>
+    </>
   );
 }

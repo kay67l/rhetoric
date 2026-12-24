@@ -171,6 +171,18 @@ export const plus = (time: string, mins: number) => {
 
 const overlap = (a: ScheduleItem, b: ScheduleItem) => !!a.start && !!b.start && a.date === b.date && a.start < (b.end ?? plus(b.start, 60)) && b.start < (a.end ?? plus(a.start, 60));
 
+/** An hour that is still free on a day: from five in the afternoon if it can be, or earlier. */
+export function freeTime(date: string, taken: ScheduleItem[], mins = 60, now = new Date()): { start: string; end: string } {
+  const soon = date === toDay(now) ? now.getHours() * 60 + Math.ceil((now.getMinutes() + 10) / 15) * 15 : 0;
+  const at = (n: number) => `${p2(Math.floor(n / 60))}:${p2(n % 60)}`;
+  for (const [from, to] of [[17 * 60, 22 * 60], [8 * 60, 17 * 60]])
+    for (let t = Math.max(from, soon); t + mins <= to; t += 15) {
+      const slot = { start: at(t), end: at(t + mins) };
+      if (!taken.some((x) => overlap({ id: "", title: "", kind: "study", date, ...slot }, x))) return slot;
+    }
+  return { start: "17:00", end: plus("17:00", mins) };
+}
+
 /** What is wrong with a row, and what it is in the way of. */
 export function problemOf(it: DraftItem, saved: ScheduleItem[], items: DraftItem[], now = new Date()): { kind: Problem; text: string } | null {
   if (!it.date) return { kind: "date", text: "Pick a day" };

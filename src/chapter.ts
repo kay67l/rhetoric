@@ -56,7 +56,7 @@ export async function chaptersOf(doc: PDFDocumentProxy, rel: string): Promise<Ch
   starts.sort((a, b) => a.from - b.from);
   const list = starts
     .map((s, i) => ({ ...s, to: Math.max(s.from, (starts[i + 1]?.from ?? doc.numPages + 1) - 1) }))
-    .filter((c) => !/^(cover|title page|contents|table of contents|index|copyright.*|front matter|back matter|bibliography|references)$/i.test(c.title));
+    .filter((c) => !/^(cover|title page|contents|table of contents|index|copyright.*|front matter|back matter|bibliography|references|preface.*|foreword|dedication|acknowledge?ments?|about the authors?)$/i.test(c.title));
   // An outline with an entry for every page is no list of chapters.
   return list.length && list.reduce((n, c) => n + c.to - c.from + 1, 0) / list.length >= 3 ? list : whole;
 }
@@ -69,6 +69,8 @@ interface Read {
   seen: number[];
   /** First pages of the chapters that were already offered. */
   asked: number[];
+  /** First pages of the chapters where "Guess first" was offered. */
+  guess?: number[];
   /** Where the last finished chapter ended, for books without a table of contents. */
   upTo?: number;
   at: number;
@@ -93,6 +95,7 @@ function change(rel: string, f: (r: Read) => void) {
 }
 export const markSeen = (rel: string, page: number) => change(rel, (r) => !r.seen.includes(page) && r.seen.push(page));
 export const markAsked = (rel: string, c: Chapter) => change(rel, (r) => !r.asked.includes(c.from) && r.asked.push(c.from));
+export const markGuessed = (rel: string, c: Chapter) => change(rel, (r) => !r.guess?.includes(c.from) && (r.guess = [...(r.guess ?? []), c.from]));
 export const markFinished = (rel: string, to: number) => change(rel, (r) => (r.upTo = to));
 
 /** The chapter that ended just before (or on) this page, if most of it was read and it wasn't offered before. */
@@ -102,6 +105,19 @@ export function justFinished(chapters: Chapter[], page: number, r: Read): Chapte
   const pages = c.to - c.from + 1;
   const seen = r.seen.filter((p) => p >= c.from && p <= c.to);
   return pages >= 2 && seen.length >= pages * 0.6 && seen.some((p) => p >= c.to - 1) ? c : null;
+}
+
+/** The chapter that begins on this page, if none of it was read yet. Only for books with chapters. */
+export function justBegun(chapters: Chapter[], page: number, r: Read): Chapter | null {
+  const c = chapters.length > 1 ? chapters.find((x) => x.from === page && x.to > x.from) : undefined;
+  if (!c || r.guess?.includes(c.from) || r.asked.includes(c.from)) return null;
+  return r.seen.some((p) => p > c.from && p <= c.to) ? null : c;
+}
+
+/** What is about to be read: the chapter this page is in, the first one when still in front of it, or the next pages. */
+export function chapterAhead(chapters: Chapter[], page: number, pages: number): Chapter {
+  const c = chapters.find((x) => x.from <= page && page <= x.to) ?? (chapters[0]?.from > page ? chapters[0] : undefined);
+  return c ?? { title: "", from: page, to: Math.min(pages, page + 14) };
 }
 
 /** The chapter being read, or the pages since the last one that was finished. */

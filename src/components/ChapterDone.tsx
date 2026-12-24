@@ -122,7 +122,7 @@ export default function ChapterDone({ studied, onAsk, onClose }: { studied: Stud
           >
             <Mic size={15} /> Explain it aloud
           </button>
-          <button className="btn primary" disabled={!good || busy || (!cards && !quiz)}>
+          <button className="btn primary" autoFocus={!!title} disabled={!good || busy || (!cards && !quiz)}>
             <Bot size={15} /> {busy ? "Reading the pages…" : "Make them"}
           </button>
         </div>
