@@ -88,6 +88,13 @@ Click any note to read it. Maths, links, tables and callouts are shown properly.
 - Write maths between dollar signs, such as `$x^2$`.
 - Mermaid diagrams, the kind Obsidian uses, show as drawings.
 
+### Go back to an older version
+Rhetoric keeps a note as it was before each change, also when the agent or another program makes the change. Press the clock button at the top of a note to see its older versions and what changed since. **Bring this version back** restores one, and the newer text stays in the history.
+
+You can bring back a deleted note for about six months. Open its Track, then **All files**, and press the button that says how many deleted notes there are.
+
+When the agent changes the note you're reading, Rhetoric tells you and can show you what is different.
+
 ### Open other files
 PDFs, Word documents, PowerPoint, pictures, audio, video and code open inside the Track. They are all under **All files**. Word and PowerPoint files look best with the free LibreOffice installed. Without it you see their text only. Scanned books show their pages, and a PDF with a password asks you for it.
 
@@ -134,9 +141,15 @@ Open a Track, then **Practice**, then **Quizzes**. Press **5 questions** or **10
 
 **Past-paper style mini-exam** gives you three long questions and 30 minutes. Every quiz is saved with your answers and score, and you can take it again.
 
+### Check yourself after a chapter
+When you reach the end of a chapter in a PDF, Rhetoric offers a five-question quiz and flashcards made from exactly those pages. You can also press **Finished a chapter** above the PDF at any time. Check the page numbers, untick what you don't want, then press **Make them**. A finished step on your Path offers the same.
+
+### Explain it aloud
+Say everything you know about a topic without looking at the book. Open a Track, then **Practice**, and press **Explain a topic aloud**. Type the topic and start talking. Pauses are fine, and you can type instead. Then press **What did I leave out?** The agent compares it with your book and tells you what was missing. It can turn that into flashcards.
+
 ### Review on a schedule
 - **Review** shows what is due today and this week.
-- **Flashcards** come back just before you would forget them. To make one yourself, write `Q:` on one line of a note and `A:` on the next. **Back** and **Next**, or the left and right arrow keys, move between cards. Go back to change an answer if you pressed the wrong one.
+- **Flashcards** come back just before you would forget them. Cards you keep missing come back more often until you know them. To make one yourself, write `Q:` on one line of a note and `A:` on the next. **Back** and **Next**, or the left and right arrow keys, move between cards. Go back to change an answer if you pressed the wrong one.
 - **Quizzes** holds all your question banks, the quizzes you have taken and your scores. Inside a Track, **Mark it** has the agent mark a quiz that has no marks yet.
 - **Mistakes** lists the flashcards you missed and the questions you got wrong. A missed card leaves the list once you get it right on a later day. A question comes back 1, 3, 7 and 21 days after the mistake. **Explain** and **Review them with the agent** help you see what went wrong.
 
