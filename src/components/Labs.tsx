@@ -2,12 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { all, create } from "mathjs";
-import { ArrowLeft, Box, ExternalLink, FlaskConical, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Box, Clapperboard, ExternalLink, FlaskConical, GraduationCap, Plus, Sparkles, Trash2 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { openLink } from "./Skills";
-import { readJson, writeJson } from "../api";
+import { readJson, writeJson, type SimFile, type Track } from "../api";
+import { doneOf, hasGuide, loadTicks, readGuide } from "../labGuide";
+import { READY } from "../sim/ready";
+import { showSim, startSim, topicsFor } from "../sims";
+import { startVideo } from "../video";
 import { resting } from "../rest";
-import LabSuggestions, { type Suggestion } from "./LabSuggestions";
+import LabSuggestions, { CURATED, type Suggestion } from "./LabSuggestions";
+import LabTutorial, { type LabInfo } from "./LabTutorial";
+import { ReadyCard, SimCards } from "./SimCards";
 
 const math = create(all, { number: "number" });
 
@@ -19,11 +25,13 @@ interface Lab {
   custom?: boolean;
   external?: boolean; // opens in the browser (sites that refuse to be embedded, desktop apps)
   repo?: string;
+  install?: string;
 }
 
 const BUILT_IN: Lab[] = [
   { id: "surface", title: "3D surface plotter", about: "Plot z = f(x, y) and turn it around. Works offline.", url: "" },
   { id: "circuit", title: "Circuit construction kit", about: "Build DC circuits with batteries, resistors and meters (PhET).", url: "https://phet.colorado.edu/sims/html/circuit-construction-kit-dc/latest/circuit-construction-kit-dc_en.html" },
+  { id: "falstad", title: "Falstad circuit simulator", about: "Any circuit, analog or digital, with the current in motion and graphs.", url: "https://www.falstad.com/circuit/circuitjs.html" },
   { id: "forces", title: "Forces and motion", about: "Push objects, add friction, watch net force and acceleration (PhET).", url: "https://phet.colorado.edu/sims/html/forces-and-motion-basics/latest/forces-and-motion-basics_en.html" },
   { id: "ac", title: "AC circuits", about: "Capacitors, inductors and alternating current (PhET).", url: "https://phet.colorado.edu/sims/html/circuit-construction-kit-ac/latest/circuit-construction-kit-ac_en.html" },
   { id: "geo3d", title: "GeoGebra 3D", about: "Solids, planes and views for technical drawing.", url: "https://www.geogebra.org/3d" },
@@ -143,7 +151,7 @@ function Surface() {
     <div className="lab-surface">
       <div className="graph-bar">
         <span className="saved">z =</span>
-        <input className="graph-search" style={{ flex: 1 }} value={expr} onChange={(e) => setExpr(e.target.value)} spellCheck={false} />
+        <input className="graph-search" style={{ flex: "1 1 180px" }} value={expr} onChange={(e) => setExpr(e.target.value)} spellCheck={false} />
         <span className="saved">x, y from</span>
         <select value={range} onChange={(e) => setRange(Number(e.target.value))} className="graph-search">
           {[1, 2, 4, 8, 16].map((r) => (
@@ -165,21 +173,66 @@ function Surface() {
   );
 }
 
-export default function Labs() {
+/** The tutorial that belongs to a lab: ours goes by the name of the lab, one from the agent by its own. */
+const guideOf = (l: Lab) => (hasGuide(l.id) ? l.id : (CURATED.find((c) => c.url === l.url)?.id ?? l.id));
+const TUTORIAL = "rhetoric.labTutorial";
+const outside = (l: Lab) => !!l.external || /github\.com/.test(l.url);
+
+interface Props {
+  vaultPath: string;
+  track?: Track;
+  sims: SimFile[];
+  refreshKey: number;
+  onAsk: (prompt: string) => void;
+}
+
+export default function Labs({ vaultPath, track, sims, refreshKey, onAsk }: Props) {
   const [custom, setCustom] = useState<Lab[]>([]);
   const [open, setOpen] = useState<Lab | null>(null);
   const [adding, setAdding] = useState<{ title: string; url: string } | null>(null);
+  const [tutorial, setTutorialState] = useState(() => localStorage.getItem(TUTORIAL) !== "off");
+  const [topic, setTopic] = useState("");
+  const [all, setAll] = useState(false);
+  const [done, setDone] = useState<Record<string, string>>({});
+
+  const setTutorial = (on: boolean) => {
+    localStorage.setItem(TUTORIAL, on ? "on" : "off");
+    setTutorialState(on);
+  };
 
   useEffect(() => {
     readJson<Lab[]>(LABS, []).then(setCustom);
   }, []);
+  // how far each tutorial is
+  useEffect(() => {
+    if (open) return;
+    let alive = true;
+    void loadTicks().then(async (t) => {
+      const out: Record<string, string> = {};
+      for (const [id, keys] of Object.entries(t)) {
+        const g = keys.length ? await readGuide(id).catch(() => null) : null;
+        const n = g && doneOf(g, keys);
+        if (n?.done) out[id] = `${n.done}/${n.of}`;
+      }
+      if (alive) setDone(out);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [open, refreshKey]);
 
   const saveCustom = async (list: Lab[]) => {
     setCustom(list);
     await writeJson(LABS, list);
   };
+  const info = (l: Lab): LabInfo => ({ id: guideOf(l), title: l.title, about: l.about, url: l.url });
+  const study = (l: Lab) => {
+    setTutorial(true);
+    setOpen(l);
+  };
 
   if (open) {
+    const away = outside(open) || open.url === "about:guide";
     return (
       <div className="lab-view">
         <div className="graph-bar">
@@ -188,56 +241,136 @@ export default function Labs() {
           </button>
           <b>{open.title}</b>
           <div className="spacer" />
-          {open.url && (
-            <button className="btn small ghost" onClick={() => void openUrl(open.url)}>
-              <ExternalLink size={14} /> Open in browser
+          {!away && (
+            <button className={`btn small ${tutorial ? "on" : ""}`} onClick={() => setTutorial(!tutorial)}>
+              <GraduationCap size={14} /> Tutorial
+            </button>
+          )}
+          {/^https?:/.test(open.url) && (
+            <button className={`btn small ${away ? "primary" : "ghost"}`} onClick={() => void (away ? openLink(open.url) : openUrl(open.url))}>
+              <ExternalLink size={14} /> {away ? "Open it" : "Open in browser"}
             </button>
           )}
         </div>
-        {open.id === "surface" ? <Surface /> : <iframe className="lab-frame" src={open.url} title={open.title} allow="fullscreen" />}
+        {away ? (
+          <div className="lab-alone">
+            <LabTutorial lab={info(open)} vaultPath={vaultPath} refreshKey={refreshKey} onAsk={onAsk} onVideo={open.id === "manim" ? () => startVideo({ topic: topic.trim() || topicsFor(track)[0], track }) : undefined} />
+          </div>
+        ) : (
+          <div className="lab-split">
+            {open.id === "surface" ? <Surface /> : <iframe className="lab-frame" src={open.url} title={open.title} allow="fullscreen" />}
+            {tutorial && <LabTutorial lab={info(open)} vaultPath={vaultPath} refreshKey={refreshKey} onAsk={onAsk} onClose={() => setTutorial(false)} />}
+          </div>
+        )}
       </div>
     );
   }
 
+  const ready = all ? READY : [...READY].sort((a, b) => Number(suits(b.subject, track)) - Number(suits(a.subject, track))).slice(0, 8);
   return (
     <div className="page-wrap" style={{ maxWidth: 1080 }}>
       <div className="hero">
         <div>
           <h1>Labs</h1>
-          <p>Simulations to try ideas from your courses. Online labs need an internet connection.</p>
+          <p>Try the ideas from your courses with your own hands.</p>
         </div>
-        <div className="spacer" />
-        <button className="btn" onClick={() => setAdding({ title: "", url: "" })}>
-          <Plus size={15} /> Add a lab
-        </button>
       </div>
-      <div className="grid">
-        {[...BUILT_IN, ...custom].map((l) => (
-          <button key={l.id} className="card" onClick={() => (l.external || /github\.com/.test(l.url) ? void openLink(l.url) : setOpen(l))}>
-            <h3>
-              {l.id === "surface" ? <Box size={16} color="var(--accent)" /> : <FlaskConical size={16} color="var(--accent)" />} {l.title}
-              {l.custom && (
-                <span
-                  className="icon-btn"
-                  style={{ marginLeft: "auto" }}
-                  title="Remove"
+
+      <section className="lab-part">
+        <div className="row-between">
+          <h2>Simulations</h2>
+          <div className="lab-links">
+            <button className="btn small ghost" onClick={() => study({ id: "simulations", title: "Simulations", about: "", url: "about:guide" })}>
+              <GraduationCap size={14} /> Tutorial
+            </button>
+            <button className="btn small ghost" onClick={() => study({ id: "manim", title: "Manim videos", about: "", url: "about:guide" })}>
+              <Clapperboard size={14} /> Make a video instead
+            </button>
+          </div>
+        </div>
+        <p className="lab-note">Your agent builds these for you, on any topic, with your own numbers. Use one when you are stuck on an idea.</p>
+        <form
+          className="sim-ask big"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (topic.trim()) startSim({ topic, track });
+            setTopic("");
+          }}
+        >
+          <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={`What do you want to see? For example: ${topicsFor(track)[0].toLowerCase()}`} />
+          <button className="btn primary" type="submit" disabled={!topic.trim()}>
+            <Sparkles size={15} /> Build it
+          </button>
+        </form>
+        {sims.length > 0 && (
+          <>
+            <h3>Made by your agent</h3>
+            <SimCards sims={sims} onMine={(file) => showSim({ file })} />
+          </>
+        )}
+        <h3>Ready to play</h3>
+        <div className="sim-cards">
+          {ready.map((r) => (
+            <ReadyCard key={r.id} id={r.id} onOpen={() => showSim({ ready: r.id })} />
+          ))}
+        </div>
+        {!all && (
+          <button className="btn ghost small" style={{ marginTop: 8 }} onClick={() => setAll(true)}>
+            Show all {READY.length}
+          </button>
+        )}
+      </section>
+
+      <section className="lab-part">
+        <div className="row-between">
+          <h2>Ready-made labs</h2>
+          <button className="btn small" onClick={() => setAdding({ title: "", url: "" })}>
+            <Plus size={14} /> Add a lab
+          </button>
+        </div>
+        <p className="lab-note">Made by others and good at one subject each. Use them to practise freely. Every lab has a tutorial, and most need the internet.</p>
+        <div className="grid">
+          {[...BUILT_IN, ...custom].map((l) => {
+            const g = guideOf(l);
+            return (
+              <div key={l.id} className="card lab-card" role="button" tabIndex={0} onClick={() => setOpen(l)} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setOpen(l)}>
+                <h3>
+                  {l.id === "surface" ? <Box size={16} color="var(--accent)" /> : <FlaskConical size={16} color="var(--accent)" />} {l.title}
+                  {l.custom && (
+                    <button
+                      className="icon-btn"
+                      style={{ marginLeft: "auto" }}
+                      title="Remove"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void saveCustom(custom.filter((x) => x.id !== l.id));
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </h3>
+                <p>{l.about}</p>
+                <button
+                  className="btn small lab-learn"
                   onClick={(e) => {
                     e.stopPropagation();
-                    void saveCustom(custom.filter((x) => x.id !== l.id));
+                    study(l);
                   }}
                 >
-                  <Trash2 size={13} />
-                </span>
-              )}
-            </h3>
-            <p>{l.about}</p>
-          </button>
-        ))}
-      </div>
+                  <GraduationCap size={13} /> {done[g] ? `Tutorial ${done[g]}` : "Tutorial"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       <LabSuggestions
         have={new Set([...BUILT_IN, ...custom].map((l) => l.url))}
+        onLearn={(sg) => study({ id: sg.id, title: sg.title, about: sg.about, url: sg.url, external: true })}
         onAdd={(sg: Suggestion) =>
-          void saveCustom([...custom, { id: Math.random().toString(36).slice(2), title: sg.title, about: sg.about, url: sg.url, external: sg.external, repo: sg.repo, custom: true }])
+          void saveCustom([...custom, { id: hasGuide(sg.id) ? sg.id : Math.random().toString(36).slice(2), title: sg.title, about: sg.about, url: sg.url, external: sg.external, repo: sg.repo, install: sg.install, custom: true }])
         }
       />
       {adding && (
@@ -275,3 +408,6 @@ export default function Labs() {
     </div>
   );
 }
+
+const SUBJECTS: Record<string, RegExp> = { Maths: /math|algebra|calcul|trig/i, Mechanics: /mechan|physic|dynamic|static/i, Electricity: /electr|circuit/i, Drawing: /draw|draft|graphic/i, AI: /\bai\b|artificial|machine|neural/i };
+const suits = (subject: string, t?: Track) => !!t && !!SUBJECTS[subject]?.test(`${t.name} ${t.id}`);

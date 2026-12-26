@@ -209,7 +209,9 @@ a { color: var(--accent); }
 /* Agent panel */
 .agent { width: 480px; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; background: var(--panel); min-width: 0; }
 .agent-head { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
-.agent-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.agent-title { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+.agent-title > :not(.agent-track, .spacer) { flex: none; }
+.agent-track { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .agent-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .agent-row select { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
 .agent-body { flex: 1; min-height: 0; position: relative; background: #111114; }
@@ -247,6 +249,7 @@ a { color: var(--accent); }
 .welcome-card p { margin: 0; color: var(--muted); line-height: 1.6; }
 .error { color: #d64545; font-size: 13px; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 10px; z-index: 60; font-size: 13px; }
+.toast.ask { display: flex; align-items: center; gap: 10px; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow); padding: 8px 8px 8px 14px; }
 
 /* Study sections */
 :root { --good: #3fa37c; --bad: #d64545; --warn: #d9a23b; }
@@ -1433,3 +1436,86 @@ input[type="checkbox"]:checked { border-color: var(--accent); background: var(--
 input[type="checkbox"]:checked::before { content: ""; width: 10px; height: 10px; background: var(--on-accent, #fff); clip-path: polygon(14% 47%, 5% 60%, 40% 92%, 96% 18%, 84% 8%, 38% 70%); }
 input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
+
+/* Simulations: the live window beside the agent */
+.stage-tabs button { padding: 4px 9px; font-size: 12.5px; }
+.agent-board .stage-tabs { flex: none; }
+.sim-stage { position: relative; background: var(--panel); color: var(--text); min-width: 0; }
+.sim-stage .board-head { border-bottom-color: var(--line); gap: 6px; }
+.sim-stage .board-head .icon-btn { color: var(--text); flex: none; }
+.sim-stage .board-head .icon-btn.on { background: var(--select); color: var(--accent); }
+.sim-stage.full { position: fixed; inset: 0; z-index: 70; border: 0; }
+.no-page .main { display: none; }
+.sim-list-btn { min-width: 0; flex: 0 1 auto; }
+.sim-list-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-list-btn svg { flex: none; }
+.sim-body { flex: 1; min-height: 0; position: relative; display: flex; }
+.sim-frame { flex: 1; width: 100%; border: 0; background: var(--panel); }
+.sim-list { position: absolute; z-index: 3; top: 6px; left: 8px; width: min(340px, calc(100% - 16px)); max-height: calc(100% - 16px); overflow: auto; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / .28); }
+.sim-list .cp-item { width: 100%; }
+.sim-building { display: flex; align-items: center; gap: 9px; padding: 8px 12px; font-size: 13px; line-height: 1.4; background: var(--select); border-bottom: 1px solid var(--line); }
+.sim-building > svg { flex: none; color: var(--accent); }
+.sim-wrong { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 13px; border-top: 1px solid var(--line); }
+.sim-wrong span { flex: 1; }
+.sim-ask { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.sim-ask textarea, .sim-ask input { flex: 1; min-width: 0; resize: none; font: inherit; font-size: 13.5px; line-height: 1.4; padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.sim-ask .btn { flex: none; }
+.sim-ask.big { border: 0; padding: 0; }
+.sim-ask.big input { font-size: 15px; padding: 9px 13px; }
+.sim-start { flex: 1; overflow: auto; padding: 26px clamp(16px, 4%, 44px) 40px; }
+.sim-start h2 { font-size: 21px; margin: 0 0 6px; }
+.sim-start h3 { font-size: 13.5px; margin: 26px 0 10px; }
+.sim-start > p { margin: 0 0 14px; max-width: 62ch; color: var(--muted); font-size: 14px; }
+.sim-start .chips { margin-top: 12px; }
+.sim-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
+.sim-card.card { display: flex; flex-direction: column; gap: 3px; padding: 0 0 10px; overflow: hidden; text-align: left; }
+.sim-card b { font-size: 13.5px; padding: 7px 11px 0; line-height: 1.3; }
+.sim-card small { padding: 0 11px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.sim-pic { display: grid; place-items: center; aspect-ratio: 8 / 5; background: #14161c center / cover; color: #7c8596; }
+.sim-code { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--panel); }
+.sim-code textarea { flex: 1; resize: none; border: 0; padding: 14px 16px; font: 12.5px/1.6 "JetBrains Mono Variable", monospace; tab-size: 2; color: var(--text); background: var(--bg); white-space: pre; overflow: auto; }
+.sim-code .row-end { padding: 8px 12px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; margin: 0; }
+@media (max-width: 1500px) { .sim-ask:not(.big) { flex-wrap: wrap; } .sim-ask:not(.big) textarea { flex-basis: 100%; } }
+
+/* Labs: simulations, labs and their tutorials */
+.lab-part { margin-top: 24px; }
+.lab-part h2 { font-size: 17px; margin: 0; }
+.lab-part h3 { font-size: 13px; margin: 20px 0 9px; color: var(--muted); }
+.lab-part .card h3 { color: var(--text); margin: 0; }
+.lab-note { margin: 4px 0 12px; color: var(--muted); font-size: 13.5px; max-width: 72ch; }
+.lab-links { display: flex; gap: 4px; flex-wrap: wrap; }
+.lab-card { display: flex; flex-direction: column; gap: 7px; }
+.lab-card .lab-learn { align-self: flex-start; margin-top: auto; }
+.lab-split { flex: 1; min-height: 0; display: flex; }
+.lab-split > .lab-frame, .lab-split > .lab-surface { flex: 1; min-width: 0; }
+.lab-guide { width: clamp(280px, 32%, 380px); flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+.lab-guide-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-size: 14px; }
+.lab-bar { height: 3px; background: var(--line); }
+.lab-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.lab-guide-body { overflow: auto; padding: 4px 16px 28px; font-size: 14px; line-height: 1.55; }
+.lab-guide-body h3 { font-size: 14px; margin: 20px 0 8px; }
+.lab-guide-body ul { margin: 0; padding-left: 18px; display: grid; gap: 7px; }
+.lab-guide-body ul.ticks { list-style: none; padding: 0; gap: 10px; }
+.lab-guide-body label { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; }
+.lab-guide-body label input { flex: none; margin-top: 3px; }
+.lab-guide-body .done label > span { color: var(--muted); }
+.lab-guide-body code { font-size: 12.5px; background: var(--code-bg, var(--hover)); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.lab-guide-body .linkish, .lab-guide-body li > .btn { margin-left: 26px; }
+.lab-see { margin: 5px 0 0 26px; padding: 7px 11px; border-radius: 7px; background: var(--select); font-size: 13.5px; }
+.lab-guide-for { margin: 10px 0; color: var(--muted); }
+.lab-more { margin-top: 20px; }
+.lab-guide-none { display: grid; gap: 10px; justify-items: start; padding: 16px 0; }
+.lab-alone { flex: 1; min-height: 0; overflow: auto; }
+.lab-alone .lab-guide { width: min(720px, 100%); margin: 0 auto; border: 0; background: none; }
+.lab-alone .lab-guide-body { overflow: visible; }
+.btn.on { background: var(--select); }
+@media (max-width: 760px) { .lab-split { flex-direction: column; } .lab-split .lab-guide { width: auto; max-height: 45%; border-left: 0; border-top: 1px solid var(--line); } }
+.board-mode .lab-split { flex-direction: column; }
+.board-mode .lab-split .lab-guide { width: auto; max-height: 50%; border-left: 0; border-top: 1px solid var(--line); }
+.board-mode .lab-part .sim-cards { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+/* the narrow strip beside a simulation or the board */
+.board-mode .lab-sugg .row-between > div { flex-wrap: wrap; }
+.board-mode .sugg-grid, .board-mode .skill-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.board-mode .skill-actions, .board-mode .skill-head { flex-wrap: wrap; }
+.sugg > * { min-width: 0; }
+.sugg p { overflow-wrap: anywhere; }

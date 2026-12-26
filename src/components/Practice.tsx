@@ -1,4 +1,4 @@
-import { ON_BOARD, openBoard } from "../board";
+import { SOLVE_ON_BOARD, openBoard } from "../board";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, CheckCircle2, ChevronLeft, ChevronRight, FileText, Layers, RotateCcw } from "lucide-react";
 import { api, type Card, type Track } from "../api";
@@ -281,7 +281,7 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
           <button className="btn small ghost" onClick={() => onOpen(c.rel)}>
             <FileText size={14} /> {c.rel.split("/").pop()} line {c.line}
           </button>
-          <button className="btn small ghost" onClick={() => { openBoard(); onAsk(`I'm practising this question from ${c.rel}: "${c.question.replace(/\s+/g, " ")}". Explain the answer step by step and cite the source pages.${ON_BOARD}`, t); }}>
+          <button className="btn small ghost" onClick={() => { openBoard(); onAsk(`I'm practising this question from ${c.rel}: "${c.question.replace(/\s+/g, " ")}". Explain the answer step by step and cite the source pages.${SOLVE_ON_BOARD}`, t); }}>
             <Bot size={14} /> Explain with the agent
           </button>
         </div>

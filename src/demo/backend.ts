@@ -240,6 +240,14 @@ export function installDemoBackend() {
           return tree(a.rel);
         case "read_board":
           return files.get(".rhetoric/board.md") ?? "";
+        case "list_sims":
+          return [...files.keys()]
+            .filter((k) => /^\.rhetoric\/sims\/[^/]+\.js$/.test(k))
+            .map((k) => ({ file: k.split("/").pop()!, title: /title\("([^"]+)"/.exec(files.get(k)!)?.[1] ?? k.split("/").pop()!, saved: mtimes.get(k) ?? 0 }))
+            .sort((a, b) => b.saved - a.saved);
+        case "delete_sim":
+          files.delete(`.rhetoric/sims/${a.file as string}`);
+          return null;
         case "clear_board":
           files.delete(".rhetoric/board.md");
           return null;

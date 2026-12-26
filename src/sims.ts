@@ -1,0 +1,138 @@
+import howto from "./sim/howto.md?raw";
+import matrixVector from "./sim/ready/matrix-times-vector.js?raw";
+import projectile from "./sim/ready/projectile.js?raw";
+import lamps from "./sim/ready/lamps-series-parallel.js?raw";
+import { api, type SimFile, type Track } from "./api";
+import { slug } from "./practiceFiles";
+import { NOW_FILE } from "./viewing";
+
+/** Live simulations: the agent saves one small script in .rhetoric/sims/ and Rhetoric
+ *  runs it in a sealed page beside the agent (src/sim). Rhetoric writes back how it
+ *  went in result.md, so that the agent can put its own mistakes right. */
+export const SIM_DIR = ".rhetoric/sims";
+const RESULT = `${SIM_DIR}/result.md`;
+
+export interface SimWish {
+  /** What to show, in the reader's words. */
+  topic: string;
+  track?: Track;
+  /** Also use the page that is open. */
+  page?: boolean;
+  /** A simulation to change, or to put right. */
+  change?: SimFile;
+}
+
+/** Ask the agent for a simulation, from anywhere. */
+export const startSim = (w: SimWish) => window.dispatchEvent(new CustomEvent<SimWish>("rhetoric-sim", { detail: w }));
+/** Show one: the agent's (by file) or a ready-made one (by name). */
+export interface SimPick {
+  file?: string;
+  ready?: string;
+}
+export const showSim = (p: SimPick = {}) => window.dispatchEvent(new CustomEvent<SimPick>("rhetoric-sim-open", { detail: p }));
+
+const abs = (vaultPath: string) => `${vaultPath.replace(/[\\/]$/, "")}/${SIM_DIR}`;
+
+/** Every command with three whole examples, kept up to date with the app. */
+export async function writeHowTo() {
+  const text = `${howto.trim()}\n\n## Three whole examples\n\n${[matrixVector, projectile, lamps].map((c) => `\`\`\`js\n${c.trim()}\n\`\`\``).join("\n\n")}\n`;
+  const rel = `${SIM_DIR}/HOW-TO.md`;
+  if ((await api.readText(rel).catch(() => "")) !== text) await api.writeText(rel, text);
+}
+
+/** Standing rules, read by the agent when it starts. */
+export function simRules(vaultPath: string) {
+  const dir = abs(vaultPath);
+  return (
+    `You can also build live simulations that the user watches and plays with beside this terminal. When they ask you to simulate, animate or visualise something, or to show it moving or in 3D, first read ${dir}/HOW-TO.md (every command, with examples), then save one JavaScript file as ${dir}/<short-name>.js. ` +
+    `It runs the moment you save it. Then read ${dir}/result.md, which says OK or what went wrong, and fix the file until it says OK. Make it 3D unless the idea is flat. Never answer such a request with an HTML page, a Python script or only words. To explain or solve something on paper, use the whiteboard instead.`
+  );
+}
+
+/** The commands in a few lines, for a model that doesn't open the guide. */
+const SHORT =
+  "In short: title(text, about); view3d({size}) or view2d({x:[a,b], y:[a,b]}); z is up; any value may be a function, which is asked again for every picture; " +
+  "vector(v,{from,label,color}) point(p,{drag}) line([p,q]) curve(u=>[x,y,z],{from,to}) graph(x=>y) surface((x,y)=>z) plane polygon box(centre,[a,b,c]) ball(centre,r) cylinder(a,b,r) spring(a,b) angle(corner,a,b) space(M,{amount}) field((x,y,z)=>[..]) trail(thing); " +
+  'slider("Name",{min,max,value,unit}) works as a number; toggle choice button matrix("$A$",[[..]]); readout("Name",()=>number,"unit") plot("Name",{lines:{a:()=>..}}) formula(()=>"$..$"); steps([{say,show:[..],hide:[..],secs,draw:p=>..}]); every((t,dt)=>..); ' +
+  "body({at,vel,mass,force:b=>[..],floor}) forces(b,{Weight:()=>[..]}) collide world solve pendulum; circuit() with battery resistor lamp ac capacitor inductor diode switch wire ammeter voltmeter between two points; mul add scale dot cross det inverse eigen rad fmt tex.";
+
+const TEACH =
+  "Make it teach with steps([...]): 1) open with the question this idea answers; 2) one small case with whole numbers, and say what to watch; 3) ask me to predict what happens when one thing changes, before the step that shows it; " +
+  "4) say the rule in plain words; 5) only then the symbols, each tied to something on screen; 6) for every step say what happens and why, never only what; 7) end with one new thing to try. Short plain sentences. Name anything you leave out, such as friction.";
+
+const LOOK =
+  "Give me at least one slider or something to drag, and live numbers for the quantities that matter. Use real units and real physics.";
+
+/** The whole request. It spells out every path, so that it works with any agent and with small models. */
+export function simPrompt(vaultPath: string, w: SimWish, file: string) {
+  const dir = abs(vaultPath);
+  const now = `${vaultPath.replace(/[\\/]$/, "")}/${NOW_FILE}`;
+  const check =
+    `When it is saved, wait a few seconds and read ${dir}/result.md: it says whether ${file} ran, which line went wrong, and which numbers I see. Fix the file until it says OK, and check the numbers against the theory. ` +
+    `Don't write the code in the chat; when it runs, tell me in one line what to try first.`;
+  if (w.change) {
+    return (
+      `Change the live simulation in ${dir}/${file}: ${w.topic.trim()}\n\n` +
+      `Read that file first, and ${dir}/HOW-TO.md, which lists every command you may use. Then save the whole changed file under the same name; it runs again as soon as you save it. Keep what already works. ${check}`
+    );
+  }
+  return (
+    `Build me a live simulation of this: ${w.topic.trim()}\n\n` +
+    (w.page ? `It is about the page I have open: read ${now} first, and use that page's symbols and numbers.\n\n` : "") +
+    `It plays in a window beside you as soon as you save the file. Do this: read ${dir}/HOW-TO.md, which lists every command and has examples. Then use your file-writing tool to save one JavaScript file: ${dir}/${file}. ` +
+    `Use only the commands in that guide: no import, no HTML, no Python. Make it 3D whenever the idea has depth, with things that really move; make it 2D only if the idea is flat. ${LOOK}\n\n${TEACH}\n\n${SHORT}\n\n${check}`
+  );
+}
+
+/** A file name nobody has yet. */
+export function freeName(base: string, have: SimFile[]) {
+  const taken = new Set(have.map((s) => s.file.toLowerCase()));
+  for (let i = 1; ; i++) {
+    const f = `${base}${i > 1 ? `-${i}` : ""}.js`;
+    if (!taken.has(f)) return f;
+  }
+}
+export function nameFor(topic: string, have: SimFile[]) {
+  const base = slug(topic.replace(/^\s*(please\s+)?(simulate|animate|show me|visuali[sz]e|make|build)\s+(an?|the)?\s*/i, "")).split("-").slice(0, 6).join("-") || "simulation";
+  return freeName(base, have);
+}
+
+export interface SimNews {
+  type: "ready" | "report" | "error" | "broken" | "picture";
+  message?: string;
+  line?: number;
+  warnings?: string[];
+  numbers?: Record<string, string>;
+  t?: number;
+  flat?: boolean;
+  url?: string;
+}
+
+/** Tell the agent how its script did. */
+export function writeResult(file: string, n: SimNews) {
+  const bad = n.type !== "report";
+  const nums = Object.entries(n.numbers ?? {});
+  const out = [`# ${file}: ${bad ? "ERROR" : n.warnings?.length ? "it runs, but fix these" : "OK"}`, "", `Run at ${new Date().toLocaleTimeString([], { hour12: false })}.`];
+  if (bad) out.push("", `${n.line ? `Line ${n.line}: ` : ""}${n.message}`, "", `Fix ${file} and save it again. HOW-TO.md in this folder lists every command.`);
+  if (n.warnings?.length) out.push("", ...n.warnings.map((w) => `- ${w}`));
+  if (nums.length) out.push("", `Numbers on the user's screen after ${(n.t ?? 0).toFixed(1)} s:`, "", ...nums.map(([k, v]) => `- ${k}: ${v}`));
+  return api.writeText(RESULT, out.join("\n") + "\n").catch(() => undefined);
+}
+
+// ---------- what to ask for ----------
+const TOPICS: [RegExp, string[]][] = [
+  [/draw|draft|cad|graphic/i, ["First angle and third angle projection of an L-shaped block", "How an isometric view is made from a cube", "A cone cut by a turning plane: circle, ellipse, parabola", "Unfolding a cylinder into a flat sheet"]],
+  [/electr|circuit|electronic/i, ["Kirchhoff's laws in a circuit with two loops", "Thevenin equivalent: the same current in the load", "Resonance in an RLC circuit", "How a transformer changes the voltage", "Three-phase voltages"]],
+  [/mechan|physic|static|dynamic/i, ["Moments on a beam with two supports", "A pulley with two weights", "Forces on a car going round a banked curve", "A block and a spring with friction", "Centre of mass of two bodies"]],
+  [/calcul|differen|integral/i, ["The derivative as the slope of a shrinking step", "The area under a curve from thin strips", "A solid made by turning a curve", "Taylor series closing in on sin x"]],
+  [/math|algebra|matri|vector|trig|geometry/i, ["A matrix times a vector", "The cross product of two vectors", "Row operations on three planes that meet in a point", "The unit circle and sin, cos and tan", "Multiplying complex numbers turns and stretches"]],
+  [/program|comput|logic|digital|algorithm|data/i, ["How bubble sort and quicksort move the bars", "A half adder and a full adder", "Binary search closing in", "How a stack and a queue differ"]],
+  [/\bai\b|artificial|machine|neural|learning/i, ["A neural network with one hidden layer", "k-means finding three groups of points", "How the learning rate changes gradient descent"]],
+  [/environ|climate|energy|earth/i, ["The greenhouse effect with rays and gases", "The water cycle", "How a wind turbine's power grows with wind speed"]],
+];
+const COMMON = ["A matrix times a vector", "Forces on a block that slides down a slope", "Current in series and parallel circuits", "The unit circle and sin, cos and tan"];
+/** Topics to start from, for this Track. */
+export function topicsFor(t?: Track): string[] {
+  const hit = t && TOPICS.find(([r]) => r.test(`${t.name} ${t.id}`));
+  return hit ? hit[1] : COMMON;
+}

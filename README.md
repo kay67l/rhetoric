@@ -16,7 +16,7 @@ A study app for Windows and Linux, built around your own Markdown files.
 - **Mind**: a graph of how your pages link, for one Track or the whole vault.
 - **Skills**: a checklist per Track in `skills.md`, drafted by the agent from your course outline.
 - **Toolkit**: a calculator with units and matrices, a graph plotter and a focus timer.
-- **Labs**: a 3D surface plotter plus circuit, mechanics and GeoGebra simulations.
+- **Labs**: live 3D simulations that your agent builds on any topic, 16 ready-made ones, and a tutorial for every lab (circuits, mechanics, GeoGebra and more).
 
 ![Reading a page of notes](docs/page.png)
 ![The agent's whiteboard beside a page](docs/board.png)

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Bot, Check, CircleHelp, Loader2, PenLine, Presentation, Sparkles, X } from "lucide-react";
 import type { Track } from "../api";
-import { ON_BOARD, openBoard } from "../board";
+import { SOLVE_ON_BOARD, openBoard } from "../board";
 import { verdictOf, type Verdict } from "../mistakes";
 import { choicesOf, closeQuiz, handIn, markMyself, marksOf, mockScore, NO_ANSWER, patchRun, quizOnScreen, scoreOf, useQuizFile, useQuizRun, type QuizRun } from "../quizRun";
 import { setViewing } from "../viewing";
@@ -337,7 +337,7 @@ function Marks({ run, track, vaultPath, onAsk, onLeave, onMistakes, onOpen }: Pr
                 className="btn small"
                 onClick={() => {
                   openBoard();
-                  onAsk(`I got this quiz question ${r.verdict === "partly" ? "only partly right" : "wrong"}: "${r.question.slice(0, 1500)}". I answered: "${(mine || NO_ANSWER).slice(0, 600)}". Show me how to do it step by step, and where my thinking went wrong.${ON_BOARD}`, track);
+                  onAsk(`I got this quiz question ${r.verdict === "partly" ? "only partly right" : "wrong"}: "${r.question.slice(0, 1500)}". I answered: "${(mine || NO_ANSWER).slice(0, 600)}". Show me how to do it step by step, and where my thinking went wrong.${SOLVE_ON_BOARD}`, track);
                 }}
               >
                 <Presentation size={13} /> Explain on the board

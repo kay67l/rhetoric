@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, ExternalLink, Loader2, Plus, RefreshCw, Star, X } from "lucide-react";
+import { Check, ExternalLink, GraduationCap, Loader2, Plus, RefreshCw, Star, X } from "lucide-react";
 import { readJson, writeJson } from "../api";
 import { searchRepos, type RepoHit } from "../github";
+import { hasGuide } from "../labGuide";
 import { openLink } from "./Skills";
 
 /** Tools and simulators Rhetoric suggests for Labs. You choose: Add or Not for me.
@@ -21,7 +22,7 @@ export interface Suggestion {
   fresh?: boolean; // found since the last check
 }
 
-const CURATED: Suggestion[] = [
+export const CURATED: Suggestion[] = [
   { id: "falstad", title: "Falstad circuit simulator", about: "Draw any analog or digital circuit and watch current flow live. Great for DC, AC, op-amps and logic.", url: "https://www.falstad.com/circuit/circuitjs.html", tags: ["circuits", "electricity"] },
   { id: "circuitverse", title: "CircuitVerse", about: "Build and simulate logic circuits: gates, flip-flops, adders, counters.", url: "https://circuitverse.org/simulator", tags: ["logic", "digital"], external: true },
   { id: "desmos", title: "Desmos graphing", about: "Fast graphing with sliders; good for functions and inequalities.", url: "https://www.desmos.com/calculator", tags: ["algebra", "graphs"] },
@@ -79,7 +80,7 @@ function fromRepo(h: RepoHit, seen: Set<string>): Suggestion {
 
 export const newLabCount = () => Number(localStorage.getItem("rhetoric.labs.new") ?? "0");
 
-export default function LabSuggestions({ have, onAdd }: { have: Set<string>; onAdd: (s: Suggestion) => void }) {
+export default function LabSuggestions({ have, onAdd, onLearn }: { have: Set<string>; onAdd: (s: Suggestion) => void; onLearn: (s: Suggestion) => void }) {
   const [st, setSt] = useState<State | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -143,7 +144,7 @@ export default function LabSuggestions({ have, onAdd }: { have: Set<string>; onA
     <div className="lab-sugg">
       <div className="row-between">
         <div className="section-title" style={{ margin: 0 }}>
-          <Star size={13} /> Picked for this track {fresh > 0 && <span className="new-badge">{fresh} new</span>}
+          <Star size={13} /> More labs for engineering courses {fresh > 0 && <span className="new-badge">{fresh} new</span>}
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <span className="saved" style={{ fontSize: 12 }}>
@@ -184,8 +185,13 @@ export default function LabSuggestions({ have, onAdd }: { have: Set<string>; onA
             {s.install && <code className="install">{s.install}</code>}
             <div className="skill-actions">
               <button className="btn small primary" onClick={() => onAdd(s)}>
-                <Plus size={13} /> Add to my Labs
+                <Plus size={13} /> Add
               </button>
+              {hasGuide(s.id) && (
+                <button className="btn small" onClick={() => onLearn(s)}>
+                  <GraduationCap size={13} /> Tutorial
+                </button>
+              )}
               <button className="btn small ghost" onClick={() => openLink(s.url)} title="Look at it first">
                 <ExternalLink size={13} />
               </button>

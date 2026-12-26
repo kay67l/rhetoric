@@ -1,4 +1,4 @@
-import { ON_BOARD, openBoard } from "../board";
+import { ON_BOARD, SOLVE_ON_BOARD, openBoard } from "../board";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, ChevronLeft, ChevronRight, Eye, FileText, Flag, PenLine, Save, Presentation, Shuffle, Tag, X } from "lucide-react";
 import { api, type Track } from "../api";
@@ -305,7 +305,7 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
               openBoard();
               onAsk(
                 attempt.trim()
-                  ? `Explain how to solve ${current.heading} in ${local(track, current.bank)}, step by step, and point out where my attempt goes wrong if it does. Don't write anything into the question bank.${ON_BOARD}`
+                  ? `Explain how to solve ${current.heading} in ${local(track, current.bank)}, step by step, and point out where my attempt goes wrong if it does. Don't write anything into the question bank.${SOLVE_ON_BOARD}`
                   : `I haven't attempted ${current.heading} in ${local(track, current.bank)} yet. Don't solve it: teach me the method on a similar example with different numbers. Don't write anything into the question bank.${ON_BOARD}`,
               );
             }}

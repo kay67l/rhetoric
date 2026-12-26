@@ -3,6 +3,7 @@ import { PRACTICE_RULES } from "./practiceFiles";
 import { boardRules } from "./board";
 import { COACH_HINT } from "./coach";
 import { planRules } from "./planner";
+import { simRules } from "./sims";
 
 /** What the user has on screen right now. Written to .rhetoric/now-viewing.md so the
  *  Track agent can answer questions about "this page" without copy-paste. */
@@ -77,5 +78,5 @@ export function watchSelection() {
 /** Text appended to Claude Code's system prompt for Track agents. */
 export function agentHint(vaultPath: string, coach = false) {
   const abs = `${vaultPath.replace(/\/$/, "")}/${NOW_FILE}`;
-  return `The user reads their notes and PDFs in the Rhetoric app beside this terminal. ${abs} always says which file (and PDF page) they have open and any text they highlighted. When they say this page, this, here or what I am reading, or ask about something without naming it, read that file first, then open the file it names (for a PDF, read the pages around the page it gives). ${boardRules(vaultPath)} ${PRACTICE_RULES} ${planRules(vaultPath)}${coach ? ` ${COACH_HINT}` : ""}`;
+  return `The user reads their notes and PDFs in the Rhetoric app beside this terminal. ${abs} always says which file (and PDF page) they have open and any text they highlighted. When they say this page, this, here or what I am reading, or ask about something without naming it, read that file first, then open the file it names (for a PDF, read the pages around the page it gives). ${boardRules(vaultPath)} ${simRules(vaultPath)} ${PRACTICE_RULES} ${planRules(vaultPath)}${coach ? ` ${COACH_HINT}` : ""}`;
 }

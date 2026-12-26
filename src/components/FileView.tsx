@@ -340,6 +340,7 @@ export default function FileView({ rel, track, onAsk, onOpen }: Props) {
       const t = placeIn(rel)?.time;
       if (t && t < e.currentTarget.duration - 5) e.currentTarget.currentTime = t;
     },
+    onError: () => setNote(`This computer can't play this ${ext} file inside Rhetoric. Press "Open in its own app" above.`),
     onTimeUpdate: (e: React.SyntheticEvent<HTMLMediaElement>) => keepPlace(rel, { time: e.currentTarget.currentTime }),
   };
 
@@ -369,7 +370,7 @@ export default function FileView({ rel, track, onAsk, onOpen }: Props) {
           <img src={src} alt={name} style={{ maxWidth: "100%", borderRadius: 10 }} />
         </div>
       )}
-      {src && isMedia(rel) &&
+      {src && isMedia(rel) && !note &&
         (["mp3", "wav", "ogg", "m4a", "flac"].includes(ext) ? (
           <div className="page-wrap">
             <h3>{name}</h3>

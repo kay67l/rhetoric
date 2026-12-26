@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Contrast, Eraser, PenLine, Presentation, Save, Share2, Sparkles, X } from "lucide-react";
+import { Contrast, Eraser, PenLine, Save, Share2, Sparkles, X } from "lucide-react";
 import { api, type Track } from "../api";
 import { ON_BOARD } from "../board";
 import { turnBoard, useBoardFace } from "../boardFace";
 import { drawDiagrams } from "../diagrams";
 import { renderMarkdown } from "../markdown";
 import ShareDialog from "./ShareDialog";
+import StageTabs from "./StageTabs";
 import { NOW_FILE } from "../viewing";
 
 /** Watches the board while `on`; returns its text (null until first read). */
@@ -35,10 +36,11 @@ interface Props {
   track?: Track;
   onAsk: (prompt: string) => void;
   onClose: () => void;
+  onSim: () => void;
   onToast: (m: string) => void;
 }
 
-export default function AgentBoard({ text, vaultPath, track, onAsk, onClose, onToast }: Props) {
+export default function AgentBoard({ text, vaultPath, track, onAsk, onClose, onSim, onToast }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const prev = useRef<{ text: string; n: number }>({ text: "", n: 0 });
   const face = useBoardFace();
@@ -78,7 +80,7 @@ export default function AgentBoard({ text, vaultPath, track, onAsk, onClose, onT
   return (
     <section className={`agent-board ${face} ${hand ? "hand" : ""}`}>
       <div className="board-head">
-        <Presentation size={16} /> <b>Board</b>
+        <StageTabs on="board" onSim={onSim} />
         <span className="board-live" title="Updates as the agent writes">
           live
         </span>

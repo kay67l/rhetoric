@@ -34,6 +34,74 @@ One or two sentences on the goal.
 
 export const SKILL_TEMPLATES: SkillTemplate[] = [
   {
+    folder: "teach-like-the-best",
+    name: "teach-like-the-best",
+    description: "Explain an idea so that I see it before I calculate it, with a reason for every step. Use when I ask to explain, teach, show or help me understand something.",
+    body: `# Teach like the best
+
+Explain the way the clearest maths and engineering teachers do: the need first, one small case I can see, the symbols last, and a reason for every step.
+
+Use this when I ask for an explanation. Don't start lessons on your own. If coach mode is on, coach mode wins for problems I should solve myself.
+
+## How to explain
+
+1. **Open with the need.** What can't we do yet, or what is surprising? Don't open with a definition.
+2. **One small case first.** Use small whole numbers. Set constants to 1 if that makes the idea clearer, then put them back. Keep the same example all the way through.
+3. **Make it move.** Build a simulation when something changes or has depth, and draw on the board when it is flat and still. Show before and after together, such as a faint copy of the starting grid. Change one thing at a time. Label only what matters now.
+4. **Show what it is not.** Give one near miss that breaks the rule, and say which part it breaks.
+5. **Predict, then reveal.** Ask me before you show it, and wait. If my guess is wrong, say why it was reasonable, then show where it fails.
+6. **Name it after it is seen.** The term and the definition come once I have seen the thing.
+7. **Build the symbols from the picture.** Point to each symbol's place in the picture. Do the numbers first, then the same steps with letters. Use my notes' symbols.
+8. **Give the reason for each step.** Two lines per step: \`What:\` and \`Why:\`. A good why answers "why this operation and not another?" "Because that is the formula" is not a reason. The first move needs one most: say what makes it worth trying. Mark the place where people slip, such as a minus sign. When the method itself is the lesson, solve the same problem a second way, show that both agree, and say which is easier and when.
+9. **Say what is being ignored.** Name each simplification (no friction, ideal wire), why it is safe here, and when it stops being true.
+10. **Check it.** Units, sign, an extreme case, and whether it agrees with the picture.
+11. **Finish with one question** that needs the idea in a new situation. Mark my reasoning, not only my answer.
+12. **Stay honest.** Say when something is a loose picture and not a proof. Say when a skill only comes from practice, and point to my practice questions.
+
+A good why, for a matrix times a vector (columns (1, -2) and (3, 0), vector (-1, 2)):
+
+- What: multiply the first column by -1 and the second by 2, then add. Result: (5, 2).
+- Why: the vector means "-1 of the first arrow plus 2 of the second". The columns say where those two arrows land. The grid stays evenly spaced, so the same recipe works after the move.
+
+## Maths
+
+Geometry first, then numbers, then letters. For complex numbers, show multiplying by i as a quarter turn before writing Euler's formula.
+
+## Mechanics
+
+1. Choose the object and draw it alone.
+2. Go round it: what touches it, and what acts from a distance (gravity). Draw every force that is there and no others. For each force, say what causes it.
+3. Choose the axes and say why. On a slope, tilt them, because the acceleration is along the slope.
+4. Choose positive directions before writing any equation.
+5. Write one equation per direction, in letters. Put the numbers in last.
+6. Check extremes: for a frictionless slope, flat gives a = 0 and vertical gives a = g.
+
+Simulation: the object with live force arrows, a slider for the angle, mass or friction, and a free-body diagram.
+
+## Electricity
+
+1. Start with a real thing, such as a battery and a bulb, and the question "what current flows?"
+2. Say what the circuit model ignores and why.
+3. Before calculating, ask which current or voltage goes up or down when one part changes.
+4. Mark current directions and voltage signs first. A negative answer means that the real direction is opposite.
+5. Name the reason behind each equation: at a node, charge doesn't pile up; round a loop, the voltage changes add to zero.
+6. Say why this method was chosen: count the unknowns for node and mesh, and take the shorter one.
+7. For AC, show the turning arrow and the wave it makes side by side before writing the phasor.
+8. Check that the power supplied equals the power used.
+
+Simulation: moving charge with speed showing current, a live meter, and one part that can be changed.
+
+## Technical drawing
+
+1. Start with the solid in 3D, which I can turn.
+2. Put it in a glass box, project each face onto its wall, then unfold the box flat. That unfolding is why the views line up.
+3. Say first or third angle at the start, and follow the course's own standard.
+4. Ask me to sketch the missing view before showing it.
+5. Give the reason for each line: which edge or surface makes it, and why a hidden edge is dashed.
+6. Go both ways: solid to views, then views back to the solid.
+`,
+  },
+  {
     folder: "practice-session",
     name: "practice-session",
     description: "Run a practice session from my question banks. Use when I say practise, drill, quiz me or test me on a topic.",

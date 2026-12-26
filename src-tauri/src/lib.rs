@@ -1,4 +1,5 @@
 mod board;
+mod sims;
 mod history;
 mod voice;
 mod index;
@@ -211,6 +212,14 @@ fn read_board(state: State<AppState>) -> Res<String> {
 #[tauri::command]
 fn clear_board(state: State<AppState>) -> Res<()> {
     board::clear(&state.root()?).map_err(err)
+}
+#[tauri::command]
+fn list_sims(state: State<AppState>) -> Res<Vec<sims::Sim>> {
+    Ok(sims::list(&state.root()?))
+}
+#[tauri::command]
+fn delete_sim(state: State<AppState>, file: String) -> Res<()> {
+    sims::delete(&state.root()?, &file).map_err(err)
 }
 
 #[tauri::command]
@@ -802,6 +811,8 @@ pub fn run() {
             read_text,
             read_board,
             clear_board,
+            list_sims,
+            delete_sim,
             write_text,
             history,
             history_text,

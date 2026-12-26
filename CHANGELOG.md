@@ -4,6 +4,17 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.11.0
+
+- **Live simulations, built by your agent.** Press **Simulate** above the agent, or type a topic in **Labs**: a matrix times a vector, a block on a slope, a circuit. Your agent writes it, and it plays in a window beside the agent as soon as it is saved, in 3D when the idea has depth and in 2D when it is flat. Turn it, drag the arrows, move the sliders and step through the explanation. If something is wrong, your agent is told which line and puts it right.
+- **Change it by asking.** Type "add air drag" under a simulation and it changes. You can also open its code, or save it as one file that opens in any browser.
+- **16 ready-made simulations** for algebra, trigonometry, mechanics, electricity, technical drawing and machine learning. They work without internet or an agent.
+- **A tutorial for every lab.** Press **Tutorial** on a lab. It shows the first steps, everything the lab can do, and things to try, each with what you should see. You tick them off, and it stays open beside the lab. For a lab you added yourself, your agent can write one.
+- **Videos with Manim.** **Make a video instead** asks your agent for a short animated film of a topic. Manim has to be installed once, and the tutorial shows how.
+- **Better explanations.** Your agent now starts with the question an idea answers and one small case you can see, asks you to guess, writes the symbols last, and says why it does each step. The full method is a new skill, **teach-like-the-best**, in **Skills**.
+- The Falstad circuit simulator is now in **Labs** from the start.
+- When your computer can't play a video or sound file, Rhetoric says so instead of showing a black box.
+
 ## 0.10.0
 
 - **Mock exam.** Your agent writes a paper from the past papers in your Track, with the topics mixed and the numbers changed. You sit it against the clock, and your notes and the agent stay closed until you hand in or time is up. Then your agent marks it like an examiner, and the questions you missed go to **Mistakes**. Start one from an exam in **Schedule**, or in a Track under **Practice**, **Quizzes**.

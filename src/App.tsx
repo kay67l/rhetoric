@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, ArrowRight, BookOpen, Bot, Columns2, History as HistoryIcon, Menu, Pencil, Search, Share2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Bot, Columns2, History as HistoryIcon, Menu, Pencil, Play, Search, Share2, X } from "lucide-react";
 import { api, isMarkdown, prefixOf, stem, trackOf, type Track, type VaultInfo } from "./api";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 import Sidebar from "./components/Sidebar";
@@ -52,9 +52,15 @@ import { beginQuiz, currentQuiz, openQuiz, useQuizRun, watchQuiz, type QuizWish 
 import OpenFiles from "./components/OpenFiles";
 import SafeArea from "./components/SafeArea";
 import Edge, { useWidth } from "./components/Edge";
-import { ON_BOARD, onBoard } from "./board";
+import { wantsBoard, withBoard } from "./board";
+import { nameFor, simPrompt, writeHowTo, type SimPick, type SimWish } from "./sims";
+import { useSims } from "./useSims";
+import { isVideo, startVideo, videoPrompt, type VideoWish } from "./video";
+import type { Building } from "./components/SimStage";
 import { DEFAULT_LOOK, applyLook, loadBackground, type Look } from "./appearance";
 import Buddy from "./components/Buddy";
+
+const SimStage = lazy(() => import("./components/SimStage"));
 
 type View = "ink" | "skills" | "today" | "track" | "page" | "settings" | "practice" | "schedule" | "mind" | "toolkit" | "labs" | "tracks";
 
@@ -130,29 +136,52 @@ export default function App() {
   useEffect(() => {
     if (!sitting) return;
     setAgentOpen(false);
-    setBoard(false);
+    setStage(null);
     setPalette(false);
   }, [sitting]);
   const [newTrack, setNewTrack] = useState(false);
-  const [board, setBoard] = useState(false);
-  const boardText = useBoardText(agentOpen || board);
+  // What the agent shows beside itself: its whiteboard, or a simulation.
+  const [stage, setStage] = useState<"board" | "sim" | null>(null);
+  const board = stage !== null;
+  const boardText = useBoardText(agentOpen || stage === "board");
   // The agent started writing on the board: open it.
   const lastBoard = useRef<string | null>(null);
   useEffect(() => {
     if (boardText === null) return;
-    if (lastBoard.current !== null && boardText !== lastBoard.current && boardText.trim()) setBoard(true);
+    if (lastBoard.current !== null && boardText !== lastBoard.current && boardText.trim()) setStage("board");
     lastBoard.current = boardText;
   }, [boardText]);
   useEffect(() => {
-    const f = () => setBoard((b) => !b);
-    const o = () => setBoard(true);
+    const f = () => setStage((s) => (s === "board" ? null : "board"));
+    const o = () => setStage("board");
+    const p = (e: Event) => {
+      setSimPick((e as CustomEvent<SimPick>).detail);
+      setStage("sim");
+    };
+    const t = () => setStage((s) => (s === "sim" ? null : "sim"));
     window.addEventListener("rhetoric-board", f);
     window.addEventListener("rhetoric-board-open", o);
+    window.addEventListener("rhetoric-sim-open", p);
+    window.addEventListener("rhetoric-sim-toggle", t);
     return () => {
       window.removeEventListener("rhetoric-board", f);
       window.removeEventListener("rhetoric-board-open", o);
+      window.removeEventListener("rhetoric-sim-open", p);
+      window.removeEventListener("rhetoric-sim-toggle", t);
     };
   }, []);
+  // The agent saved a simulation: play it.
+  const [simPick, setSimPick] = useState<SimPick>({});
+  const [building, setBuilding] = useState<Building | null>(null);
+  // Beside an agent and a simulation, a page that isn't being read only takes room.
+  const [pageWish, setNoPage] = useState<boolean | null>(null);
+  const noPage = pageWish ?? (agentOpen && view !== "page" && window.innerWidth < 1700);
+  const sims = useSims(vault?.path ?? null, (agentOpen || stage === "sim" || view === "labs"), (s) => {
+    if (sitting) return;
+    setSimPick({ file: s.file });
+    setStage("sim");
+    setBuilding((b) => (b && s.saved > b.since ? null : b));
+  });
   const [refreshKey, setRefreshKey] = useState(0);
   const [changed, setChanged] = useState<{ rels: string[]; n: number }>({ rels: [], n: 0 });
   const [toast, setToast] = useState<string | null>(null);
@@ -315,13 +344,57 @@ export default function App() {
   const askAgent = (raw: string, t?: Track) => {
     const demo = (window as unknown as { __rhetoricDemo?: boolean }).__rhetoricDemo;
     if (demo && /^Mark my (quiz|mock exam)/.test(raw)) void import("./demo/quizDemo").then((m) => m.markDemoQuiz());
-    if (demo && raw.includes(ON_BOARD)) void import("./demo/boardDemo").then((m) => m.playDemoBoard());
-    const text = raw.split(ON_BOARD).join(vault ? onBoard(vault.path) : "");
+    if (demo && wantsBoard(raw)) void import("./demo/boardDemo").then((m) => m.playDemoBoard());
+    const text = withBoard(raw, vault?.path ?? "");
     if (t) setTrackId(t.id);
     setAgentOpen(true);
-    if (demo && /^(Mark my|Write me a) (quiz|mock exam)/.test(raw)) return; // the preview has no agent to send it to
+    if (demo && /^(Mark my|Write me a|Build me a|Change the) (quiz|mock exam|live simulation)/.test(raw)) return; // the preview has no agent to send it to
     setInject((p) => ({ text, n: (p?.n ?? 0) + 1 }));
   };
+
+  // Simulations: asked for from any page, played beside the agent.
+  const onSim = useRef<(w: SimWish) => void>(() => undefined);
+  onSim.current = (w) => {
+    if (!vault) return;
+    const t = w.track ?? track;
+    const file = w.change?.file ?? nameFor(w.topic, sims);
+    setBuilding({ topic: w.topic, file, since: Date.now(), change: !!w.change });
+    if (!w.change) setSimPick({});
+    setStage("sim");
+    void writeHowTo()
+      .catch(() => undefined)
+      .then(() => askAgent(simPrompt(vault.path, w, file), t));
+    if ((window as unknown as { __rhetoricDemo?: boolean }).__rhetoricDemo) void import("./demo/simDemo").then((m) => m.playDemoSim(file, w));
+  };
+  const onVideo = useRef<(w: VideoWish) => void>(() => undefined);
+  onVideo.current = (w) => vault && askAgent(videoPrompt(vault.path, { ...w, track: w.track ?? track }), w.track ?? track);
+  useEffect(() => {
+    const f = (e: Event) => onSim.current((e as CustomEvent<SimWish>).detail);
+    const v = (e: Event) => onVideo.current((e as CustomEvent<VideoWish>).detail);
+    window.addEventListener("rhetoric-sim", f);
+    window.addEventListener("rhetoric-video", v);
+    return () => {
+      window.removeEventListener("rhetoric-sim", f);
+      window.removeEventListener("rhetoric-video", v);
+    };
+  }, []);
+  // A video the agent finished.
+  const openNow = useRef(openPage);
+  openNow.current = openPage;
+  const watched = useRef(new Set<string>());
+  const [newVideo, setNewVideo] = useState<string | null>(null);
+  useEffect(() => {
+    for (const rel of changed.rels.filter((r) => isVideo(r) && !watched.current.has(r))) {
+      void api.listTree(rel.split("/").slice(0, -1).join("/")).then(
+        (files) => {
+          if (!files.some((f) => f.rel === rel)) return; // it was deleted
+          watched.current.add(rel);
+          setNewVideo(rel);
+        },
+        () => undefined,
+      );
+    }
+  }, [changed]);
 
   // Quizzes: asked for from any page, answered in the Track's Practice tab.
   const onQuiz = useRef<(w: QuizWish) => void>(() => undefined);
@@ -467,7 +540,7 @@ export default function App() {
   })();
 
   return (
-    <div className={`app ${navOpen ? "nav-open" : ""} ${board ? "board-mode" : ""}`}>
+    <div className={`app ${navOpen ? "nav-open" : ""} ${board ? "board-mode" : ""} ${stage === "sim" && noPage ? "no-page" : ""}`}>
       <CheckIn tracks={vault.tracks} name={settings.name} daily={settings.checkin !== false} onName={(name) => setSettings({ ...settings, name })} onPlanned={() => setView("today")} />
       <ReviewReminder tracks={vault.tracks} onOpenReview={() => setView("practice")} />
       {bgPic && <div className="app-bg" style={{ backgroundImage: `url("${bgPic}")`, filter: look.bgBlur ? `blur(${look.bgBlur}px)` : undefined }} />}
@@ -574,7 +647,7 @@ export default function App() {
             </div>
           )}
           {view === "toolkit" && <Toolkit />}
-          {view === "labs" && <Labs />}
+          {view === "labs" && <Labs vaultPath={vault.path} track={track} sims={sims} refreshKey={refreshKey} onAsk={(p) => askAgent(p, track)} />}
           {view === "tracks" && (
             <ManageTracks
               vault={vault}
@@ -628,19 +701,41 @@ export default function App() {
         <UpdateCard />
         {board && <Edge side="right" min={260} max={() => window.innerWidth - (agentOpen ? 700 : 400)} onWidth={setPageWidth} />}
       </main>
-      {board && (
+      {stage === "board" && (
         <AgentBoard
           vaultPath={vault.path}
           text={boardText ?? ""}
           track={view === "schedule" && !exam ? undefined : track}
           onAsk={(p) => askAgent(p, track ?? undefined)}
-          onClose={() => setBoard(false)}
+          onClose={() => setStage(null)}
+          onSim={() => setStage("sim")}
           onToast={showToast}
         />
       )}
+      {stage === "sim" && (
+        <Suspense fallback={<section className="agent-board sim-stage" />}>
+          <SimStage
+            sims={sims}
+            pick={simPick}
+            building={building}
+            track={view === "schedule" && !exam ? undefined : track}
+            pageOpen={view === "page" && !!openRel}
+            agentOpen={agentOpen}
+            noPage={noPage}
+            onNoPage={setNoPage}
+            onPick={setSimPick}
+            onGiveUp={() => setBuilding(null)}
+            onAgent={() => setAgentOpen(true)}
+            onBoard={() => setStage("board")}
+            onVideo={(topic) => startVideo({ topic, track })}
+            onClose={() => (setStage(null), setNoPage(null))}
+            onToast={showToast}
+          />
+        </Suspense>
+      )}
       {agentOpen && (
         <AgentPanel
-          boardOpen={board}
+          stage={stage}
           width={panelWidth}
           onWidth={setPanelWidth}
           refreshKey={refreshKey}
@@ -743,6 +838,24 @@ export default function App() {
       <FloatingTimer />
       <Buddy />
       {toast && <div className="toast">{toast}</div>}
+      {newVideo && !toast && (
+        <div className="toast ask" role="status">
+          Your video is ready: {stem(newVideo).replace(/\.\w+$/, "").replace(/-/g, " ")}
+          <button
+            className="btn small primary"
+            onClick={() => {
+              setStage(null); // the page gets the room
+              openPage(newVideo);
+              setNewVideo(null);
+            }}
+          >
+            <Play size={13} /> Watch it
+          </button>
+          <button className="icon-btn" onClick={() => setNewVideo(null)} title="Later" aria-label="Later">
+            <X size={14} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

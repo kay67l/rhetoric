@@ -74,6 +74,12 @@ export interface Version {
   words: number;
 }
 
+export interface SimFile {
+  file: string; // in .rhetoric/sims/
+  title: string;
+  saved: number;
+}
+
 export interface TrackSettings {
   name?: string | null;
   colour?: string | null;
@@ -152,6 +158,9 @@ export const api = {
   ptyKill: (id: string) => invoke<void>("pty_kill", { id }),
   readBoard: () => invoke<string>("read_board"),
   clearBoard: () => invoke<void>("clear_board"),
+  /** Simulations the agent wrote, the newest first. */
+  listSims: () => invoke<SimFile[]>("list_sims"),
+  deleteSim: (file: string) => invoke<void>("delete_sim", { file }),
   voiceStatus: () => invoke<{ ready: boolean; path: string }>("voice_status"),
   voiceDownload: () => invoke<void>("voice_download"),
   voiceStart: (long = false) => invoke<void>("voice_start", { long }),

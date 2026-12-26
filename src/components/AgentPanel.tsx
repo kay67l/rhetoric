@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { Bot, EyeOff, GraduationCap, Presentation, Send, Sparkles, ChevronDown, MessageSquare, Pencil, PenLine, Play, Plus, RotateCcw, ShieldCheck, Square, Trash2, X } from "lucide-react";
+import { Bot, Box, EyeOff, GraduationCap, Presentation, Send, Sparkles, ChevronDown, MessageSquare, Pencil, PenLine, Play, Plus, RotateCcw, ShieldCheck, Square, Trash2, X } from "lucide-react";
 import WebPane from "./WebPane";
 import VoiceBar from "./VoiceBar";
 import Ink from "./Ink";
@@ -14,6 +14,7 @@ import { agentReady, pasteToAgent } from "../agentSend";
 import { COACH_OFF, COACH_ON, setCoach, wantsCoach } from "../coach";
 import { NOW_FILE, agentHint } from "../viewing";
 import { BOARD_DIR } from "../board";
+import { SIM_DIR, startSim, writeHowTo } from "../sims";
 import { isWindows, shq } from "../platform";
 import { DRAFT_FILE } from "../planner";
 import { startQuiz, useQuizRun } from "../quizRun";
@@ -94,7 +95,7 @@ interface Props {
   onAgentChange: (id: string) => void;
   onClose: () => void;
   onToast: (msg: string) => void;
-  boardOpen?: boolean;
+  stage: "board" | "sim" | null; // what is showing beside the agent
   width: number | null;
   onWidth: (w: number | null) => void;
   refreshKey: number;
@@ -104,7 +105,7 @@ interface Props {
 type Mode = "agent" | "gemini" | "ink";
 const savedMode = () => (localStorage.getItem("rhetoric.agentMode") as Mode) ?? "agent";
 
-export default function AgentPanel({ track, vaultPath, agents, defaultAgent, openRel, inject, onAgentChange, onClose, onToast, boardOpen, width, onWidth, refreshKey, onAsk }: Props) {
+export default function AgentPanel({ track, vaultPath, agents, defaultAgent, openRel, inject, onAgentChange, onClose, onToast, stage, width, onWidth, refreshKey, onAsk }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [agentId, setAgentId] = useState(defaultAgent);
   const [, force] = useState(0);
@@ -216,7 +217,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     // let Claude see what's open in the app (.rhetoric/now-viewing.md)
     if (agent.id === "claude" && !c.includes("--append-system-prompt")) c += ` --add-dir ${sq(`${vaultPath}/.rhetoric`)} --append-system-prompt ${sq(agentHint(vaultPath, wantsCoach()))}`;
     // Board steps, quizzes, checks and schedule drafts are saved without asking each time (only those places).
-    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md"].map((p) => `Edit(/${vaultPath}/${p})`).join(","))}`;
+    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, `${SIM_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md"].map((p) => `Edit(/${vaultPath}/${p})`).join(","))}`;
     // OpenCode reads the same notes through an extra instructions file.
     if (isOpenCode && !c.includes("OPENCODE_CONFIG_CONTENT")) {
       const cfg = sq(
@@ -232,12 +233,13 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   };
 
   const start = async () => {
+    await writeHowTo().catch(() => undefined);
     // Agents other than Claude Code learn about the open page and the board from this file.
     await api.writeText(NOTES_FILE, `# Notes for AI agents working in Rhetoric\n\n${agentHint(vaultPath, wantsCoach())}\n`).catch(() => undefined);
     if (agent.id === "antigravity" && track?.rel) {
       const rel = `${track.rel}/AGENTS.md`;
       const has = await api.readText(rel).catch(() => null);
-      if (has === null) await api.writeText(rel, `# Agent notes\n\nRead ${vaultPath}/${NOTES_FILE} first: it says what the user has open in the Rhetoric app and how to use its live whiteboard.\n`).catch(() => undefined);
+      if (has === null) await api.writeText(rel, `# Agent notes\n\nRead ${vaultPath}/${NOTES_FILE} first: it says what the user has open in the Rhetoric app and how to use its live whiteboard and simulations.\n`).catch(() => undefined);
     }
     session.term.reset();
     session.left = false;
@@ -317,6 +319,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   const quick = [
     track?.sources && { label: "Ingest newest source", text: `Ingest the newest file in ${local(track.sources)}/ into the wiki, following the track's rules. Show me what you will change first.` },
     track?.wiki && { label: "Check the wiki", text: "Run a health check on this track's wiki: contradictions, orphan pages, missing links and concepts without a page. List the problems before fixing anything." },
+    pageRel && { label: "Simulate this page", text: "", run: () => startSim({ track, page: true, topic: `the main idea on the page I have open (${local(pageRel)})` }) },
     pageRel && { label: "Quiz me on this page", text: "", run: () => startQuiz({ track, n: 5, topic: stem(pageRel).replace(/\.[a-z]+$/i, ""), from: `about ${local(pageRel)}${isPdf(pageRel) ? `, on the pages around the one I have open (${vaultPath.replace(/\/$/, "")}/${NOW_FILE} says which page that is)` : ""}, with a mix of easy and hard, some of them multiple choice` }) },
     pageRel && { label: "Explain what I'm looking at", text: `Read ${vaultPath.replace(/\/$/, "")}/${NOW_FILE} to see the page I have open and anything I highlighted, then explain that part simply and point me to where it comes from.` },
     pageRel && { label: "Explain this page", text: `Explain ${local(pageRel)} simply, then point me to the source pages it comes from.` },
@@ -331,11 +334,14 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
           Agent
           {track && (
             <>
-              <span className="dot" style={{ background: track.colour }} /> {track.name}
+              <span className="dot" style={{ background: track.colour }} /> <span className="agent-track">{track.name}</span>
             </>
           )}
           <div className="spacer" />
-          <button className={`btn small ${boardOpen ? "primary" : ""}`} onClick={() => window.dispatchEvent(new Event("rhetoric-board"))} title="A whiteboard where the agent writes its working, equations and diagrams as it explains">
+          <button className={`btn small ${stage === "sim" ? "primary" : ""}`} onClick={() => window.dispatchEvent(new Event("rhetoric-sim-toggle"))} title="Name a topic and the agent builds it as a live 3D simulation">
+            <Box size={13} /> Simulate
+          </button>
+          <button className={`btn small ${stage === "board" ? "primary" : ""}`} onClick={() => window.dispatchEvent(new Event("rhetoric-board"))} title="A whiteboard where the agent writes its working, equations and diagrams as it explains">
             <Presentation size={13} /> Board
           </button>
           <button className="icon-btn" onClick={onClose} title="Close (Ctrl+J)">

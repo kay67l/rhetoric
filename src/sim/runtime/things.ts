@@ -1,0 +1,819 @@
+import * as THREE from "three";
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { Label, S, SimError, Thing, colour, good, handles, nextColour, niceStep, num, pt, vec, warn, type Live, type P3, type Pt } from "./stage";
+import { apply, degrees, type M } from "./maths";
+
+/** Everything a script can draw. Whatever it is given may be a function: it is asked again for every picture. */
+
+export interface Common {
+  color?: Live<unknown>;
+  label?: Live<unknown>;
+  opacity?: Live<number>;
+}
+type Any = Record<string, unknown>;
+
+const share = <G extends THREE.BufferGeometry>(g: G) => ((g.userData.shared = true), g);
+const TUBE = share(new THREE.CylinderGeometry(1, 1, 1, 20));
+const CONE = share(new THREE.ConeGeometry(1, 1, 24));
+const BALL = share(new THREE.SphereGeometry(1, 36, 24));
+const CUBE = share(new THREE.BoxGeometry(1, 1, 1));
+const DISC = share(new THREE.CircleGeometry(1, 40));
+const UP = new THREE.Vector3(0, 1, 0);
+
+const solid = (extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.05, ...extra });
+function mesh(g: THREE.BufferGeometry, shadow = true, extra: THREE.MeshStandardMaterialParameters = {}) {
+  const m = new THREE.Mesh(g, S.flat ? new THREE.MeshBasicMaterial({ side: extra.side }) : solid(extra));
+  m.castShadow = shadow;
+  m.receiveShadow = shadow;
+  return m;
+}
+const paint = (m: THREE.Mesh, c: string, opacity = 1) => {
+  const mat = m.material as THREE.MeshStandardMaterial;
+  mat.color.set(c);
+  const see = opacity < 1;
+  if (mat.transparent !== see) {
+    mat.transparent = see;
+    mat.depthWrite = !see;
+    mat.needsUpdate = true;
+  }
+  mat.opacity = opacity;
+};
+/** Stand a tube or cone between two points. */
+function span(m: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, r: number) {
+  const d = b.clone().sub(a);
+  const l = d.length();
+  m.visible = l > 1e-9;
+  if (!m.visible) return;
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(UP, d.divideScalar(l));
+  m.scale.set(r, l, r);
+}
+
+/** Thick lines, as separate pieces so that a graph can have gaps. */
+export class Pieces {
+  mat = new LineMaterial({ linewidth: 3, transparent: true });
+  geo = new LineSegmentsGeometry();
+  obj = new LineSegments2(this.geo, this.mat);
+  room = 0;
+  constructor(root: THREE.Object3D) {
+    this.obj.frustumCulled = false;
+    root.add(this.obj);
+  }
+  set(p: number[], c: string, width: number, dashed = false, opacity = 1) {
+    const n = p.length / 6;
+    this.obj.visible = n > 0;
+    if (!n) return;
+    if (n > this.room) {
+      this.room = Math.ceil(n * 1.6) + 8;
+      // a new one: three.js remembers how many pieces the old one could hold
+      this.geo.dispose();
+      this.geo = new LineSegmentsGeometry();
+      this.geo.setPositions(new Float32Array(this.room * 6));
+      this.obj.geometry = this.geo;
+    }
+    const buf = (this.geo.attributes.instanceStart as THREE.InterleavedBufferAttribute).data;
+    (buf.array as Float32Array).set(p);
+    buf.needsUpdate = true;
+    this.geo.instanceCount = n;
+    this.mat.color.set(c);
+    this.mat.linewidth = width;
+    this.mat.opacity = opacity;
+    if (this.mat.dashed !== dashed) {
+      this.mat.dashed = dashed;
+      this.mat.needsUpdate = true;
+    }
+    if (dashed) {
+      const u = S.flat ? S.px[0] : S.size / 300;
+      this.mat.dashSize = 9 * u;
+      this.mat.gapSize = 7 * u;
+      this.obj.computeLineDistances();
+      let far = 0;
+      const d = (this.geo.attributes.instanceDistanceStart as THREE.InterleavedBufferAttribute).data;
+      const a = d.array as Float32Array;
+      for (let i = 0; i < n; i++) {
+        const l = Math.hypot(p[i * 6] - p[i * 6 + 3], p[i * 6 + 1] - p[i * 6 + 4], p[i * 6 + 2] - p[i * 6 + 5]);
+        a[i * 2] = far;
+        far += l;
+        a[i * 2 + 1] = far;
+      }
+      d.needsUpdate = true;
+    }
+  }
+}
+const joined = (pts: P3[], closed = false) => {
+  const out: number[] = [];
+  for (let i = 0; i + 1 < pts.length; i++) if (good(pts[i]) && good(pts[i + 1])) out.push(...pts[i], ...pts[i + 1]);
+  if (closed && pts.length > 2 && good(pts[0]) && good(pts[pts.length - 1])) out.push(...pts[pts.length - 1], ...pts[0]);
+  return out;
+};
+
+abstract class Shape extends Thing {
+  c: Live<unknown>;
+  constructor(public o: Any) {
+    super();
+    this.c = o.color ?? nextColour();
+    if (o.hidden) this.off = true;
+  }
+  get tint() {
+    return colour(this.c);
+  }
+  get clear() {
+    return num(this.o.opacity, 1);
+  }
+  tag(at: () => P3 | null, dx = 0, dy = -16, from?: () => P3) {
+    if (this.o.label === undefined || this.o.label === false) return;
+    this.tags.push(new Label(this.o.label as Live<unknown>, at, { color: () => this.tint, owner: this, dx, dy, from }));
+  }
+  /** Change colour, label or anything else later on. */
+  set(more: Any) {
+    Object.assign(this.o, more);
+    if (more.color !== undefined) this.c = more.color;
+    if (more.label !== undefined && this.tags[0]) this.tags[0].text = more.label as Live<unknown>;
+    S.dirty = true;
+    return this;
+  }
+}
+
+const snapOf = (o: Any) => () => (o.snap === undefined ? niceStep((S.flat ? Math.min(S.size, 1e9) : S.size) / 25) : num(o.snap));
+
+export class Vector extends Shape {
+  private v: unknown;
+  shaft = mesh(TUBE);
+  tip3 = mesh(CONE);
+  flat?: Pieces;
+  head2?: THREE.Mesh;
+  constructor(v: Pt, o: Any) {
+    super(o);
+    this.v = v;
+    if (S.flat) {
+      this.flat = new Pieces(this.root);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+      this.head2 = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true }));
+      this.head2.frustumCulled = false;
+      this.root.add(this.head2);
+    } else this.root.add(this.shaft, this.tip3);
+    this.tag(() => {
+      const [a, b] = [this.tail, this.tip];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      if (l < 1e-9) return null;
+      const k = 1 + (S.flat ? 6 * S.px[0] : 0.03 * S.size) / l;
+      return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    }, 0, 0, () => this.tail);
+    if (o.front && !S.flat) for (const m of [this.shaft, this.tip3]) {
+      // seen through whatever stands before it
+      (m.material as THREE.Material).depthTest = false;
+      m.renderOrder = 5;
+      m.castShadow = false;
+    }
+    if (o.drag) {
+      this.v = pt(v, "vector");
+      const lim = typeof o.drag === "function" ? (o.drag as (p: P3) => Pt) : null;
+      handles.push({
+        thing: this,
+        at: () => this.tip,
+        snap: snapOf(o),
+        move: (p) => {
+          const f = this.tail;
+          const next: P3 = [p[0] - f[0], p[1] - f[1], p[2] - f[2]];
+          this.v = lim ? pt(lim(next)) : next;
+        },
+      });
+    }
+  }
+  /** The vector itself: how far it goes, not where it ends. */
+  get value(): P3 {
+    return pt(this.v, "vector");
+  }
+  set value(p: P3) {
+    this.v = p;
+    S.dirty = true;
+  }
+  get tail(): P3 {
+    const f = this.o.from;
+    if (f === undefined) return [0, 0, 0];
+    return f instanceof Vector ? f.tip : pt(f as Pt, "start of a vector");
+  }
+  get tip(): P3 {
+    const [a, v] = [this.tail, this.value];
+    return [a[0] + v[0], a[1] + v[1], a[2] + v[2]];
+  }
+  get length() {
+    return Math.hypot(...this.value);
+  }
+  draw() {
+    const a = vec(this.tail);
+    const b = vec(this.tip);
+    const c = this.tint;
+    const w = num(this.o.width, 1);
+    const ok = good(this.tail) && good(this.tip);
+    if (this.flat) {
+      const [ux, uy] = S.px;
+      const dx = (b.x - a.x) / ux;
+      const dy = (b.y - a.y) / uy;
+      const l = Math.hypot(dx, dy);
+      this.head2!.visible = this.flat.obj.visible = ok && l > 0.5;
+      if (!ok || l <= 0.5) return;
+      const hl = Math.min(17 * Math.sqrt(w), l * 0.6);
+      const [nx, ny] = [dx / l, dy / l];
+      const back = [b.x - nx * hl * ux, b.y - ny * hl * uy];
+      this.flat.set([a.x, a.y, a.z, back[0], back[1], b.z], c, 4 * w, false, this.clear);
+      const g = this.head2!.geometry.attributes.position as THREE.BufferAttribute;
+      const q = hl * 0.42;
+      (g.array as Float32Array).set([b.x, b.y, b.z, back[0] - ny * q * ux, back[1] + nx * q * uy, b.z, back[0] + ny * q * ux, back[1] - nx * q * uy, b.z]);
+      g.needsUpdate = true;
+      paint(this.head2!, c, this.clear);
+      return;
+    }
+    const l = a.distanceTo(b);
+    this.shaft.visible = this.tip3.visible = ok && l > 1e-6 * S.size;
+    if (!this.shaft.visible) return;
+    const r = 0.012 * S.size * w;
+    const hl = Math.min(0.1 * S.size * Math.sqrt(w), l * 0.55);
+    const mid = b.clone().addScaledVector(b.clone().sub(a).normalize(), -hl);
+    span(this.shaft, a, mid, r);
+    span(this.tip3, mid, b, Math.min(r * 2.9, hl * 0.42));
+    paint(this.shaft, c, this.clear);
+    paint(this.tip3, c, this.clear);
+  }
+}
+
+export class Point extends Shape {
+  p: unknown;
+  ball = mesh(S.flat ? DISC : BALL);
+  constructor(p: Pt, o: Any) {
+    super(o);
+    this.p = p;
+    this.root.add(this.ball);
+    this.tag(() => this.value, 0, -18);
+    if (o.drag) {
+      this.p = pt(p);
+      const lim = typeof o.drag === "function" ? (o.drag as (p: P3) => Pt) : null;
+      handles.push({ thing: this, at: () => this.value, snap: snapOf(o), move: (q) => (this.p = lim ? pt(lim(q)) : q) });
+    }
+  }
+  get value(): P3 {
+    return pt(this.p);
+  }
+  set value(p: P3) {
+    this.p = p;
+    S.dirty = true;
+  }
+  draw() {
+    const p = this.value;
+    this.ball.visible = good(p);
+    if (!this.ball.visible) return;
+    const k = num(this.o.size, 1);
+    this.ball.position.set(...p);
+    if (S.flat) this.ball.position.z += 0.01;
+    this.ball.scale.set(...(S.flat ? [7 * k * S.px[0], 7 * k * S.px[1], 1] : [0.032 * S.size * k, 0.032 * S.size * k, 0.032 * S.size * k]) as P3);
+    paint(this.ball, this.tint, this.clear);
+  }
+}
+
+export class Path extends Shape {
+  pieces = new Pieces(this.root);
+  last: P3[] = [];
+  constructor(
+    public points: () => P3[],
+    o: Any,
+    public split?: (pts: P3[]) => number[],
+  ) {
+    super(o);
+    this.tag(() => this.last[Math.floor((this.last.length - 1) * num(o.at, 1))] ?? null);
+  }
+  get value(): P3 {
+    return this.last[this.last.length - 1] ?? [0, 0, 0];
+  }
+  draw() {
+    this.last = this.points();
+    this.pieces.set(this.split ? this.split(this.last) : joined(this.last, !!this.o.closed), this.tint, 3 * num(this.o.width, 1), !!this.o.dashed, this.clear);
+  }
+}
+
+export function line(points: Live<Pt[]>, o: Any) {
+  return new Path(() => {
+    const l = typeof points === "function" ? points() : points;
+    if (!Array.isArray(l) || l.length < 2) throw new SimError("line needs a list of at least two points, like line([[0,0],[3,2]]).");
+    return l.map((p) => pt(p));
+  }, o);
+}
+/** Functions that name one more input than usual want the time too. */
+const timed = (f: (...a: number[]) => unknown, n: number) => {
+  if (f.length > n) S.alive = true;
+  return f;
+};
+export function curve(f: (u: number, t: number) => Pt, o: Any) {
+  if (typeof f !== "function") throw new SimError("curve needs a function, like curve(u => [Math.cos(u), Math.sin(u), u], { from: 0, to: 6 }).");
+  timed(f as never, 1);
+  const n = num(o.steps, 240);
+  return new Path(() => {
+    const [a, b] = [num(o.from, 0), num(o.to, 1)];
+    return Array.from({ length: n + 1 }, (_, i) => pt(f(a + ((b - a) * i) / n, S.t)));
+  }, o);
+}
+export function graph(f: (x: number, t: number) => number, o: Any) {
+  if (typeof f !== "function") throw new SimError("graph needs a function, like graph(x => x * x).");
+  timed(f as never, 1);
+  const n = num(o.steps, 400);
+  return new Path(
+    () => {
+      const wide = S.flat ? [S.box.x[0] - S.size, S.box.x[1] + S.size] : [-S.size, S.size];
+      const [a, b] = [num(o.from, wide[0]), num(o.to, wide[1])];
+      return Array.from({ length: n + 1 }, (_, i) => {
+        const x = a + ((b - a) * i) / n;
+        return [x, Number(f(x, S.t)), 0] as P3;
+      });
+    },
+    o,
+    (pts) => {
+      const tall = S.flat ? S.box.y[1] - S.box.y[0] : 2 * S.size;
+      const out: number[] = [];
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [p, q] = [pts[i], pts[i + 1]];
+        // a jump from the top to the bottom is a gap (tan x at 90°), not a line
+        if (good(p) && good(q) && !(Math.abs(p[1] - q[1]) > 3 * tall && p[1] * q[1] < 0)) out.push(...p, ...q);
+      }
+      return out;
+    },
+  );
+}
+
+/** A sheet of points: surfaces, planes, areas and polygons. */
+class Sheet extends Shape {
+  sheet: THREE.Mesh;
+  edge?: Pieces;
+  n = 0;
+  middle: P3 = [0, 0, 0];
+  constructor(o: Any, public make: () => { pts: P3[]; faces: number[]; outline?: P3[]; tint?: (p: P3) => THREE.Color }) {
+    super(o);
+    this.sheet = mesh(new THREE.BufferGeometry(), true, { side: THREE.DoubleSide, roughness: 0.65 });
+    this.sheet.frustumCulled = false;
+    this.root.add(this.sheet);
+    this.tag(() => this.middle, 0, 0);
+  }
+  get value() {
+    return this.middle;
+  }
+  draw() {
+    const { pts, faces, outline, tint } = this.make();
+    const g = this.sheet.geometry as THREE.BufferGeometry;
+    if (this.n !== pts.length) {
+      this.n = pts.length;
+      g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(pts.length * 3), 3));
+      if (tint) g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(pts.length * 3), 3));
+      g.setIndex(faces);
+    }
+    const at = g.attributes.position as THREE.BufferAttribute;
+    const mid: P3 = [0, 0, 0];
+    pts.forEach((p, i) => {
+      const q = good(p) ? p : ([0, 0, 0] as P3);
+      at.setXYZ(i, q[0], q[1], q[2]);
+      for (const k of [0, 1, 2]) mid[k] += q[k] / pts.length;
+      if (tint) {
+        const c = tint(q);
+        (g.attributes.color as THREE.BufferAttribute).setXYZ(i, c.r, c.g, c.b);
+      }
+    });
+    this.middle = mid;
+    at.needsUpdate = true;
+    if (tint) g.attributes.color.needsUpdate = true;
+    if (!S.flat) g.computeVertexNormals();
+    const mat = this.sheet.material as THREE.MeshStandardMaterial;
+    if (tint && !mat.vertexColors) (mat.vertexColors = true), (mat.needsUpdate = true);
+    paint(this.sheet, tint ? "#ffffff" : this.tint, num(this.o.opacity, outline ? 0.35 : 1));
+    this.sheet.castShadow = num(this.o.opacity, outline ? 0.35 : 1) >= 1;
+    if (outline && this.o.outline !== false) {
+      this.edge ??= new Pieces(this.root);
+      this.edge.set(joined(outline, true), this.tint, 2);
+    }
+  }
+}
+const cold = new THREE.Color();
+export function surface(f: (x: number, y: number, t: number) => number, o: Any) {
+  if (typeof f !== "function") throw new SimError("surface needs a function of x and y, like surface((x, y) => Math.sin(x) * y).");
+  timed(f as never, 2);
+  const n = Math.min(160, num(o.steps, 60));
+  const faces: number[] = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const a = i * (n + 1) + j;
+    faces.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2);
+  }
+  const range = (r: unknown): [number, number] => (Array.isArray(r) ? [Number(r[0]), Number(r[1])] : [-S.size, S.size]);
+  return new Sheet({ ...o, label: o.label }, () => {
+    const [x, y] = [range(o.x), range(o.y)];
+    const cap = 4 * S.size;
+    const pts: P3[] = [];
+    let [lo, hi] = [Infinity, -Infinity];
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+      const px = x[0] + ((x[1] - x[0]) * i) / n;
+      const py = y[0] + ((y[1] - y[0]) * j) / n;
+      const z = Math.max(-cap, Math.min(cap, Number(f(px, py, S.t)) || 0));
+      lo = Math.min(lo, z);
+      hi = Math.max(hi, z);
+      pts.push([px, py, z]);
+    }
+    return { pts, faces, tint: o.color === undefined ? (p) => cold.setHSL(0.64 - (0.6 * (p[2] - lo)) / (hi - lo || 1), 0.72, 0.56) : undefined };
+  });
+}
+const quad = [0, 1, 2, 0, 2, 3];
+const plus = (...l: P3[]): P3 => l.reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], [0, 0, 0] as P3);
+const times = (a: P3, k: number): P3 => [a[0] * k, a[1] * k, a[2] * k];
+
+/** plane({normal, through}) or plane(u, v): the plane two vectors span. */
+export function plane(a: unknown, b?: unknown, c?: Any) {
+  const by = a && typeof a === "object" && !Array.isArray(a) && !(a instanceof Thing) && "normal" in a;
+  const o = { ...((by ? a : c) as Any) } as Any;
+  return new Sheet(o, () => {
+    const s = num(o.size, S.size);
+    let u: THREE.Vector3;
+    let v: THREE.Vector3;
+    if (by) {
+      const n = vec(pt(o.normal, "normal")).normalize();
+      u = new THREE.Vector3(1, 0, 0);
+      if (Math.abs(n.x) > 0.9) u.set(0, 1, 0);
+      u.addScaledVector(n, -u.dot(n)).normalize();
+      v = n.clone().cross(u);
+    } else {
+      u = vec(pt(a)).normalize();
+      v = vec(pt(b));
+      v.addScaledVector(u, -v.dot(u)).normalize();
+    }
+    const m = pt((o.through ?? [0, 0, 0]) as Pt);
+    const [p, q] = [times(u.toArray() as P3, s), times(v.toArray() as P3, s)];
+    const pts = [plus(m, times(p, -1), times(q, -1)), plus(m, p, times(q, -1)), plus(m, p, q), plus(m, times(p, -1), q)];
+    return { pts, faces: quad, outline: pts };
+  });
+}
+export function polygon(points: Live<Pt[]>, o: Any) {
+  return new Sheet(o, () => {
+    const pts = (typeof points === "function" ? points() : points).map((p) => pt(p));
+    // cut into triangles in the plane it faces most
+    const n = [0, 0, 0];
+    pts.forEach((p, i) => {
+      const q = pts[(i + 1) % pts.length];
+      n[0] += (p[1] - q[1]) * (p[2] + q[2]);
+      n[1] += (p[2] - q[2]) * (p[0] + q[0]);
+      n[2] += (p[0] - q[0]) * (p[1] + q[1]);
+    });
+    const big = n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs)));
+    const [i, j] = [[1, 2], [0, 2], [0, 1]][big];
+    const faces = THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(p[i], p[j])), []).flat();
+    return { pts, faces, outline: pts };
+  });
+}
+export function parallelogram(u: Pt, v: Pt, o: Any) {
+  return new Sheet(o, () => {
+    const f = pt((o.from ?? [0, 0, 0]) as Pt);
+    const [a, b] = [pt(u), pt(v)];
+    const pts = [f, plus(f, a), plus(f, a, b), plus(f, b)];
+    return { pts, faces: quad, outline: pts };
+  });
+}
+export function parallelepiped(u: Pt, v: Pt, w: Pt, o: Any) {
+  const c = o.color ?? nextColour();
+  const side = (a: Pt, b: Pt, from: () => P3) => new Sheet({ opacity: 0.22, ...o, color: c, label: undefined }, () => {
+    const f = from();
+    const [p, q] = [pt(a), pt(b)];
+    const pts = [f, plus(f, p), plus(f, p, q), plus(f, q)];
+    return { pts, faces: quad, outline: pts };
+  });
+  const zero = () => [0, 0, 0] as P3;
+  const all = [side(u, v, zero), side(v, w, zero), side(u, w, zero), side(u, v, () => pt(w)), side(v, w, () => pt(u)), side(u, w, () => pt(v))];
+  if (o.label !== undefined) all[0].tags.push(new Label(o.label as Live<unknown>, () => times(plus(pt(u), pt(v), pt(w)), 0.5), { color: c, owner: all[0] }));
+  return group(all);
+}
+export function area(f: (x: number, t: number) => number, o: Any) {
+  timed(f as never, 1);
+  const n = num(o.steps, 160);
+  const faces: number[] = [];
+  for (let i = 0; i < n; i++) faces.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3);
+  const base = o.to_curve as ((x: number, t: number) => number) | undefined;
+  return new Sheet({ opacity: 0.35, ...o }, () => {
+    const [a, b] = [num(o.from, 0), num(o.to, 1)];
+    const pts: P3[] = [];
+    for (let i = 0; i <= n; i++) {
+      const x = a + ((b - a) * i) / n;
+      pts.push([x, base ? Number(base(x, S.t)) : 0, 0], [x, Number(f(x, S.t)), 0]);
+    }
+    return { pts, faces };
+  });
+}
+
+/** Boxes, balls, cylinders and cones. */
+export class Solid extends Shape {
+  body: THREE.Mesh;
+  constructor(g: THREE.BufferGeometry, o: Any, public put: (m: THREE.Mesh) => void, public centre: () => P3) {
+    super(o);
+    this.body = mesh(g, true, { side: num(o.opacity, 1) < 1 ? THREE.DoubleSide : THREE.FrontSide });
+    this.root.add(this.body);
+    this.tag(() => this.centre(), 0, 0);
+  }
+  get value() {
+    return this.centre();
+  }
+  draw() {
+    this.put(this.body);
+    paint(this.body, this.tint, this.clear);
+    const glow = this.o.glow;
+    if (glow !== undefined && "emissive" in this.body.material) {
+      const m = this.body.material as THREE.MeshStandardMaterial;
+      m.emissive.set(this.tint);
+      m.emissiveIntensity = Math.max(0, num(glow));
+    }
+  }
+}
+export function sizes(v: unknown, fallback = 1): P3 {
+  const a = typeof v === "function" ? (v as () => unknown)() : v;
+  if (Array.isArray(a)) return [num(a[0], fallback), num(a[1], fallback), num(a[2], S.flat ? 0.01 : num(a[1], fallback))];
+  const n = num(a, fallback);
+  return [n, n, S.flat ? 0.01 : n];
+}
+/** rotate: a number of degrees (about z, or about y in "up" scenes), or [x, y, z] degrees. */
+export function turn(m: THREE.Object3D, r: unknown) {
+  const a = typeof r === "function" ? (r as () => unknown)() : r;
+  if (a === undefined) return;
+  if (a instanceof THREE.Quaternion) return void m.quaternion.copy(a);
+  const d = Array.isArray(a) ? a.map((x) => (num(x) * Math.PI) / 180) : [0, 0, (num(a) * Math.PI) / 180];
+  m.rotation.set(d[0] ?? 0, d[1] ?? 0, d[2] ?? 0);
+}
+export const box = (c: Pt, size: Live<unknown>, o: Any) =>
+  new Solid(CUBE, o, (m) => {
+    m.position.set(...pt(c));
+    m.scale.set(...sizes(size));
+    turn(m, o.rotate);
+  }, () => pt(c));
+export const ball = (c: Pt, r: Live<number>, o: Any) =>
+  new Solid(S.flat ? DISC : BALL, o, (m) => {
+    m.position.set(...pt(c));
+    m.scale.setScalar(num(r, 0.5));
+  }, () => pt(c));
+const halfway = (a: Pt, b: Pt) => (): P3 => times(plus(pt(a), pt(b)), 0.5);
+export const cylinder = (a: Pt, b: Pt, r: Live<number>, o: Any) => new Solid(TUBE, o, (m) => span(m, vec(pt(a)), vec(pt(b)), num(r, 0.2)), halfway(a, b));
+export const cone = (a: Pt, b: Pt, r: Live<number>, o: Any) => new Solid(CONE, o, (m) => span(m, vec(pt(a)), vec(pt(b)), num(r, 0.3)), halfway(a, b));
+
+const sideways = (d: THREE.Vector3) => {
+  const u = Math.abs(d.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+  u.addScaledVector(d, -u.dot(d)).normalize();
+  return [u, d.clone().cross(u)];
+};
+/** A coil between two points; it stretches with them. */
+export function spring(a: Pt, b: Pt, o: Any) {
+  return new Path(() => {
+    const [p, q] = [vec(pt(a)), vec(pt(b))];
+    const d = q.clone().sub(p);
+    const l = d.length() || 1e-6;
+    d.divideScalar(l);
+    const [u, v] = sideways(d);
+    const turns = num(o.turns, 10);
+    const r = num(o.radius, 0.05 * S.size);
+    const n = Math.round(turns * 18);
+    const lead = 0.08;
+    const out: P3[] = [p.toArray() as P3];
+    for (let i = 0; i <= n; i++) {
+      const k = i / n;
+      const w = k * turns * 2 * Math.PI;
+      const grow = Math.min(1, Math.min(k, 1 - k) * turns * 2);
+      const e = p.clone().addScaledVector(d, l * (lead + (1 - 2 * lead) * k));
+      // seen flat, a coil is a zigzag wave
+      if (S.flat) e.add(new THREE.Vector3(-d.y, d.x, 0).multiplyScalar(Math.sin(w) * r * grow));
+      else e.addScaledVector(u, Math.cos(w) * r * grow).addScaledVector(v, Math.sin(w) * r * grow);
+      out.push(e.toArray() as P3);
+    }
+    out.push(q.toArray() as P3);
+    return out;
+  }, { width: 1, ...o });
+}
+export function circle(c: Pt, r: Live<number>, o: Any) {
+  const ring = new Path(() => {
+    const m = vec(pt(c));
+    const n = vec(pt((o.normal ?? [0, 0, 1]) as Pt)).normalize();
+    const [u, v] = sideways(n);
+    const q = num(r, 1);
+    return Array.from({ length: 97 }, (_, i) => m.clone().addScaledVector(u, q * Math.cos((i / 48) * Math.PI)).addScaledVector(v, q * Math.sin((i / 48) * Math.PI)).toArray() as P3);
+  }, { at: 0.2, ...o });
+  return ring;
+}
+/** The arc between two directions, seen from a corner. */
+export function angle(corner: Pt, a: Pt, b: Pt, o: Any) {
+  let size = 0;
+  const label = o.label === true || o.label === undefined ? () => `${Math.round(size * 10) / 10}°` : o.label === false ? undefined : o.label;
+  const end = (p: Pt) => (p instanceof Vector ? p.tip : pt(p));
+  return new Path(() => {
+    const c = vec(pt(corner));
+    const u = vec(end(a)).sub(c);
+    const v = vec(end(b)).sub(c);
+    if (u.length() < 1e-9 || v.length() < 1e-9) return [];
+    const r = num(o.radius, S.flat ? 0.16 * S.size : 0.2 * S.size);
+    u.normalize();
+    v.normalize();
+    const w = Math.acos(Math.max(-1, Math.min(1, u.dot(v))));
+    size = degrees(w);
+    let side = v.clone().addScaledVector(u, -u.dot(v));
+    side = side.length() < 1e-6 ? sideways(u)[0] : side.normalize();
+    return Array.from({ length: 41 }, (_, i) => {
+      const k = (w * i) / 40;
+      return c.clone().addScaledVector(u, r * Math.cos(k)).addScaledVector(side, r * Math.sin(k)).toArray() as P3;
+    });
+  }, { at: 0.5, color: "orange", ...o, label });
+}
+/** The grid of space, moved by a matrix. */
+export function space(m: Live<M>, o: Any) {
+  const at = (p: P3) => {
+    const a = (typeof m === "function" ? m() : m) as M;
+    const q = pt(apply(a, p));
+    const k = Math.max(0, Math.min(1, num(o.amount, 1)));
+    return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k] as P3;
+  };
+  return new Path(
+    () => [],
+    { color: "blue", opacity: 0.55, width: 0.6, ...o },
+    () => {
+      const step = num(o.step, S.flat ? 1 : niceStep(S.size / 4));
+      const n = Math.max(1, Math.round(num(o.size, S.size) / step));
+      const e = n * step;
+      const out: number[] = [];
+      const go = (a: P3, b: P3) => out.push(...at(a), ...at(b));
+      for (let i = -n; i <= n; i++) {
+        const k = i * step;
+        go([k, -e, 0], [k, e, 0]);
+        go([-e, k, 0], [e, k, 0]);
+        if (!S.flat && o.cube) for (let j = -n; j <= n; j += n) go([k, j * step, -e], [k, j * step, e]), go([j * step, k, -e], [j * step, k, e]);
+      }
+      return out;
+    },
+  );
+}
+/** Little arrows that show a field: electric, magnetic, wind, slopes. */
+export class Field extends Shape {
+  shafts: THREE.InstancedMesh;
+  heads: THREE.InstancedMesh;
+  spots: P3[];
+  constructor(public f: (x: number, y: number, z: number, t: number) => Pt, o: Any) {
+    super(o);
+    timed(f as never, 3);
+    const n = Math.min(40, num(o.n, S.flat ? 15 : 7));
+    const line = (r: unknown, d: [number, number], axis: number) => {
+      const k = Array.isArray(o.n) ? Math.max(1, Math.min(40, Number(o.n[axis] ?? 1))) : n;
+      const [a, b] = Array.isArray(r) ? [Number(r[0]), Number(r[1])] : typeof r === "number" ? [r, r] : d;
+      return a === b || k < 2 ? [(a + b) / 2] : Array.from({ length: k }, (_, i) => a + ((b - a) * i) / (k - 1));
+    };
+    const s = S.size * 0.9;
+    const xs = line(o.x, S.flat ? S.box.x : [-s, s], 0);
+    const ys = line(o.y, S.flat ? S.box.y : [-s, s], 1);
+    const zs = line(o.z, S.flat ? [0, 0] : [-s, s], 2);
+    this.spots = xs.flatMap((x) => ys.flatMap((y) => zs.map((z) => [x, y, z] as P3)));
+    if (this.spots.length > 4000) throw new SimError(`This field has ${this.spots.length} arrows; keep it under 4000 (use a smaller n).`);
+    const mat = () => (S.flat ? new THREE.MeshBasicMaterial() : solid());
+    this.shafts = new THREE.InstancedMesh(TUBE, mat(), this.spots.length);
+    this.heads = new THREE.InstancedMesh(CONE, mat(), this.spots.length);
+    this.shafts.frustumCulled = this.heads.frustumCulled = false;
+    this.root.add(this.shafts, this.heads);
+  }
+  draw() {
+    const v = this.spots.map((p) => vec(pt(this.f(p[0], p[1], p[2], S.t), "field")));
+    const top = num(this.o.max) || Math.max(1e-12, ...v.map((x) => x.length()).filter(Number.isFinite).sort((a, b) => a - b).slice(0, Math.ceil(v.length * 0.95)));
+    const gap = this.spots.length > 1 ? Math.max(1e-6, Math.min(...[0, 1, 2].map((k) => [...new Set(this.spots.map((p) => p[k]))]).filter((l) => l.length > 1).map((l) => Math.abs(l[1] - l[0])))) : S.size / 5;
+    const own = this.o.color !== undefined ? new THREE.Color(this.tint) : null;
+    const [m, q, c] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Color()];
+    const r = Math.min(gap * 0.05, 0.012 * S.size);
+    v.forEach((w, i) => {
+      const len = w.length();
+      const k = Math.min(1, len / top);
+      const l = Number.isFinite(len) && len > 0 ? gap * 0.86 * (0.25 + 0.75 * k) : 0;
+      if (l) q.setFromUnitVectors(UP, w.clone().divideScalar(len));
+      const d = l ? w.clone().divideScalar(len) : UP.clone();
+      const p = vec(this.spots[i]);
+      const hl = l * 0.38;
+      m.compose(p.clone().addScaledVector(d, -hl / 2), q, new THREE.Vector3(l ? r : 0, l - hl, l ? r : 0));
+      this.shafts.setMatrixAt(i, m);
+      m.compose(p.clone().addScaledVector(d, l / 2 - hl / 2), q, new THREE.Vector3(l ? r * 2.6 : 0, hl, l ? r * 2.6 : 0));
+      this.heads.setMatrixAt(i, m);
+      c.copy(own ?? c.setHSL(0.6 - 0.55 * k, 0.75, S.look.dark ? 0.6 : 0.48));
+      this.shafts.setColorAt(i, c);
+      this.heads.setColorAt(i, c);
+    });
+    for (const x of [this.shafts, this.heads]) {
+      x.instanceMatrix.needsUpdate = true;
+      if (x.instanceColor) x.instanceColor.needsUpdate = true;
+    }
+  }
+}
+/** The path something leaves behind. */
+export function trail(target: Pt, o: Any) {
+  S.alive = true;
+  let seen: { p: P3; t: number }[] = [];
+  const keep = num(o.seconds, 6);
+  S.ticks.push(() => {
+    const p = pt(target);
+    const last = seen[seen.length - 1];
+    if (!good(p) || (last && Math.hypot(p[0] - last.p[0], p[1] - last.p[1], p[2] - last.p[2]) < S.size * 0.002)) {
+      if (last) last.t = S.t;
+      return;
+    }
+    seen.push({ p, t: S.t });
+    if (seen.length > 3000) seen = seen.slice(500);
+  });
+  return new Path(() => {
+    seen = seen.filter((x) => S.t - x.t <= keep);
+    return seen.map((x) => x.p);
+  }, { width: 0.8, opacity: 0.85, ...o });
+}
+/** Beads that move along a path, for currents and flows. */
+export class Flow extends Shape {
+  beads: THREE.InstancedMesh;
+  at = 0;
+  constructor(public path: () => P3[], public pace: Live<number>, o: Any) {
+    super({ color: "yellow", ...o });
+    S.alive = true;
+    this.beads = new THREE.InstancedMesh(S.flat ? DISC : BALL, new THREE.MeshBasicMaterial(), 400);
+    this.beads.frustumCulled = false;
+    this.root.add(this.beads);
+    S.ticks.push((dt) => {
+      // measured in real seconds, so slowed-down scenes still show the beads moving
+      this.at += num(this.pace) * dt * S.slow;
+    });
+  }
+  draw() {
+    const p = this.path();
+    const l: number[] = [0];
+    for (let i = 1; i < p.length; i++) l.push(l[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], p[i][2] - p[i - 1][2]));
+    const all = l[l.length - 1];
+    const gap = num(this.o.gap, 0.09 * S.size);
+    const n = Math.min(400, Math.max(1, Math.round(all / gap)));
+    const each = all / n;
+    const r = num(this.o.radius, 0.016 * S.size);
+    const m = new THREE.Matrix4();
+    const first = (((this.at / gap) % 1) + 1) % 1;
+    let k = 1;
+    for (let i = 0; i < n; i++) {
+      const d = (i + first) * each;
+      while (k < l.length - 1 && l[k] < d) k++;
+      const u = l[k] > l[k - 1] ? (d - l[k - 1]) / (l[k] - l[k - 1]) : 0;
+      const [a, b] = [p[k - 1], p[k]];
+      m.makeScale(r, r, r).setPosition(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u + (S.flat ? 0.02 : 0));
+      this.beads.setMatrixAt(i, m);
+    }
+    this.beads.count = all > 0 ? n : 0;
+    this.beads.instanceMatrix.needsUpdate = true;
+    (this.beads.material as THREE.MeshBasicMaterial).color.set(this.tint);
+  }
+}
+class Floor extends Shape {
+  slab: THREE.Mesh;
+  constructor(o: Any) {
+    super({ color: "grey", ...o });
+    this.slab = mesh(S.flat ? new THREE.PlaneGeometry(1, 1) : CUBE, true, { roughness: 0.95 });
+    this.slab.castShadow = false;
+    this.root.add(this.slab);
+  }
+  draw() {
+    const h = num(this.o.height ?? this.o.z ?? this.o.y, 0);
+    const s = num(this.o.size, 4 * S.size);
+    if (S.flat) {
+      this.slab.position.set((S.box.x[0] + S.box.x[1]) / 2, h - 10 * S.size, -30);
+      this.slab.scale.set(20 * S.size, 20 * S.size, 1);
+    } else {
+      this.slab.position.set(S.target[0], S.target[1], h - 0.012 * S.size);
+      this.slab.scale.set(s, s, 0.02 * S.size);
+    }
+    const c = new THREE.Color(this.tint).lerp(new THREE.Color(S.look.bg), 0.68);
+    paint(this.slab, `#${c.getHexString()}`, this.clear);
+  }
+}
+export const ground = (o: Any) => new Floor(o);
+export function label(text: Live<unknown>, at: Pt, o: Any) {
+  const t = new Point(at, { size: 0, color: "ink", ...o, label: undefined });
+  t.ball.scale.setScalar(0);
+  t.draw = () => void (t.ball.visible = false);
+  t.tags.push(new Label(text, () => t.value, { color: () => t.tint, owner: t, dy: num(o.dy, 0), dx: num(o.dx, 0), cls: o.big ? "big" : "" }));
+  return t;
+}
+/** Several things that show and hide together. */
+export function group(list: Thing[]) {
+  const real = list.flat().filter((x): x is Thing => x instanceof Thing);
+  return {
+    list: real,
+    hide: () => (real.forEach((t) => t.hide()), undefined),
+    show: () => (real.forEach((t) => t.show()), undefined),
+    remove: () => real.forEach((t) => t.remove()),
+  };
+}
+/** Any three.js object, for what isn't here. */
+export function add(object: THREE.Object3D) {
+  if (!object || !(object as THREE.Object3D).isObject3D) {
+    warn("add() takes a three.js object, like add(new THREE.Mesh(...)).");
+    throw new SimError("add() takes a three.js object, like add(new THREE.Mesh(...)).");
+  }
+  class Own extends Thing {
+    get value() {
+      return object.position.toArray() as P3;
+    }
+    draw() {}
+  }
+  const t = new Own();
+  t.root.add(object);
+  return t;
+}
