@@ -102,6 +102,44 @@ const CHAPTERS = [
     await d.click(d.page.locator('button[title^="Turn it into"]'), 1600);
     await d.point(d.page.locator('button[title="Save this board to your notes"]'));
   }],
+  ["Live simulations", "", async (d) => {
+    const sim = d.page.frameLocator(".sim-frame");
+    await d.track("Algebra");
+    await d.click(d.page.getByText("Week 3"), 600);
+    await d.page.keyboard.press("Control+j");
+    await d.wait(500);
+    await d.cap("Simulate builds a topic you can play with", "Type any topic, and press Build it", "Some ideas are easier to see than to read. Press Simulate, type a topic, and the agent builds it as a live simulation.");
+    await d.click(d.page.locator(".agent button", { hasText: "Simulate" }).first(), 1200);
+    await d.click(d.page.locator(".sim-start input"), 200);
+    await d.type("A matrix times a vector");
+    await d.click(d.button("Build it"), 600);
+    await d.page.locator(".sim-frame").waitFor({ timeout: 20000 });
+    await d.hush();
+    await d.wait(800);
+    await d.cap("It plays beside the agent", "This is a sample. The arrows go through the steps.", "It plays beside the agent. Go through the steps, and each one tells you what happens, and why. This one is a sample.");
+    for (const ms of [500, 3000, 3000]) await d.click(sim.locator("#steps .next"), ms);
+    await d.cap("Drag to turn it, and change the numbers", "", "Drag to turn it, scroll to zoom, and change the numbers.");
+    await d.turn(d.page.locator(".sim-frame"));
+    await d.wait(1200);
+    await d.high(true);
+    await d.cap("Ask for a change in your own words", "Or save it as one file for a friend", "To change it, say what you want in your own words. You can also save it as one file, that opens in any browser.");
+    await d.click(d.page.locator(".sim-ask textarea"), 200);
+    await d.type("add a second vector");
+    await d.point(d.button("Change this one"), 700);
+    await d.high(false);
+    await d.point(d.page.locator('.sim-stage button[title^="Save it as one file"]'), 900);
+    await d.hush();
+    await d.click(d.page.locator('.sim-stage button[title="Close"]'), 400);
+    await d.page.keyboard.press("Control+j");
+    await d.nav("Labs");
+    await d.cap("Labs has 16 simulations ready to play", "They need no internet and no agent", "Labs has sixteen more, ready to play, for maths, mechanics, electricity, drawing, and machine learning. They need no internet, and no agent.");
+    await d.show(d.page.getByText("Ready to play"), 1500);
+    await d.click(d.page.locator(".sim-card", { hasText: "slope" }), 3500);
+    await d.hush();
+    await d.click(d.page.locator('.sim-stage button[title="Close"]'), 500);
+    await d.cap("Or have the agent make a short video", "It needs a free program, installed once", "The agent can also make a short animated video of a topic. That needs a free program, which you install once.");
+    await d.point(d.button("Make a video instead"), 1200);
+  }],
   ["Voice and Gemini", "", async (d) => {
     await d.track("Algebra");
     await d.click(d.page.getByText("Week 3"), 500);
@@ -362,10 +400,14 @@ const CHAPTERS = [
     await d.click(d.button(/^Matrix$/), 1500);
     await d.cap("Below it is a graph plotter", "", "Below it, there's a graph plotter.");
     await d.show(d.page.getByText("Graph plotter"), 1500);
-    await d.cap("Labs has simulations for circuits, forces and 3D shapes", "", "Labs has simulations for circuits, forces, and 3D shapes. It suggests more for your courses, and you can add your own.");
+    await d.cap("Labs also has tools made by others", "For circuits, forces, 3D shapes and graphs", "Labs also has tools made by others, for circuits, forces, 3D shapes, and graphs. It suggests more for your courses, and you can add your own.");
     await d.nav("Labs");
-    await d.wait(1800);
-    await d.click(d.page.getByText("3D surface plotter"), 2000);
+    await d.show(d.page.getByText("Ready-made labs"), 1800);
+    await d.hush();
+    await d.cap("Every lab has a tutorial", "Tick off the steps, then try the experiments", "Every lab has a tutorial. Tick off the first steps, then try the experiments, and check what you should see.");
+    await d.click(d.page.locator(".lab-card", { hasText: "3D surface plotter" }).locator("button", { hasText: "Tutorial" }), 1800);
+    await d.click(d.page.locator(".lab-guide input[type=checkbox]"), 900);
+    await d.click(d.button("Show what you should see"), 1500);
     await d.nav("Skills");
     await d.cap("Skills teach the agent how to work with you", "Such as giving hints instead of answers", "Skills teach the agent how to work with you. For example, one makes it give hints instead of answers.");
     await d.cap("Discover finds more. Add my own takes a link or a file.", "", "Find more under Discover, or add your own from a link or a file.");
@@ -463,6 +505,8 @@ function director(page, name, misses, voice, spoken) {
     open: async (l) => { if (d.shared) await l.setInputFiles(await d.shared); await wait(1200); },
     fill: (l, t) => attempt(l, async (x, y) => { await page.mouse.click(x, y); await page.keyboard.type(t, { delay: 45 }); await wait(400); }),
     drag: async (x1, y1, x2, y2) => { await move(x1, y1); await page.mouse.move(x1, y1); await page.mouse.down(); await page.mouse.move(x2, y2, { steps: 25 }); await page.mouse.up(); },
+    /** Drag inside a 3D picture, so that it turns. */
+    turn: async (l) => { const r = await l.boundingBox(); await d.drag(r.x + r.width * 0.35, r.y + r.height * 0.3, r.x + r.width * 0.55, r.y + r.height * 0.34); },
     draw: async (strokes) => {
       const r = await page.locator(".ink-canvas").boundingBox();
       for (const s of strokes) {

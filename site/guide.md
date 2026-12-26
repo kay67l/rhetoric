@@ -63,6 +63,19 @@ Press **Board** at the top of the agent panel, then **Explain what I'm reading o
 
 When the board opens beside a PDF, the PDF shrinks so you still see the whole page. Drag the edge between them to change the width.
 
+### Live simulations
+Press **Simulate** at the top of the agent panel, type a topic such as "A matrix times a vector", and press **Build it**. The agent writes a simulation and it plays between your page and the agent, in 3D when the idea has depth and in 2D when it is flat. **Simulate this page**, at the bottom of the panel, makes one about the page you have open.
+
+- Drag to turn it, scroll to zoom, and move the sliders. The arrows under the picture go through the steps, and each one says what happens and why.
+- To change it, type what you want in the bar below it, such as "add air drag", and press **Change this one**.
+- The buttons at the top show the code, save the simulation as one file that opens in any browser, or hide your page to make room.
+- If it stops with an error, press **Ask the agent to fix it**.
+
+Under **Ready to play** there are 16 simulations for maths, mechanics, electricity, technical drawing and machine learning. They need no internet and no agent.
+
+### Videos of a topic
+In **Labs**, press **Make a video instead**, or press the film button on a simulation. The agent makes a short animated film with a free program called Manim, and Rhetoric tells you when it's ready to watch. You have to install Manim once, and the tutorial there shows how. A film takes a few minutes to make, so try a simulation first.
+
 ### Talk to it
 Press **Turn on voice** once. It downloads about 140 MB. After that:
 
@@ -214,13 +227,17 @@ Switch to **Graph** for a flat map of how notes link, like the one in Obsidian. 
 **Toolkit** has a scientific calculator with tabs for equations, calculus, matrices, statistics and unit conversion. It understands units, such as `5 kN / 2 m^2 to kPa`, and complex numbers. Below it is a graph plotter. Type one function of x per line, then drag to move and scroll to zoom.
 
 ### Labs
-**Labs** has simulations for circuits, forces, 3D shapes and graphs. The 3D surface plotter works offline. The others need the internet. Rhetoric also suggests more labs for your courses. Press **Add to my Labs** to keep one, or **Not for me** to hide it. **Add a lab** saves any web page as a lab.
+**Labs** starts with the simulations: type a topic for the agent to build, or open one that is ready to play.
+
+Below them are labs made by others, for circuits, forces, 3D shapes, graphs and more. The 3D surface plotter works offline, and most of the others need the internet. Press **Tutorial** on a lab to see the first steps, everything it can do, and things to try. Tick them off as you go. For a lab you added yourself, the agent can write a tutorial.
+
+Rhetoric also suggests more labs for your courses. Press **Add** to keep one, or **Not for me** to hide it. **Add a lab** saves any web page as a lab.
 
 ### Skills
 A skill teaches the agent a way of working, such as giving hints instead of answers. Open **Skills**:
 
 - **My library** lists the skills you have. Press **Use now** to try one.
-- **Discover** has ready-made study skills and searches GitHub for more.
+- **Discover** has ready-made study skills and searches GitHub for more. One of them, **teach-like-the-best**, has the agent start with a small case you can see, let you guess, and give a reason for every step.
 - **Add my own** takes a link or a file, or lets you write one.
 
 Read a skill from the internet before you use it, because the agent follows what it says.
