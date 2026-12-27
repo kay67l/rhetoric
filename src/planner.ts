@@ -283,7 +283,7 @@ export async function planDay(tracks: Track[], energy: Energy, now = new Date())
 
   const count = (k: string) => dueNow.filter((d) => d.kind === k).length;
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  if (dueNow.length) ideas.push({ title: "Review what is due", why: [count("card") && plural(count("card"), "flashcard"), count("question") && plural(count("question"), "question"), count("mistake") && plural(count("mistake"), "mistake")].filter(Boolean).join(", "), mins: Math.min(mins, 25) });
+  if (dueNow.length) ideas.push({ title: "Review what is due", why: [count("topic") && plural(count("topic"), "short quiz").replace("quizs", "quizzes"), count("card") && plural(count("card"), "flashcard"), count("question") && plural(count("question"), "question"), count("mistake") && plural(count("mistake"), "mistake")].filter(Boolean).join(", "), mins: Math.min(mins, 25) });
   const exams = saved.filter((i) => i.kind === "exam" && daysUntil(i.date) >= 0 && daysUntil(i.date) <= 21).sort((a, b) => a.date.localeCompare(b.date));
   for (const e of exams.slice(0, 2)) {
     const n = daysUntil(e.date);

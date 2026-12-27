@@ -2,12 +2,14 @@ import { api, type Track } from "./api";
 import { loadBanks, realQuestions, type BankQuestion } from "./banks";
 import { addDays, loadReviews, today } from "./study";
 import { loadMistakeReviews, loadMistakes, mistakeNext } from "./mistakes";
+import { topicsDue, type TopicDue } from "./topics";
 
 /** When things come back for review.
  *  - flashcards: their spaced-repetition date
  *  - questions: attempted/review → the day after the last attempt; solved → the next day
  *    (second clean solve); mastered → a refresher 30 days later
- *  - mistakes: 1, 3, 7 and 21 days after they were made (see mistakes.ts) */
+ *  - mistakes: 1, 3, 7 and 21 days after they were made (see mistakes.ts)
+ *  - finished topics on the path: a short quiz after 2, 7, 21, 60 and 120 days (see topics.ts) */
 
 export function questionNext(q: BankQuestion): string | null {
   const last = q.fields["last-attempt"];
@@ -26,21 +28,23 @@ export function questionNext(q: BankQuestion): string | null {
 }
 
 export interface PlanItem {
-  kind: "card" | "question" | "mistake";
+  kind: "card" | "question" | "mistake" | "topic";
   due: string;
   label: string;
   track?: Track;
+  topic?: TopicDue;
 }
 
 export async function loadPlan(tracks: Track[]): Promise<PlanItem[]> {
   const items: PlanItem[] = [];
   const trackFor = (rel: string) => [...tracks].sort((a, b) => b.rel.length - a.rel.length).find((t) => t.rel === "" || rel.startsWith(`${t.rel}/`));
-  const [cards, reviews, banks, mistakes, mr] = await Promise.all([
+  const [cards, reviews, banks, mistakes, mr, topics] = await Promise.all([
     api.cards(tracks.map((t) => t.rel)).catch(() => []),
     loadReviews(),
     Promise.all(tracks.map(async (t) => ({ t, qs: (await loadBanks(t)).flatMap(realQuestions) }))),
     loadMistakes(tracks),
     loadMistakeReviews(),
+    Promise.all(tracks.map((t) => topicsDue(t).catch(() => []))),
   ]);
   for (const c of cards) {
     const r = reviews[c.id];
@@ -56,11 +60,12 @@ export async function loadPlan(tracks: Track[]): Promise<PlanItem[]> {
     const d = mistakeNext(m, mr);
     if (d) items.push({ kind: "mistake", due: d, label: m.question.replace(/\[\[|\]\]/g, ""), track: m.track });
   }
+  for (const d of topics.flat()) items.push({ kind: "topic", due: d.due, label: d.step.title, track: d.track, topic: d });
   return items;
 }
 
 export function dueSummary(items: PlanItem[], day = today()) {
   const due = items.filter((i) => i.due <= day);
   const n = (k: PlanItem["kind"]) => due.filter((i) => i.kind === k).length;
-  return { total: due.length, cards: n("card"), questions: n("question"), mistakes: n("mistake") };
+  return { total: due.length, cards: n("card"), questions: n("question"), mistakes: n("mistake"), topics: n("topic") };
 }

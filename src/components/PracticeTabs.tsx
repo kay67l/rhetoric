@@ -7,6 +7,7 @@ import { api, inTauri, type Card, type Track } from "../api";
 import { loadBanks, realQuestions, type BankQuestion } from "../banks";
 import { addDays, isDue, isNew, loadReviews, saveReviews, today, type Reviews } from "../study";
 import { loadPlan, type PlanItem } from "../reviewPlan";
+import { quizAgain } from "../topics";
 import { ERROR_LOG, MISTAKE_STEPS, loadMissedCards, loadMistakeReviews, loadMistakes, loadQuizzes, logRowIsAbout, mistakeNext, saveMistakeReviews, type Mistake, type MissedCard, type MistakeReviews, type Quiz } from "../mistakes";
 import { ON_BOARD, openBoard } from "../board";
 import Md from "./Md";
@@ -329,8 +330,8 @@ function WeekPlan({ tracks, refreshKey }: { tracks: Track[]; refreshKey: number 
   const days = Array.from({ length: 7 }, (_, i) => addDays(day0, i));
   const on = (d: string, i: number) => items.filter((x) => (i === 0 ? x.due <= d : x.due === d));
   const sel = pick ?? day0;
-  const selItems = on(sel, days.indexOf(sel));
-  const KIND = { card: "flashcard", question: "question", mistake: "mistake" } as const;
+  const selItems = on(sel, days.indexOf(sel)).sort((a, b) => Number(b.kind === "topic") - Number(a.kind === "topic"));
+  const KIND = { card: "flashcard", question: "question", mistake: "mistake", topic: "finished topic" } as const;
   return (
     <div className="week-plan">
       <div className="wp-days">
@@ -346,6 +347,7 @@ function WeekPlan({ tracks, refreshKey }: { tracks: Track[]; refreshKey: number 
                 {n("card") > 0 && <i className="k-card" style={{ flex: n("card") }} />}
                 {n("question") > 0 && <i className="k-question" style={{ flex: n("question") }} />}
                 {n("mistake") > 0 && <i className="k-mistake" style={{ flex: n("mistake") }} />}
+                {n("topic") > 0 && <i className="k-topic" style={{ flex: n("topic") }} />}
               </span>
             </button>
           );
@@ -355,6 +357,7 @@ function WeekPlan({ tracks, refreshKey }: { tracks: Track[]; refreshKey: number 
         <span><i className="k-card" /> flashcards</span>
         <span><i className="k-question" /> questions</span>
         <span><i className="k-mistake" /> mistakes</span>
+        <span title="Topics you marked as done on a path. They come back as a short quiz after 2, 7, 21, 60 and 120 days"><i className="k-topic" /> finished topics</span>
       </div>
       {selItems.length > 0 && (
         <div className="list wp-list">
@@ -363,6 +366,11 @@ function WeekPlan({ tracks, refreshKey }: { tracks: Track[]; refreshKey: number 
               <i className={`wp-dot k-${x.kind}`} />
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.label}</span>
               <span className="meta">{KIND[x.kind]}{x.track ? ` · ${x.track.name}` : ""}{x.due < day0 ? " · overdue" : ""}</span>
+              {x.topic && x.due <= day0 && (
+                <button className="btn small" onClick={() => quizAgain(x.topic!)} title="Four questions, written by your agent">
+                  Short quiz
+                </button>
+              )}
             </div>
           ))}
           {selItems.length > 12 && <div className="saved" style={{ padding: "6px 12px" }}>and {selItems.length - 12} more</div>}

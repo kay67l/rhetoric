@@ -4,6 +4,17 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.12.0
+
+- **A tutorial for every topic on your path.** Click a topic on the **Path** tab and press **Start the tutorial**. Rhetoric finds the topic in your own books, and your agent writes a short tutorial from those pages: what it is for, a small case you can see, a guess, the rule, a worked example with the reason for each step, where people slip, and three questions. You read the first page while the next ones are still being written.
+- **Live simulations inside the tutorial.** They play right in the page, and answers stay hidden until you have guessed.
+- **Not clear yet?** Under every page you can ask for another explanation, one more example, or anything else. The answer becomes a new page, right after the one you are reading. You can also save the whole tutorial as a note.
+- **See what is strong and what is shaky.** Every topic on your path shows **Strong**, **Getting there** or **Shaky**, counted from your quizzes, question banks, tutorials and mistakes. Click a topic to see why.
+- **Finished topics come back.** A topic you mark as done returns as a short quiz after 2 days, then 7, 21, 60 and 120, as long as you still know it. At most two a day for each Track. You find them on the path and in **Practice**, **Review**, and nothing starts until you press it.
+- **Explain it back**, on every topic. Teach it to your agent by voice or by typing. What you left out or got wrong shows on the topic, and **Teach me this** adds a page about just that.
+- Bold words with maths in them show properly in a simulation's explanation.
+- The **Board** and **Simulation** buttons are easy to read on a white board in a dark theme.
+
 ## 0.11.0
 
 - **Live simulations, built by your agent.** Press **Simulate** above the agent, or type a topic in **Labs**: a matrix times a vector, a block on a slope, a circuit. Your agent writes it, and it plays in a window beside the agent as soon as it is saved, in 3D when the idea has depth and in 2D when it is flat. Turn it, drag the arrows, move the sliders and step through the explanation. If something is wrong, your agent is told which line and puts it right.

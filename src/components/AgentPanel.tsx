@@ -15,6 +15,7 @@ import { COACH_OFF, COACH_ON, setCoach, wantsCoach } from "../coach";
 import { NOW_FILE, agentHint } from "../viewing";
 import { BOARD_DIR } from "../board";
 import { SIM_DIR, startSim, writeHowTo } from "../sims";
+import { TUTORIAL_DIR } from "../tutorial";
 import { isWindows, shq } from "../platform";
 import { DRAFT_FILE } from "../planner";
 import { startQuiz, useQuizRun } from "../quizRun";
@@ -217,7 +218,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     // let Claude see what's open in the app (.rhetoric/now-viewing.md)
     if (agent.id === "claude" && !c.includes("--append-system-prompt")) c += ` --add-dir ${sq(`${vaultPath}/.rhetoric`)} --append-system-prompt ${sq(agentHint(vaultPath, wantsCoach()))}`;
     // Board steps, quizzes, checks and schedule drafts are saved without asking each time (only those places).
-    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, `${SIM_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md"].map((p) => `Edit(/${vaultPath}/${p})`).join(","))}`;
+    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, `${SIM_DIR}/**`, `${TUTORIAL_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md"].map((p) => `Edit(/${vaultPath}/${p})`).join(","))}`;
     // OpenCode reads the same notes through an extra instructions file.
     if (isOpenCode && !c.includes("OPENCODE_CONFIG_CONTENT")) {
       const cfg = sq(

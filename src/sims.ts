@@ -131,6 +131,15 @@ const TOPICS: [RegExp, string[]][] = [
   [/environ|climate|energy|earth/i, ["The greenhouse effect with rays and gases", "The water cycle", "How a wind turbine's power grows with wind speed"]],
 ];
 const COMMON = ["A matrix times a vector", "Forces on a block that slides down a slope", "Current in series and parallel circuits", "The unit circle and sin, cos and tan"];
+/** Which of the subjects with ready-made simulations a topic belongs to; "" when it is another one. */
+export function subjectOf(t: Track | undefined, topic: string): string {
+  const said = `${topic} ${t?.name ?? ""} ${t?.id ?? ""}`;
+  if (/draw(ing|ings)|draft|\bcad\b|projection|isometric/i.test(said)) return "Drawing";
+  if (/electr|circuit|capacit|induct|resistor|kirchhoff|voltage/i.test(said)) return "Electricity";
+  if (/mechan|statics|dynamics|friction|momentum|newton/i.test(said)) return "Mechanics";
+  if (/math|algebra|matri|vector|calcul|geometr|trig|equation|statistic|probab/i.test(said)) return "Maths";
+  return "";
+}
 /** Topics to start from, for this Track. */
 export function topicsFor(t?: Track): string[] {
   const hit = t && TOPICS.find(([r]) => r.test(`${t.name} ${t.id}`));

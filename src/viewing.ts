@@ -14,6 +14,7 @@ export interface Viewing {
   pageText?: string; // text of the visible PDF page
   selection?: string;
   question?: string; // practice question or flashcard on screen
+  tutorial?: string; // the page of a topic's tutorial that is being read
 }
 
 export const NOW_FILE = ".rhetoric/now-viewing.md";
@@ -23,7 +24,7 @@ let timer: number | undefined;
 let lastWritten = "";
 
 export function setViewing(p: Partial<Viewing>) {
-  if (p.rel !== undefined && p.rel !== cur.rel) cur = { rel: p.rel, question: p.rel ? undefined : (p.question ?? cur.question) }; // new file: forget page/selection
+  if (p.rel !== undefined && p.rel !== cur.rel) cur = { rel: p.rel, question: p.rel ? undefined : (p.question ?? cur.question), tutorial: p.rel ? undefined : cur.tutorial }; // new file: forget page/selection
   else cur = { ...cur, ...p };
   window.clearTimeout(timer);
   timer = window.setTimeout(write, 500);
@@ -36,7 +37,8 @@ function clip(s: string, n: number) {
 function render(v: Viewing): string {
   const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const out = [`# What is open in Rhetoric right now`, ``, `Updated ${t}. Paths are relative to the vault root.`, ``];
-  if (!v.rel && !v.question) out.push("No file is open (the user is on a dashboard or Track page).");
+  if (v.tutorial) out.push(`- The user is reading a page of a tutorial you wrote for them: \`${v.tutorial}\`. "This page" means that file.`);
+  else if (!v.rel && !v.question) out.push("No file is open (the user is on a dashboard or Track page).");
   else if (v.rel) {
     out.push(`- File: \`${v.rel}\``);
     if (v.pdfPage) out.push(`- PDF page on screen: ${v.pdfPage}${v.pdfPages ? ` of ${v.pdfPages}` : ""}`);

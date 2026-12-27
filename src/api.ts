@@ -44,6 +44,13 @@ export interface Graph {
   edges: [string, string][];
 }
 
+/** One page of a topic's tutorial, written by the agent. */
+export interface TutorialPage {
+  file: string;
+  text: string;
+  saved: number;
+}
+
 export interface Entry {
   name: string;
   rel: string;
@@ -160,6 +167,9 @@ export const api = {
   clearBoard: () => invoke<void>("clear_board"),
   /** Simulations the agent wrote, the newest first. */
   listSims: () => invoke<SimFile[]>("list_sims"),
+  tutorialPages: (track: string, topic: string) => invoke<TutorialPage[]>("tutorial_pages", { track, topic }),
+  listTutorials: (track: string) => invoke<{ id: string; pages: number }[]>("list_tutorials", { track }),
+  deleteTutorial: (track: string, topic: string) => invoke<void>("delete_tutorial", { track, topic }),
   deleteSim: (file: string) => invoke<void>("delete_sim", { file }),
   voiceStatus: () => invoke<{ ready: boolean; path: string }>("voice_status"),
   voiceDownload: () => invoke<void>("voice_download"),

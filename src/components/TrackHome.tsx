@@ -158,7 +158,10 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
 
       {tab === "ink" && <Ink key={track.id} track={track} refreshKey={refreshKey} onAsk={onAsk} />}
       {tab === "path" && <PathView
+          key={track.id}
           track={track}
+          tracks={tracks}
+          vaultPath={vaultPath}
           refreshKey={refreshKey}
           onOpen={onOpen}
           onAsk={(p) => onAsk(p, track)}

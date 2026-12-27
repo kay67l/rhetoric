@@ -65,6 +65,9 @@ function splitFrontmatter(text: string): { body: string; properties: [string, st
   return { body: text.slice(m[0].length), properties };
 }
 
+/** "**What:** ..." and "**Why:** ..." are two lines, also when the agent leaves no empty line between them. */
+export const ownLines = (text: string) => text.replace(/([^\n])[ \t]*\n(?=[ \t]*\*\*(?:what|why|check)\b[^*\n]{0,20}\*\*)/gi, "$1  \n");
+
 export function renderMarkdown(text: string): Rendered {
   const { body, properties } = splitFrontmatter(text);
   // Each top-level block carries the source line it starts on, so a note can be

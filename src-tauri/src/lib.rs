@@ -1,5 +1,6 @@
 mod board;
 mod sims;
+mod tutorials;
 mod history;
 mod voice;
 mod index;
@@ -213,6 +214,21 @@ fn read_board(state: State<AppState>) -> Res<String> {
 fn clear_board(state: State<AppState>) -> Res<()> {
     board::clear(&state.root()?).map_err(err)
 }
+#[tauri::command]
+fn tutorial_pages(state: State<AppState>, track: String, topic: String) -> Res<Vec<tutorials::Page>> {
+    tutorials::pages(&state.root()?, &track, &topic).map_err(err)
+}
+
+#[tauri::command]
+fn list_tutorials(state: State<AppState>, track: String) -> Res<Vec<tutorials::Topic>> {
+    tutorials::list(&state.root()?, &track).map_err(err)
+}
+
+#[tauri::command]
+fn delete_tutorial(state: State<AppState>, track: String, topic: String) -> Res<()> {
+    tutorials::delete(&state.root()?, &track, &topic).map_err(err)
+}
+
 #[tauri::command]
 fn list_sims(state: State<AppState>) -> Res<Vec<sims::Sim>> {
     Ok(sims::list(&state.root()?))
@@ -812,6 +828,9 @@ pub fn run() {
             read_board,
             clear_board,
             list_sims,
+            tutorial_pages,
+            list_tutorials,
+            delete_tutorial,
             delete_sim,
             write_text,
             history,

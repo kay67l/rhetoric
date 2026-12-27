@@ -128,8 +128,8 @@ export interface Readiness {
   byMarks: boolean;
 }
 
-const WORTH: Record<Status, number> = { mastered: 1, solved: 0.75, attempted: 0.35, review: 0.25, unsolved: 0 };
-const POINTS: Record<Verdict, number> = { right: 1, partly: 0.5, wrong: 0 };
+export const WORTH: Record<Status, number> = { mastered: 1, solved: 0.75, attempted: 0.35, review: 0.25, unsolved: 0 };
+export const POINTS: Record<Verdict, number> = { right: 1, partly: 0.5, wrong: 0 };
 const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
 /** "02-matrices", "Matrices" and "Quiz: matrices" are about the same thing. */
 export const sameTopic = (a: string, b: string) => {

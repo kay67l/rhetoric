@@ -1519,3 +1519,94 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .board-mode .skill-actions, .board-mode .skill-head { flex-wrap: wrap; }
 .sugg > * { min-width: 0; }
 .sugg p { overflow-wrap: anywhere; }
+/* the board has its own colours, whatever the theme */
+.agent-board .stage-tabs { border-color: var(--b-line); }
+.agent-board .stage-tabs button { background: transparent; color: var(--b-ink); }
+.agent-board .stage-tabs button + button { border-left-color: var(--b-line); }
+.agent-board .stage-tabs button.on { background: var(--b-hl); color: var(--b-on-hl); }
+
+/* The tutorial of a topic on the path: a page to read, so the rest of the Track steps aside */
+.page-wrap:has(> .tutorial) > :is(.hero, .tabs) { display: none; }
+.page-wrap:has(> .tutorial) { padding-top: 20px; }
+.tutorial { container-type: inline-size; width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 20px; }
+.tut-head { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.tut-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--muted); font-weight: 600; }
+.tut-dots { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.tut-dots button { width: 26px; height: 16px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.tut-dots button::before { content: ""; width: 100%; height: 5px; border-radius: 3px; background: var(--line); transition: background .15s; }
+.tut-dots button.extra { width: 14px; }
+.tut-dots button:hover::before { background: var(--muted); }
+.tut-dots button.read::before { background: color-mix(in srgb, var(--track, var(--accent)) 45%, var(--line)); }
+.tut-dots button.on::before { background: var(--track, var(--accent)); height: 7px; }
+.tut-coming { width: 26px; height: 5px; border-radius: 3px; background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 8px); opacity: .5; }
+.tut-dots .saved { margin-left: 8px; }
+.tut-page { display: flex; flex-direction: column; gap: 16px; min-height: 240px; }
+.prose.tut-prose { max-width: none; margin: 0; padding: 0; font-size: 17px; line-height: 1.65; }
+.tut-prose > :first-child { margin-top: 0; }
+.tut-prose > :last-child { margin-bottom: 0; }
+.tut-prose h1 { font-size: 30px; line-height: 1.2; }
+.tut-prose h2 { font-size: 23px; }
+.tut-prose svg:not(.katex svg) { display: block; max-width: 100%; height: auto; margin: 14px auto; }
+.tut-prose .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+.tut-guess { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 18px; border-radius: 12px; background: var(--select); }
+.tut-guess .tut-prose { width: 100%; font-size: 16px; }
+.tut-guess .tut-prose h3 { font-size: 15px; margin: 0 0 6px; }
+.tut-guess textarea { width: 100%; resize: vertical; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; font-size: 15px; }
+.tut-mine { margin: 0; font-size: 15px; color: var(--muted); }
+.tut-guess.open .tut-prose + .tut-prose, .tut-guess.open .tut-mine + .tut-prose { border-top: 1px solid var(--line); padding-top: 12px; }
+.tut-marks { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tut-marks .btn.on { border-color: var(--accent); background: var(--panel); }
+.tut-sim { margin: 0; display: flex; flex-direction: column; height: 460px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
+.tut-sim .sim-frame { min-height: 0; }
+.tut-guess .tut-sim { width: 100%; }
+.tut-sim figcaption { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.tut-sim figcaption span { flex: 1; min-width: 0; }
+.tut-sim.none { height: auto; flex-direction: row; align-items: center; gap: 10px; padding: 14px 16px; color: var(--muted); font-size: 14px; }
+.tut-sim.full { position: fixed; inset: 0; z-index: 70; height: auto; border: 0; border-radius: 0; }
+.tut-writing { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px; background: var(--select); font-size: 14px; }
+.tut-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+.tut-help { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.tut-next-soon { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--muted); }
+.tut-ask { display: flex; gap: 8px; align-items: center; }
+.tut-ask input { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; font-size: 14.5px; }
+.tut-end { padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.tut-end h3 { margin: 0 0 10px; font-size: 17px; }
+.tut-end p { margin: 0 0 12px; }
+.tut-end-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tut-end-row .saved { display: inline-flex; align-items: center; gap: 6px; }
+.tut-wait { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 90px 20px; }
+.tut-wait h3 { margin: 0; font-size: 19px; }
+.tut-wait p { margin: 0; max-width: 52ch; color: var(--muted); line-height: 1.55; }
+/* Runs a simulation where nobody sees it; it has to be inside the window, or browsers stop drawing it. */
+.sim-tryout { position: fixed; right: 0; bottom: 0; width: 640px; height: 420px; display: flex; opacity: .01; pointer-events: none; z-index: -1; }
+
+/* What is strong and what is shaky */
+.topic-level { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-style: normal; color: var(--muted); white-space: nowrap; }
+.topic-level::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
+.topic-level.coming::before { background: var(--warn); }
+.topic-level.weak::before { background: var(--bad); }
+.path-levels { display: inline-flex; gap: 12px; margin-left: 8px; }
+.path-detail > * { flex: none; }
+.path-detail .prose.compact { max-width: none; margin: 0; width: 100%; }
+.path-node small { display: flex; justify-content: space-between; gap: 6px; min-width: 0; }
+.path-node small span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path-node .topic-level { font-size: 11px; margin-left: auto; }
+.path-node .topic-level::before { width: 7px; height: 7px; }
+.pn-back { position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; }
+.path-back { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 10px; background: var(--select); font-size: 13.5px; }
+.path-learn { justify-content: flex-start; gap: 11px; padding: 10px 14px; height: auto; text-align: left; }
+.path-learn span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.path-learn svg { flex: none; }
+.path-learn b { font-size: 14.5px; }
+.path-learn small { font-size: 12px; opacity: .85; font-weight: 400; white-space: normal; }
+.path-again { justify-content: flex-start; }
+.path-known { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 13px; }
+.path-known p { margin: 0; color: var(--muted); line-height: 1.45; }
+.path-gaps { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 12%, var(--panel)); font-size: 13px; }
+.path-gaps > b { display: flex; align-items: center; gap: 6px; }
+.path-gaps > div { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.path-gaps .prose.compact { font-size: 13px; line-height: 1.45; }
+.k-topic { background: var(--good); }
+.path-gaps > .linkish { align-self: flex-start; }
+@container (max-width: 720px) { .tut-foot .tut-help { order: 3; flex: 1 0 100%; } }
+@container (max-width: 600px) { .tut-sim:not(.none, .full) { height: 540px; } .prose.tut-prose { font-size: 16px; } .tut-prose h1 { font-size: 25px; } }

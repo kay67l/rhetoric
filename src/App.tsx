@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, ArrowRight, BookOpen, Bot, Columns2, History as HistoryIcon, Menu, Pencil, Play, Search, Share2, X } from "lucide-react";
-import { api, isMarkdown, prefixOf, stem, trackOf, type Track, type VaultInfo } from "./api";
+import { api, isMarkdown, prefixOf, stem, trackOf, type SimFile, type Track, type VaultInfo } from "./api";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 import Sidebar from "./components/Sidebar";
 import Welcome from "./components/Welcome";
@@ -55,6 +55,8 @@ import Edge, { useWidth } from "./components/Edge";
 import { wantsBoard, withBoard } from "./board";
 import { nameFor, simPrompt, writeHowTo, type SimPick, type SimWish } from "./sims";
 import { useSims } from "./useSims";
+import { TUTORIAL_DIR, partOfTutorial } from "./tutorial";
+import SimTryout from "./components/SimTryout";
 import { isVideo, startVideo, videoPrompt, type VideoWish } from "./video";
 import type { Building } from "./components/SimStage";
 import { DEFAULT_LOOK, applyLook, loadBackground, type Look } from "./appearance";
@@ -173,11 +175,14 @@ export default function App() {
   // The agent saved a simulation: play it.
   const [simPick, setSimPick] = useState<SimPick>({});
   const [building, setBuilding] = useState<Building | null>(null);
+  const [tryout, setTryout] = useState<SimFile | null>(null);
   // Beside an agent and a simulation, a page that isn't being read only takes room.
   const [pageWish, setNoPage] = useState<boolean | null>(null);
   const noPage = pageWish ?? (agentOpen && view !== "page" && window.innerWidth < 1700);
   const sims = useSims(vault?.path ?? null, (agentOpen || stage === "sim" || view === "labs"), (s) => {
     if (sitting) return;
+    // one for a tutorial plays in its page; here it only runs once, out of sight, so that the agent hears how it went
+    if (s.file !== building?.file && partOfTutorial(s.file)) return setTryout(s);
     setSimPick({ file: s.file });
     setStage("sim");
     setBuilding((b) => (b && s.saved > b.since ? null : b));
@@ -345,10 +350,12 @@ export default function App() {
     const demo = (window as unknown as { __rhetoricDemo?: boolean }).__rhetoricDemo;
     if (demo && /^Mark my (quiz|mock exam)/.test(raw)) void import("./demo/quizDemo").then((m) => m.markDemoQuiz());
     if (demo && wantsBoard(raw)) void import("./demo/boardDemo").then((m) => m.playDemoBoard());
+    if (demo && raw.includes(TUTORIAL_DIR)) void import("./demo/tutorialDemo").then((m) => m.playDemoTutorial(raw));
     const text = withBoard(raw, vault?.path ?? "");
     if (t) setTrackId(t.id);
     setAgentOpen(true);
     if (demo && /^(Mark my|Write me a|Build me a|Change the) (quiz|mock exam|live simulation)/.test(raw)) return; // the preview has no agent to send it to
+    if (demo && raw.includes(TUTORIAL_DIR)) return;
     setInject((p) => ({ text, n: (p?.n ?? 0) + 1 }));
   };
 
@@ -838,6 +845,7 @@ export default function App() {
       <FloatingTimer />
       <Buddy />
       {toast && <div className="toast">{toast}</div>}
+      {tryout && <SimTryout key={`${tryout.file}@${tryout.saved}`} sim={tryout} onDone={() => setTryout(null)} />}
       {newVideo && !toast && (
         <div className="toast ask" role="status">
           Your video is ready: {stem(newVideo).replace(/\.\w+$/, "").replace(/-/g, " ")}

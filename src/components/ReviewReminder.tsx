@@ -14,7 +14,7 @@ export default function ReviewReminder({ tracks, onOpenReview }: { tracks: Track
       const s = dueSummary(await loadPlan(tracks));
       if (!alive || !s.total) return;
       localStorage.setItem("rhetoric.reminded", day);
-      const parts = [s.cards && `${s.cards} flashcard${s.cards > 1 ? "s" : ""}`, s.questions && `${s.questions} question${s.questions > 1 ? "s" : ""}`, s.mistakes && `${s.mistakes} mistake${s.mistakes > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+      const parts = [s.topics && `a short quiz on ${s.topics} finished topic${s.topics > 1 ? "s" : ""}`, s.cards && `${s.cards} flashcard${s.cards > 1 ? "s" : ""}`, s.questions && `${s.questions} question${s.questions > 1 ? "s" : ""}`, s.mistakes && `${s.mistakes} mistake${s.mistakes > 1 ? "s" : ""}`].filter(Boolean).join(", ");
       buddySay(`Review due today: ${parts}. Practice → Review.`, "wow", 12000);
       if (!document.hasFocus()) {
         try {

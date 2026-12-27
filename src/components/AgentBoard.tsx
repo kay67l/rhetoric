@@ -4,7 +4,7 @@ import { api, type Track } from "../api";
 import { ON_BOARD } from "../board";
 import { turnBoard, useBoardFace } from "../boardFace";
 import { drawDiagrams } from "../diagrams";
-import { renderMarkdown } from "../markdown";
+import { ownLines, renderMarkdown } from "../markdown";
 import ShareDialog from "./ShareDialog";
 import StageTabs from "./StageTabs";
 import { NOW_FILE } from "../viewing";
@@ -53,7 +53,7 @@ export default function AgentBoard({ text, vaultPath, track, onAsk, onClose, onS
     const old = prev.current.text;
     const grew = !!old && text.startsWith(old.slice(0, Math.max(0, old.length - 40)));
     const keep = grew ? prev.current.n : 0;
-    el.innerHTML = renderMarkdown(text).html;
+    el.innerHTML = renderMarkdown(ownLines(text)).html;
     const kids = [...el.children] as HTMLElement[];
     // Animate only what is new since the last read, so the board "writes" as the agent goes.
     let k = 0;

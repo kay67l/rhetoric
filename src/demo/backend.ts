@@ -9,7 +9,7 @@ import type { Card, Entry, FileRef, Graph, Hit, Track, TrackSettings, VaultInfo,
 import packed from "./vault.json";
 import { version } from "../../package.json";
 import { SKILL_TEMPLATES, skillFile } from "../skillTemplates";
-import { pathFile } from "../components/PathView";
+import { pathFile } from "../path";
 
 const ROOT = `/demo/${packed.name}`;
 const files = new Map<string, string>(Object.entries(packed.files as Record<string, string>));
@@ -245,6 +245,20 @@ export function installDemoBackend() {
             .filter((k) => /^\.rhetoric\/sims\/[^/]+\.js$/.test(k))
             .map((k) => ({ file: k.split("/").pop()!, title: /title\("([^"]+)"/.exec(files.get(k)!)?.[1] ?? k.split("/").pop()!, saved: mtimes.get(k) ?? 0 }))
             .sort((a, b) => b.saved - a.saved);
+        case "tutorial_pages":
+        case "list_tutorials":
+        case "delete_tutorial": {
+          const dir = `.rhetoric/tutorials/${a.track as string}/`;
+          const mine = [...files.keys()].filter((k) => k.startsWith(dir) && k.endsWith(".md")).sort((x, y) => x.localeCompare(y));
+          if (cmd === "list_tutorials") {
+            const ids = mine.map((k) => k.slice(dir.length).split("/")[0]);
+            return [...new Set(ids)].map((id) => ({ id, pages: ids.filter((x) => x === id).length }));
+          }
+          const pages = mine.filter((k) => k.startsWith(`${dir}${a.topic as string}/`));
+          if (cmd === "tutorial_pages") return pages.map((k) => ({ file: k.split("/").pop()!, text: files.get(k)!, saved: mtimes.get(k) ?? 0 }));
+          pages.forEach((k) => files.delete(k));
+          return null;
+        }
         case "delete_sim":
           files.delete(`.rhetoric/sims/${a.file as string}`);
           return null;

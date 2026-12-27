@@ -109,18 +109,18 @@ export function rich(raw: unknown): string {
   const s = String(raw ?? "");
   const old = made.get(s);
   if (old !== undefined) return old;
-  const html = s
-    .split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/)
-    .map((part) => {
-      const big = /^\$\$([\s\S]+)\$\$$/.exec(part);
-      const small = big ? null : /^\$([^$]+)\$$/.exec(part);
-      if (big || small) return katex.renderToString((big ?? small)![1], { displayMode: !!big, throwOnError: false, output: "html", strict: false });
-      return esc(part)
-        .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
-        .replace(/`([^`]+)`/g, "<code>$1</code>")
-        .replace(/\n/g, "<br>");
-    })
-    .join("");
+  // maths is taken out first, so that bold words may hold some
+  const maths: string[] = [];
+  const html = esc(
+    s.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (_, big, small) => {
+      maths.push(katex.renderToString(big ?? small, { displayMode: big !== undefined, throwOnError: false, output: "html", strict: false }));
+      return `\u0001${maths.length - 1}\u0001`;
+    }),
+  )
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\n/g, "<br>")
+    .replace(/\u0001(\d+)\u0001/g, (_, i) => maths[Number(i)]);
   if (made.size > 3000) made.clear();
   made.set(s, html);
   return html;
