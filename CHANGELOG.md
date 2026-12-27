@@ -12,7 +12,6 @@ a `## x.y.z` section before it is published.
 - Names and numbers no longer stand on top of each other, on arrows or on the axes, and nothing is cut off at the edge. When something would be outside the picture, the view gets larger by itself.
 - Curves are smooth at every size, formulas show properly when your agent writes them in a slightly wrong way, angles past half a turn are right, circles stay round, and arrows show in front of the shapes they belong to.
 - Simulations fit better in a small window.
-- The **Board** and **Simulation** buttons are easy to read in the Terminal theme.
 - Bit keeps quiet while you read a tutorial.
 
 ## 0.13.0
