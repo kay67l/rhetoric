@@ -209,7 +209,26 @@ Press **Sit a mock exam** on an exam's page, or **Mock exam** in a Track under *
 - **Look back** then asks what you were aiming for, what happened, why, and what you will change. **Put the change on my schedule** saves you a time for it. After a normal quiz, press **Look back at it for two minutes**.
 
 ### Path
-The **Path** tab on a Track is a flowchart of what to learn and in what order. Let the agent draft it, or add steps yourself with **Add step**. Click a step to mark it done, open its notes, or practise just that topic.
+The **Path** tab on a Track is a flowchart of what to learn and in what order. Let the agent draft it, or add steps yourself with **Add step**. Click a topic to start its tutorial, mark it done, open its notes, or practise just that topic.
+
+### A tutorial for a topic
+Click a topic on the **Path** and press **Start the tutorial**. The agent finds the topic in your own books and writes short pages: what it is for, something to see, a guess, the rule, a worked example, where people slip, and a few questions. You can read the first page while it writes the rest.
+
+- Answers stay hidden. Type a guess, press **Show the answer**, then **I had it** or **Not quite**.
+- Live simulations play in the page. **Larger** makes one fill the window.
+- If a page isn't clear, press **Explain it another way**, **One more example** or **Ask about this page**. The answer becomes a new page, right after the one you're reading.
+- The buttons at the top right save the whole tutorial as a note, or have a new one written.
+- **Write the rest** appears if the agent stopped before the last page.
+
+At the end you can take a quick quiz, make flashcards, explain the topic back, or mark it as done. Your place and your guesses are kept, so you can stop at any time.
+
+### Strong and shaky topics
+Each topic on the Path shows **Strong**, **Getting there** or **Shaky** once you have answered something about it. This is counted from your quizzes, questions, tutorials and mistakes. Click the topic to see why.
+
+Press **Explain it back** to teach the topic to your agent, by voice or by typing. What you left out shows on the topic, and **Teach me this** adds a page about just that.
+
+### Finished topics come back
+A topic you mark as done returns as a short quiz after 2 days, then after 7, 21, 60 and 120 days while you still know it. If a quiz goes badly, it comes back sooner. You get at most two a day for each Track. They are at the top of the Path and in **Practice**, under **Review**. Nothing starts until you press it.
 
 ### Focus timer
 **Focus timer** in the sidebar runs 25 minutes of work and then a 5 minute break. It stays on every screen. In **Toolkit** you can change the times, turn the sound off, or pop it out so it stays on top of other programs.

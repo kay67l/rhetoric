@@ -117,7 +117,7 @@ const CHAPTERS = [
     await d.hush();
     await d.wait(800);
     await d.cap("It plays beside the agent", "This is a sample. The arrows go through the steps.", "It plays beside the agent. Go through the steps, and each one tells you what happens, and why. This one is a sample.");
-    for (const ms of [500, 3000, 3000]) await d.click(sim.locator("#steps .next"), ms);
+    for (const ms of [3000, 3000, 3000]) await d.click(sim.locator("#steps .next"), ms);
     await d.cap("Drag to turn it, and change the numbers", "", "Drag to turn it, scroll to zoom, and change the numbers.");
     await d.turn(d.page.locator(".sim-frame"));
     await d.wait(1200);
@@ -139,6 +139,61 @@ const CHAPTERS = [
     await d.click(d.page.locator('.sim-stage button[title="Close"]'), 500);
     await d.cap("Or have the agent make a short video", "It needs a free program, installed once", "The agent can also make a short animated video of a topic. That needs a free program, which you install once.");
     await d.point(d.button("Make a video instead"), 1200);
+  }],
+  ["Path: a tutorial for every topic", "", async (d) => {
+    const sim = d.page.frameLocator(".tut-sim iframe");
+    await d.track("Algebra");
+    await d.cap("Path is a map of what to learn, in order", "Your agent can draft it for you", "On a Track, Path is a map of what to learn, in order. Your agent can draft it from your course, and you can add steps yourself.");
+    await d.click(d.button(/^\s*Path/), 1800);
+    await d.cap("Click a topic, then Start the tutorial", "", "Never seen a topic before? Click it, and press Start the tutorial.");
+    await d.click(d.page.getByText("Matrices and determinants"), 900);
+    await d.hush();
+    await d.click(d.button("Start the tutorial"), 900);
+    await d.cap("The agent writes short pages from your own books", "This one is a sample", "Your agent finds the topic in your own books, and writes a tutorial in short pages. You can read the first one while it writes the rest. This one is a sample.");
+    await d.page.locator(".tut-page").waitFor({ timeout: 20000 });
+    await d.hush();
+    await d.click(d.button(/^\s*Next/), 1800);
+    await d.high(true);
+    await d.cap("Guess before you see the answer", "A wrong guess helps you remember too", "Answers stay hidden until you guess. Type your guess, show the answer, and say if you had it.");
+    await d.click(d.button(/^\s*Next/), 700);
+    await d.click(d.page.locator(".tut-guess textarea"), 200);
+    await d.type("It goes flat, so the area is 0");
+    await d.click(d.button("Show the answer"), 1500);
+    await d.click(d.button("I had it"), 700);
+    await d.hush();
+    await d.click(d.button(/^\s*Next/), 1500);
+    await d.high(false);
+    await d.cap("Live simulations play in the page", "", "Live simulations play right in the page. Turn them, and change the numbers, just like the others.");
+    await d.click(d.button(/^\s*Next/), 1800);
+    await d.turn(d.page.locator(".tut-sim iframe"));
+    await d.click(sim.locator("#steps .next"), 1500);
+    await d.cap("Not clear? Explain it another way", "Or ask for one more example, or type a question", "If a page isn't clear, press Explain it another way. You can also ask for one more example, or type your own question. The answer becomes a new page, right after this one.");
+    await d.click(d.button("Explain it another way"), 5500);
+    await d.hush();
+    await d.cap("The two buttons at the top", "Save it as a note, or have a new one written", "At the top, you can save the whole tutorial as a note, or have a new one written.");
+    await d.point(d.page.locator('.tut-head button[title^="Save the whole"]'), 900);
+    await d.point(d.page.locator('.tut-head button[title^="Write a new"]'), 900);
+    await d.click(d.page.locator(".tut-dots button").last(), 700);
+    await d.cap("At the end, see what stays", "Take a quiz, make flashcards, or explain it back", "At the end, see what stays. Take a quick quiz, make flashcards, or explain the topic back to your agent, by voice or by typing.");
+    await d.point(d.page.locator(".tut-end button", { hasText: "Quick quiz" }), 900);
+    await d.point(d.page.locator(".tut-end button", { hasText: "Explain it back" }), 900);
+    await d.hush();
+    await d.click(d.page.locator(".tut-end button", { hasText: "Mark as done" }), 700);
+    // What the agent would write after the topic was explained back to it.
+    await d.app(async (_, call) => {
+      const day = new Date().toISOString().slice(0, 10);
+      await call("write_text", { rel: `sem-1/math-140-algebra/questions/explained/${day}-matrices-and-determinants.md`, by: "other", content: "# Matrices and determinants\n\n## Left out\n\n- What the sign of the determinant tells you\n\n## Not right\n\n- None\n" });
+    });
+    await d.page.keyboard.press("Control+j");
+    await d.click(d.page.locator(".tut-head button").first(), 1200);
+    await d.cap("Strong, Getting there or Shaky", "Click a topic to see why", "Back on the path, each topic shows if it's strong, getting there, or shaky. That comes from your quizzes, questions, and mistakes. Click a topic to see why.");
+    await d.point(d.page.locator(".path-levels"), 900);
+    await d.point(d.page.locator(".path-known"), 1200);
+    await d.cap("What you left out shows here", "Teach me this adds a page about just that", "If you explained it back, what you left out shows here too. Teach me this adds a page about just that.");
+    await d.point(d.button("Teach me this"), 1500);
+    await d.hush();
+    await d.cap("Finished topics come back as a short quiz", "After 2, 7, 21, 60 and 120 days", "Topics you mark as done come back as a short quiz, after two days, then seven, twenty-one, sixty, and a hundred and twenty. You find them here, and in Practice. Nothing starts until you press it.");
+    await d.point(d.page.locator(".path-back button"), 1500);
   }],
   ["Voice and Gemini", "", async (d) => {
     await d.track("Algebra");
@@ -298,7 +353,7 @@ const CHAPTERS = [
     await d.click(d.page.locator('.qb-session button[title="Next question"]'), 900);
     await d.click(d.button(/^\s*Finish/), 1500);
   }],
-  ["Today, Schedule, Path and the timer", "", async (d) => {
+  ["Today, Schedule and the timer", "", async (d) => {
     await d.cap("Today shows your plan, your exams and what to practise", "", "Today is your first screen. It shows your plan, how long until each exam, and what to practise.");
     await d.cap("Once a day, Rhetoric asks how much energy you have", "Plan my day opens it at any time", "Once a day, Rhetoric asks how much energy you have. You can also press Plan my day.");
     await d.click(d.button("Plan my day"), 1200);
@@ -322,10 +377,6 @@ const CHAPTERS = [
     await d.click(d.page.locator(".ask-card button", { hasText: /^Sun$/ }), 700);
     await d.cap("You check the draft before it is added", "Ask for changes if it isn't right", "Then press Draft it. You get a list to check and change, just like the plan for the day. If it isn't right, ask for changes in your own words.");
     await d.point(d.page.locator(".ask-card button", { hasText: "Draft it" }), 1500);
-    await d.track("Algebra");
-    await d.cap("Path is a map of what to learn, in order", "Click a step to practise it or mark it done", "On a Track, Path is a map of what to learn, in order. Click a step to open its notes, practise it, or mark it done.");
-    await d.click(d.button(/^\s*Path/), 1800);
-    await d.click(d.page.getByText("Matrices and determinants"), 1500);
     await d.cap("The focus timer stays on every screen", "25 minutes of work, then a 5 minute break", "The focus timer stays with you on every screen. Twenty-five minutes of work, then a five minute break.");
     await d.nav("Focus timer");
   }],
