@@ -145,34 +145,66 @@ const CHAPTERS = [
     await d.track("Algebra");
     await d.cap("Path is a map of what to learn, in order", "Your agent can draft it for you", "On a Track, Path is a map of what to learn, in order. Your agent can draft it from your course, and you can add steps yourself.");
     await d.click(d.button(/^\s*Path/), 1800);
-    await d.cap("Click a topic, then Start the tutorial", "", "Never seen a topic before? Click it, and press Start the tutorial.");
+    await d.cap("Click a topic to learn it", "", "Never seen a topic before? Click it on the map.");
     await d.click(d.page.getByText("Matrices and determinants"), 900);
+    await d.cap("Choose how it teaches you", "In the style of 3Blue1Brown, or another one", "First, choose how you want to be taught. You start with the style of Three Blue One Brown, the maths channel, where every point is shown before it's explained.");
+    await d.click(d.page.locator(".teach-button"), 2500);
+    await d.cap("Add a teaching skill of your own", "From GitHub, a file, or your own words", "Or add a teaching skill of your own, from GitHub, from a file, or in your own words.");
+    await d.click(d.button("Add a teaching skill"), 1800);
+    await d.hush();
+    await d.page.keyboard.press("Escape");
+    await d.cap("Go beyond my course when it is thin", "Untick it to use only your own files", "Your own books always come first. When they say too little, the agent also looks in your other Tracks, and in good free textbooks online. Untick this if you don't want that.");
+    await d.point(d.page.locator(".teach-beyond input"), 1200);
     await d.hush();
     await d.click(d.button("Start the tutorial"), 900);
-    await d.cap("The agent writes short pages from your own books", "This one is a sample", "Your agent finds the topic in your own books, and writes a tutorial in short pages. You can read the first one while it writes the rest. This one is a sample.");
+    await d.cap("The agent writes short pages", "This one is a sample", "Then press Start the tutorial. Your agent writes short pages, and you can start on the first one while it makes the rest. This one is a sample.");
     await d.page.locator(".tut-page").waitFor({ timeout: 20000 });
-    await d.hush();
-    await d.click(d.button(/^\s*Next/), 1800);
     await d.high(true);
+    await d.page.locator(".tut-sim iframe").waitFor({ timeout: 20000 });
+    await d.hush();
+    await d.cap("Every point has its own live simulation", "It plays by itself while you read", "Every point has its own live simulation. It plays by itself, and one or two lines tell you what to watch.");
+    await d.wait(9000);
+    await d.hush();
+    await d.click(d.page.locator(".tut-dots button").nth(2), 700);
     await d.cap("Guess before you see the answer", "A wrong guess helps you remember too", "Answers stay hidden until you guess. Type your guess, show the answer, and say if you had it.");
-    await d.click(d.button(/^\s*Next/), 700);
     await d.click(d.page.locator(".tut-guess textarea"), 200);
     await d.type("It goes flat, so the area is 0");
     await d.click(d.button("Show the answer"), 1500);
+    await d.show(d.page.locator(".tut-sim"), 4500);
     await d.click(d.button("I had it"), 700);
     await d.hush();
-    await d.click(d.button(/^\s*Next/), 1500);
+    await d.click(d.page.locator(".tut-dots button").nth(3), 700);
+    await d.cap("Each page says where it comes from", "Your own file, or beyond your course", "Each page says where it comes from: your own file, or a source beyond your course.");
+    await d.wait(3500);
+    await d.point(d.page.locator(".tut-page", { hasText: "Beyond your course" }).locator("a[href]"), 1800);
+    await d.hush();
+    await d.click(d.page.locator(".tut-dots button").nth(7), 700);
     await d.high(false);
-    await d.cap("Live simulations play in the page", "", "Live simulations play right in the page. Turn them, and change the numbers, just like the others.");
-    await d.click(d.button(/^\s*Next/), 1800);
-    await d.turn(d.page.locator(".tut-sim iframe"));
-    await d.click(sim.locator("#steps .next"), 1500);
+    await d.cap("The speaker reads it aloud", "Larger fills the window", "Press the speaker to have it read aloud, or Larger to fill the window.");
+    await d.point(d.page.locator('.tut-head button[title^="Read the simulations"]'), 1200);
+    await d.point(d.button("Larger"), 900);
+    await d.hush();
+    await d.high(true);
+    await d.cap("Sometimes it stops and asks you first", "Think, then press Show me", "Sometimes it stops before the key moment, and asks what you think. Press Show me to go on.");
+    await sim.locator("#steps .go").waitFor({ timeout: 40000 });
+    await d.wait(1800);
+    await d.click(sim.locator("#steps .go"), 1500);
+    await d.cap("Stop it, go back, or skip ahead", "It is live, so you can also drag things", "You can stop it, go back, or skip ahead at any time. It's live, so you can also turn the picture, and drag things.");
+    await d.wait(3500);
+    await d.point(sim.locator("#steps .prev"), 700);
+    await d.click(sim.locator("#steps .next"), 600);
+    await sim.locator("#controls input").first().waitFor({ timeout: 40000 });
+    await d.cap("Then the sliders are yours", "", "When it's over, the sliders are yours. Move them, and see what changes.");
+    await d.slide(sim.locator("#controls input[type=range]"));
+    await d.hush();
+    await d.high(false);
     await d.cap("Not clear? Explain it another way", "Or ask for one more example, or type a question", "If a page isn't clear, press Explain it another way. You can also ask for one more example, or type your own question. The answer becomes a new page, right after this one.");
     await d.click(d.button("Explain it another way"), 5500);
     await d.hush();
-    await d.cap("The two buttons at the top", "Save it as a note, or have a new one written", "At the top, you can save the whole tutorial as a note, or have a new one written.");
+    await d.cap("The buttons at the top", "Save it as a note, or have a new one written", "At the top, you can save the whole tutorial as a note, have a new one written, or change who teaches you.");
     await d.point(d.page.locator('.tut-head button[title^="Save the whole"]'), 900);
     await d.point(d.page.locator('.tut-head button[title^="Write a new"]'), 900);
+    await d.point(d.page.locator(".tut-head .teach-button"), 900);
     await d.click(d.page.locator(".tut-dots button").last(), 700);
     await d.cap("At the end, see what stays", "Take a quiz, make flashcards, or explain it back", "At the end, see what stays. Take a quick quiz, make flashcards, or explain the topic back to your agent, by voice or by typing.");
     await d.point(d.page.locator(".tut-end button", { hasText: "Quick quiz" }), 900);
@@ -461,6 +493,8 @@ const CHAPTERS = [
     await d.click(d.button("Show what you should see"), 1500);
     await d.nav("Skills");
     await d.cap("Skills teach the agent how to work with you", "Such as giving hints instead of answers", "Skills teach the agent how to work with you. For example, one makes it give hints instead of answers.");
+    await d.cap("Choose which one teaches your tutorials", "Use in tutorials works on every skill", "Here you also choose how your tutorials teach you. Any skill can do it: press Use in tutorials.");
+    await d.point(d.button("Use in tutorials"), 1500);
     await d.cap("Discover finds more. Add my own takes a link or a file.", "", "Find more under Discover, or add your own from a link or a file.");
     await d.click(d.button(/^\s*Discover/), 1500);
   }],
@@ -558,6 +592,8 @@ function director(page, name, misses, voice, spoken) {
     drag: async (x1, y1, x2, y2) => { await move(x1, y1); await page.mouse.move(x1, y1); await page.mouse.down(); await page.mouse.move(x2, y2, { steps: 25 }); await page.mouse.up(); },
     /** Drag inside a 3D picture, so that it turns. */
     turn: async (l) => { const r = await l.boundingBox(); await d.drag(r.x + r.width * 0.35, r.y + r.height * 0.3, r.x + r.width * 0.55, r.y + r.height * 0.34); },
+    /** Move a slider up and down, so that the picture follows. */
+    slide: (l) => attempt(l, async () => { const r = await l.first().boundingBox(); const y = r.y + r.height / 2; for (const [a, b] of [[0.75, 0.3], [0.3, 0.9]]) { await d.drag(r.x + r.width * a, y, r.x + r.width * b, y); await wait(500); } }),
     draw: async (strokes) => {
       const r = await page.locator(".ink-canvas").boundingBox();
       for (const s of strokes) {

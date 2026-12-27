@@ -63,257 +63,284 @@ It works through the page step by step, with equations, graphs and diagrams, rig
 00:02:37.407 --> 00:02:43.832
 You can turn the board black, save it to your notes, or clear it. Drag the edge to make your page wider.
 
-00:02:47.635 --> 00:02:56.060
+00:02:47.695 --> 00:02:56.120
 Some ideas are easier to see than to read. Press Simulate, type a topic, and the agent builds it as a live simulation.
 
-00:02:58.275 --> 00:03:05.625
+00:02:58.475 --> 00:03:05.825
 It plays beside the agent. Go through the steps, and each one tells you what happens, and why. This one is a sample.
 
-00:03:09.957 --> 00:03:13.682
+00:03:10.235 --> 00:03:13.960
 Drag to turn it, scroll to zoom, and change the numbers.
 
-00:03:14.183 --> 00:03:21.733
+00:03:14.461 --> 00:03:22.011
 To change it, say what you want in your own words. You can also save it as one file, that opens in any browser.
 
-00:03:24.804 --> 00:03:34.104
+00:03:25.056 --> 00:03:34.356
 Labs has sixteen more, ready to play, for maths, mechanics, electricity, drawing, and machine learning. They need no internet, and no agent.
 
-00:03:36.572 --> 00:03:44.147
+00:03:36.877 --> 00:03:44.452
 The agent can also make a short animated video of a topic. That needs a free program, which you install once.
 
-00:03:45.850 --> 00:03:53.475
+00:03:46.083 --> 00:03:53.708
 On a Track, Path is a map of what to learn, in order. Your agent can draft it from your course, and you can add steps yourself.
 
-00:03:53.976 --> 00:03:58.426
-Never seen a topic before? Click it, and press Start the tutorial.
+00:03:54.209 --> 00:03:57.534
+Never seen a topic before? Click it on the map.
 
-00:04:00.547 --> 00:04:10.672
-Your agent finds the topic in your own books, and writes a tutorial in short pages. You can read the first one while it writes the rest. This one is a sample.
+00:03:58.035 --> 00:04:07.485
+First, choose how you want to be taught. You start with the style of Three Blue One Brown, the maths channel, where every point is shown before it's explained.
 
-00:04:13.722 --> 00:04:19.347
+00:04:07.985 --> 00:04:13.210
+Or add a teaching skill of your own, from GitHub, from a file, or in your own words.
+
+00:04:13.716 --> 00:04:24.491
+Your own books always come first. When they say too little, the agent also looks in your other Tracks, and in good free textbooks online. Untick this if you don't want that.
+
+00:04:26.597 --> 00:04:35.522
+Then press Start the tutorial. Your agent writes short pages, and you can start on the first one while it makes the rest. This one is a sample.
+
+00:04:36.023 --> 00:04:43.323
+Every point has its own live simulation. It plays by itself, and one or two lines tell you what to watch.
+
+00:04:46.452 --> 00:04:52.077
 Answers stay hidden until you guess. Type your guess, show the answer, and say if you had it.
 
-00:04:23.840 --> 00:04:30.215
-Live simulations play right in the page. Turn them, and change the numbers, just like the others.
+00:04:59.596 --> 00:05:04.796
+Each page says where it comes from: your own file, or a source beyond your course.
 
-00:04:30.716 --> 00:04:41.866
+00:05:07.016 --> 00:05:11.516
+Press the speaker to have it read aloud, or Larger to fill the window.
+
+00:05:12.025 --> 00:05:17.625
+Sometimes it stops before the key moment, and asks what you think. Press Show me to go on.
+
+00:05:31.722 --> 00:05:39.122
+You can stop it, go back, or skip ahead at any time. It's live, so you can also turn the picture, and drag things.
+
+00:05:46.363 --> 00:05:51.313
+When it's over, the sliders are yours. Move them, and see what changes.
+
+00:05:51.826 --> 00:06:02.976
 If a page isn't clear, press Explain it another way. You can also ask for one more example, or type your own question. The answer becomes a new page, right after this one.
 
-00:04:42.370 --> 00:04:47.270
-At the top, you can save the whole tutorial as a note, or have a new one written.
+00:06:03.479 --> 00:06:09.929
+At the top, you can save the whole tutorial as a note, have a new one written, or change who teaches you.
 
-00:04:47.770 --> 00:04:56.270
+00:06:10.430 --> 00:06:18.930
 At the end, see what stays. Take a quick quiz, make flashcards, or explain the topic back to your agent, by voice or by typing.
 
-00:05:00.146 --> 00:05:10.071
+00:06:22.773 --> 00:06:32.698
 Back on the path, each topic shows if it's strong, getting there, or shaky. That comes from your quizzes, questions, and mistakes. Click a topic to see why.
 
-00:05:10.572 --> 00:05:16.872
+00:06:33.198 --> 00:06:39.498
 If you explained it back, what you left out shows here too. Teach me this adds a page about just that.
 
-00:05:17.374 --> 00:05:29.949
+00:06:40.000 --> 00:06:52.575
 Topics you mark as done come back as a short quiz, after two days, then seven, twenty-one, sixty, and a hundred and twenty. You find them here, and in Practice. Nothing starts until you press it.
 
-00:05:31.809 --> 00:05:38.759
+00:06:55.569 --> 00:07:02.519
 You can also talk to the agent. Turn on voice once, and your speech is turned into text on your own computer.
 
-00:05:39.260 --> 00:05:45.910
+00:07:03.020 --> 00:07:09.670
 Then, Talk sends what you say. Call is hands free: the agent answers out loud, and listens again.
 
-00:05:46.411 --> 00:05:53.536
+00:07:10.171 --> 00:07:17.296
 If you prefer Gemini, it opens in the same panel. Send this page puts your note into its message box.
 
-00:05:54.037 --> 00:06:02.337
+00:07:17.797 --> 00:07:26.097
 The Gemini button on a Track puts all your notes in one file that you can attach. It can also bring in your old Gemini chats.
 
-00:06:03.914 --> 00:06:10.089
+00:07:27.674 --> 00:07:33.849
 Ink is paper for maths and diagrams. Write with a pen, a drawing tablet, or a mouse.
 
-00:06:10.590 --> 00:06:15.990
+00:07:34.350 --> 00:07:39.750
 Pick a colour, a thickness, or the highlighter, and choose lined, grid, or blank paper.
 
-00:06:16.491 --> 00:06:24.766
+00:07:40.251 --> 00:07:48.526
 No pen? Press Use my phone and scan the code. What you write on your phone appears here, as long as both are on the same Wi-Fi.
 
-00:06:25.266 --> 00:06:28.466
+00:07:49.026 --> 00:07:52.226
 Send to agent has your working read and checked.
 
-00:06:29.327 --> 00:06:34.827
+00:07:53.087 --> 00:07:58.587
 You can also open Ink beside a page, so you can read and write at the same time.
 
-00:06:37.854 --> 00:06:46.879
+00:08:01.614 --> 00:08:10.639
 To send a note to a friend, press Share. It makes one file, with the maths, pictures and diagrams inside. You can share the whiteboard too.
 
-00:06:47.380 --> 00:06:50.480
+00:08:11.140 --> 00:08:14.240
 Add your name if you want, then save the file.
 
-00:06:50.981 --> 00:07:00.181
+00:08:14.741 --> 00:08:23.941
 Send it on WhatsApp, by email, or on a USB stick. It opens in any browser, even on a phone, so your friend doesn't need Rhetoric.
 
-00:07:01.873 --> 00:07:07.798
+00:08:25.633 --> 00:08:31.558
 If a friend sends you one, press Control N, then Add a note from a friend, and choose the file.
 
-00:07:09.518 --> 00:07:13.018
+00:08:33.278 --> 00:08:36.778
 Read it first, choose a Track, and add it to your notes.
 
-00:07:16.410 --> 00:07:21.310
+00:08:40.170 --> 00:08:45.070
 Rhetoric also helps you remember what you read. Open a book from the course.
 
-00:07:21.811 --> 00:07:30.711
+00:08:45.571 --> 00:08:54.471
 Before a chapter, press Guess first. The agent asks a few questions about it, and you guess the answers. A wrong guess helps you remember too.
 
-00:07:32.718 --> 00:07:40.918
+00:08:56.478 --> 00:09:04.678
 Then start reading. The questions stay beside the book, and you write down each answer when you find it. These are sample questions.
 
-00:07:45.524 --> 00:07:54.774
+00:09:09.284 --> 00:09:18.534
 When you finish a chapter, Rhetoric offers a short quiz and flashcards, made from exactly those pages. You can press this button at any time.
 
-00:07:56.402 --> 00:08:00.202
+00:09:20.162 --> 00:09:23.962
 Practice shows what is due today, and for the rest of the week.
 
-00:08:00.702 --> 00:08:06.427
+00:09:24.462 --> 00:09:30.187
 This button makes questions and flashcards from your new notes. It only runs when you press it.
 
-00:08:06.927 --> 00:08:10.102
+00:09:30.687 --> 00:09:33.862
 Open a question, and try it yourself first.
 
-00:08:10.603 --> 00:08:15.528
+00:09:34.363 --> 00:09:39.288
 If you're stuck, ask for a hint. When you're done, have the agent check your working.
 
-00:08:16.029 --> 00:08:20.879
+00:09:39.789 --> 00:09:44.639
 You can write your answer by hand, or have the method explained on the whiteboard.
 
-00:08:21.380 --> 00:08:32.805
+00:09:45.140 --> 00:09:56.565
 Flashcards come back just before you'd forget them, and the ones you keep missing come back more often. To make your own, write a line starting with Q, and a line starting with A, in any note.
 
-00:08:33.306 --> 00:08:41.331
+00:09:57.066 --> 00:10:05.091
 And Mistakes collects what you got wrong. Questions come back after one, three, seven, and twenty-one days, until they stick.
 
-00:08:41.832 --> 00:08:48.932
+00:10:05.592 --> 00:10:12.692
 You can also explain a topic aloud, without looking at the book. Say everything you know, or type it instead.
 
-00:08:50.614 --> 00:08:56.689
+00:10:14.374 --> 00:10:20.449
 Then the agent compares it with your book, tells you what you left out, and can turn that into flashcards.
 
-00:09:03.125 --> 00:09:11.150
+00:10:26.885 --> 00:10:34.910
 The agent can write you a quiz from your notes. Open a Track, then Practice, then Quizzes, and choose five or ten questions.
 
-00:09:13.389 --> 00:09:18.314
+00:10:37.149 --> 00:10:42.074
 The questions appear on screen, one at a time. This is a sample quiz.
 
-00:09:18.816 --> 00:09:27.691
+00:10:42.576 --> 00:10:51.451
 Pick an answer, type it, or write it by hand. If you're stuck, ask for a hint. If you need to stop, press Pause, and your answers are kept.
 
-00:09:32.447 --> 00:09:37.972
+00:10:56.207 --> 00:11:01.732
 At the end, press Mark my quiz. The agent marks every answer, and tells you why.
 
-00:09:40.858 --> 00:09:45.483
+00:11:04.618 --> 00:11:09.243
 What you got wrong goes to Mistakes, and you can have it explained on the board.
 
-00:09:50.174 --> 00:09:59.449
+00:11:13.934 --> 00:11:23.209
 Shuffled practice mixes questions from several topics, and doesn't tell you which topic each one is from. Working out the method is half of an exam.
 
-00:09:59.951 --> 00:10:03.451
+00:11:23.711 --> 00:11:27.211
 At the end, you see the topics, and how each one went.
 
-00:10:03.870 --> 00:10:10.145
+00:11:27.630 --> 00:11:33.905
 Today is your first screen. It shows your plan, how long until each exam, and what to practise.
 
-00:10:10.645 --> 00:10:16.145
+00:11:34.405 --> 00:11:39.905
 Once a day, Rhetoric asks how much energy you have. You can also press Plan my day.
 
-00:10:16.645 --> 00:10:22.695
+00:11:40.405 --> 00:11:46.455
 Choose low, steady, or good, and it suggests a few sessions that fit. Or press Not today.
 
-00:10:25.423 --> 00:10:31.798
+00:11:49.183 --> 00:11:55.558
 Change the times, or untick what you don't want. Nothing goes on your schedule until you press Add.
 
-00:10:33.896 --> 00:10:40.146
+00:11:57.656 --> 00:12:03.906
 Schedule holds your study blocks, classes and exams. Press the plus on any day to add one.
 
-00:10:40.647 --> 00:10:43.047
+00:12:04.407 --> 00:12:06.807
 Add exam starts a countdown.
 
-00:10:43.548 --> 00:10:50.748
+00:12:07.308 --> 00:12:14.508
 Or have the agent draft your week. Say how much you want to study, when you study best, and which days to keep free.
 
-00:10:51.248 --> 00:11:00.048
+00:12:15.008 --> 00:12:23.808
 Then press Draft it. You get a list to check and change, just like the plan for the day. If it isn't right, ask for changes in your own words.
 
-00:11:00.548 --> 00:11:07.098
+00:12:24.308 --> 00:12:30.858
 The focus timer stays with you on every screen. Twenty-five minutes of work, then a five minute break.
 
-00:11:08.446 --> 00:11:16.571
+00:12:32.206 --> 00:12:40.331
 Click an exam to see how ready you are. Each topic shows how strong you are in it, from your questions, quizzes and mistakes.
 
-00:11:17.073 --> 00:11:25.373
+00:12:40.833 --> 00:12:49.133
 Put your past papers in the Track, and the agent sorts them by topic. Then the topics that would bring you the most marks come first.
 
-00:11:25.896 --> 00:11:35.646
+00:12:49.656 --> 00:12:59.406
 Below, plan the exam. Write what you think will come, choose what to study with, and say why it will help, and when. Rhetoric finds free times for your schedule.
 
-00:11:39.528 --> 00:11:47.728
+00:13:03.288 --> 00:13:11.488
 When you're ready, sit a mock exam. The agent writes a paper from your past papers, with the topics mixed and the numbers changed.
 
-00:11:48.642 --> 00:11:57.742
+00:13:12.402 --> 00:13:21.502
 Say what you're aiming for, and start the clock. Your notes and the agent stay closed until you hand in, or time is up. This is a sample paper.
 
-00:12:00.471 --> 00:12:05.871
+00:13:24.231 --> 00:13:29.631
 Hand in, and the agent marks it like an examiner. What you missed goes to Mistakes.
 
-00:12:09.422 --> 00:12:17.747
+00:13:33.182 --> 00:13:41.507
 Then look back for two minutes. What were you aiming for, what happened, why, and what will you change? You can put that change on your schedule.
 
-00:12:19.690 --> 00:12:29.465
+00:13:43.450 --> 00:13:53.225
 Mind shows everything you know. Each star is a note. It glows while you still remember it, and greys out as it fades, so you can see what to revise.
 
-00:12:29.966 --> 00:12:34.991
+00:13:53.726 --> 00:13:58.751
 Drag to turn it, scroll to zoom, and double click a star to open that note.
 
-00:12:35.492 --> 00:12:38.917
+00:13:59.252 --> 00:14:02.677
 Switch to Graph to see how your notes link to each other.
 
-00:12:41.313 --> 00:12:45.588
+00:14:05.082 --> 00:14:09.357
 Toolkit has a scientific calculator that understands units.
 
-00:12:46.089 --> 00:12:51.114
+00:14:09.858 --> 00:14:14.883
 It also handles equations, calculus, matrices and statistics.
 
-00:12:51.616 --> 00:12:53.966
+00:14:15.383 --> 00:14:17.733
 Below it, there's a graph plotter.
 
-00:12:54.467 --> 00:13:04.242
+00:14:18.234 --> 00:14:28.009
 Labs also has tools made by others, for circuits, forces, 3D shapes, and graphs. It suggests more for your courses, and you can add your own.
 
-00:13:04.745 --> 00:13:11.695
+00:14:28.511 --> 00:14:35.461
 Every lab has a tutorial. Tick off the first steps, then try the experiments, and check what you should see.
 
-00:13:13.960 --> 00:13:20.485
+00:14:37.588 --> 00:14:44.113
 Skills teach the agent how to work with you. For example, one makes it give hints instead of answers.
 
-00:13:20.986 --> 00:13:25.361
+00:14:44.614 --> 00:14:50.889
+Here you also choose how your tutorials teach you. Any skill can do it: press Use in tutorials.
+
+00:14:51.389 --> 00:14:55.764
 Find more under Discover, or add your own from a link or a file.
 
-00:13:26.942 --> 00:13:34.692
+00:14:57.466 --> 00:15:05.216
 In Settings, add your name, and choose a theme, a colour, or a background picture. This is Whiteboard, and this is Blackboard.
 
-00:13:35.194 --> 00:13:38.119
+00:15:05.717 --> 00:15:08.642
 You can choose your default agent here too.
 
-00:13:38.619 --> 00:13:42.644
+00:15:09.144 --> 00:15:13.169
 If your computer feels slow, you can turn the animations off.
 
-00:13:43.145 --> 00:13:48.220
+00:15:13.671 --> 00:15:18.746
 And this is Bit. Click it for a tip, to start a focus round, or to hide it.
 
-00:13:49.980 --> 00:13:58.805
+00:15:20.542 --> 00:15:29.367
 When a new version is out, Rhetoric tells you, and asks if you want it. This one is an example. You can also check by yourself, in Settings.
 
-00:13:59.306 --> 00:14:05.206
+00:15:29.867 --> 00:15:35.767
 Press Update to download it while you keep working. Or press Not now, or skip this version.
 
-00:14:05.708 --> 00:14:09.833
+00:15:36.268 --> 00:15:40.393
 Then press Restart and install. Your notes stay as they are.
 
-00:14:10.334 --> 00:14:17.534
+00:15:40.895 --> 00:15:48.095
 Rhetoric is free, and open source, for Windows and Linux. Download it from the website, and happy studying.

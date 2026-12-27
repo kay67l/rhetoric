@@ -212,15 +212,28 @@ Press **Sit a mock exam** on an exam's page, or **Mock exam** in a Track under *
 The **Path** tab on a Track is a flowchart of what to learn and in what order. Let the agent draft it, or add steps yourself with **Add step**. Click a topic to start its tutorial, mark it done, open its notes, or practise just that topic.
 
 ### A tutorial for a topic
-Click a topic on the **Path** and press **Start the tutorial**. The agent finds the topic in your own books and writes short pages: what it is for, something to see, a guess, the rule, a worked example, where people slip, and a few questions. You can read the first page while it writes the rest.
+Click a topic on the **Path** and press **Start the tutorial**. The agent finds the topic in your own books and writes short pages, with a guess, a worked example, the usual mistakes, and questions to try. You can start on the first page while it makes the rest.
 
-- Answers stay hidden. Type a guess, press **Show the answer**, then **I had it** or **Not quite**.
-- Live simulations play in the page. **Larger** makes one fill the window.
-- If a page isn't clear, press **Explain it another way**, **One more example** or **Ask about this page**. The answer becomes a new page, right after the one you're reading.
-- The buttons at the top right save the whole tutorial as a note, or have a new one written.
-- **Write the rest** appears if the agent stopped before the last page.
+- **Every point has a live simulation.** It plays by itself, and a line under it says what to watch. You can stop it, go back, or drag things. Sometimes it stops and asks what you think. Press **Show me** to go on. When it's over you get the sliders. **Larger** makes it fill the window.
+- **Answers stay hidden.** Type a guess, press **Show the answer**, then **I had it** or **Not quite**.
+- **Not clear?** Press **Explain it another way**, **One more example** or **Ask about this page**. The answer becomes a new page, right after the one you're reading.
+- **The speaker button** at the top reads the simulations aloud while they play. On Linux this needs a speech program, as for [spoken answers](#talk-to-it).
+- The other buttons at the top save the whole tutorial as a note, or have a new one written.
+- If a page has no simulation, press **Ask the agent to make it**. If the agent stopped before the last page, press **Write the rest**.
 
 At the end you can take a quick quiz, make flashcards, explain the topic back, or mark it as done. Your place and your guesses are kept, so you can stop at any time.
+
+### Choose how tutorials teach you
+Under **Start the tutorial**, press **Teach me like** to choose a style:
+
+- **3Blue1Brown** is in the style of the maths channel: you see each idea move first, and the formula comes last. The channel is not connected to Rhetoric.
+- **Teach like the best** says what to do and why at every step, and where marks are lost.
+- **Add a teaching skill** takes one from GitHub, from a file, or in your own words. Any skill in your library works too.
+
+To change the style of a tutorial you already have, press **Taught like** at the top of it, choose another, then press **Teach it again**. The new pages replace the old ones.
+
+### Go beyond your course
+Your own books and notes always come first. With **Go beyond my course when it is thin** ticked, the agent also uses your other Tracks and good free textbooks online for what your course leaves out. Each page says where it comes from, and what isn't from your files is marked **Beyond your course**. Untick it, under the style, to use only your own files.
 
 ### Strong and shaky topics
 Each topic on the Path shows **Strong**, **Getting there** or **Shaky** once you have answered something about it. This is counted from your quizzes, questions, tutorials and mistakes. Click the topic to see why.
@@ -255,7 +268,7 @@ Rhetoric also suggests more labs for your courses. Press **Add** to keep one, or
 ### Skills
 A skill teaches the agent a way of working, such as giving hints instead of answers. Open **Skills**:
 
-- **My library** lists the skills you have. Press **Use now** to try one.
+- **My library** lists the skills you have. Press **Use now** to try one. **Use in tutorials** makes a skill the way your [tutorials](#a-tutorial-for-a-topic) teach you.
 - **Discover** has ready-made study skills and searches GitHub for more. One of them, **teach-like-the-best**, has the agent start with a small case you can see, let you guess, and give a reason for every step.
 - **Add my own** takes a link or a file, or lets you write one.
 
