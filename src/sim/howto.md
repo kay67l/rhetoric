@@ -43,7 +43,8 @@ Save **one JavaScript file** in this folder, for example `spring.js`. Rhetoric r
 | `space(M, {amount: () => p, color})` | the grid of space moved by matrix M; `amount` from 0 (before) to 1 (after) |
 | `field((x, y, z) => [Fx, Fy, Fz], {n: 7})` | many small arrows |
 | `flow([p, q, …], speed)`, `trail(thing, {seconds: 6})` | beads moving along a path; the path something leaves |
-| `ground({height: 0})`, `label(text, at)` | a floor; words anywhere |
+| `ground({height: 0})`, `label(text, at)` | a floor; words anywhere in the drawing |
+| `write("$F = ma$", {at: "top right", size: 1.2})` | words or a formula on the picture that stay there when the camera moves. `at`: `top left`, `top`, `top right`, `left`, `middle`, `right`, `bottom left`, `bottom`, `bottom right`. May be a function: ``write(() => `$x = ${fmt(x)}$`)`` |
 | `group(a, b, …)` | show and hide together |
 
 Everything drawn has `.show()`, `.hide()` and `.value` (where it is).
@@ -61,17 +62,32 @@ Everything drawn has `.show()`, `.hide()` and `.value` (where it is).
 
 ## Steps: the explanation
 
+Each step says one or two short sentences **and changes the picture**. What it shows is drawn in front of the reader, like chalk on a board.
+
 ```js
+let amount = 0;                                   // something a step will move
+const start = vector([2, 1], { color: "blue" });
+const after = vector(() => [2 + amount, 1], { color: "yellow" });
+const rule = write("$\\textcolor{yellow}{\\mathbf{b}} = \\textcolor{blue}{\\mathbf{a}} + 2$");
 steps([
-  { say: "What we see.", show: [a, b] },
-  { say: "Now watch.", show: c, hide: a, secs: 3, draw: (p) => (amount = p) },   // p runs from 0 to 1
-  { say: () => `The answer is ${fmt(x)}.` },
+  { say: "Here is one arrow.", show: start },
+  { say: "Now slide its tip to the right.", show: after, secs: 3, draw: (p) => (amount = 2 * p) },
+  { say: "Look only at the blue one.", flash: start, center: [2, 1], zoom: 2 },
+  { say: "Let it go on.", ask: "Where does the tip end up?" },
+  { say: () => `It ends at ${fmt(2 + amount)}.`, show: rule, center: [0, 0], zoom: 1 },
 ]);
 ```
 
-Things named in a later `show` stay hidden until that step. `draw` moves something you made with `let amount = 0`.
+| In a step | What it does |
+|---|---|
+| `say` | the words under the picture, at most 30. A string, or a function for live numbers |
+| `show`, `hide` | things to draw now, or to take away: one, or a list. A thing named in a later `show` stays hidden until then |
+| `draw: (p) => …`, `secs: 3` | moves something: `p` runs from 0 to 1 in that many seconds. Put the value in a `let` that your drawing functions read |
+| `flash` | things that light up for a moment, to say "this one" |
+| `center: [x, y, z]`, `zoom: 2`, `camera: [8, -10, 6]` | moves the camera there; it stays until another step moves it. `camera` only in 3D |
+| `ask` | a question. The film stops until the reader has thought and goes on, so answer it in the next step |
 
-Teach in this order: the question; one small case with whole numbers; "Before you go on: what do you think happens if …?"; what happened and **why**; the rule in plain words; then the symbols, tied to what is on screen; at the end one new thing to try.
+In a formula, `\\textcolor{blue}{…}` is the same blue as `{color: "blue"}` in the drawing. Give a symbol the colour of the thing it stands for.
 
 ## Mechanics (metres, kilograms, seconds)
 
@@ -98,7 +114,7 @@ c.wire([3, -2], [-3, -2]);
 readout("Current", () => bat.amps, "A");
 ```
 
-Also `c.ac(a, b, {volts, hz})` (volts is the peak), `c.capacitor(a, b, {farads, start: 0})`, `c.inductor(a, b, {henries})`, `c.diode(from, to)`, `c.switch(a, b, {closed: toggle("Closed", true)})`, `c.current(a, b, {amps})`, `c.ammeter(a, b)` in the line, `c.voltmeter(a, b)` across a part, `c.wire(a, b, c, …)`. Each part has `.amps .volts .watts`, and `.rmsAmps .rmsVolts` for AC. The beads show the current by themselves. For 50 Hz add `slow(100)`.
+Also `c.ac(a, b, {volts, hz})` (volts is the peak), `c.capacitor(a, b, {farads, start: 0})`, `c.inductor(a, b, {henries})`, `c.diode(from, to)`, `c.switch(a, b, {closed: toggle("Closed", true)})`, `c.current(a, b, {amps})`, `c.ammeter(a, b)` in the line, `c.voltmeter(a, b)` across a part, `c.wire(a, b, c, …)`. Each part has `.amps .volts .watts`, and `.rmsAmps .rmsVolts` for AC. A part works in `show`, `hide` and `flash` of a step like any other thing. While it is not on the screen it is not in the circuit either: nothing flows until the loop is closed, and a second lamp that comes in changes the current by itself. The beads show the current by themselves. For 50 Hz add `slow(100)`.
 
 ## Maths
 

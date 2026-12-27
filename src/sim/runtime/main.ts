@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { S, SimError, Thing, draw, install, openView, pt, reach, resetCamera, time, ui, warn, wipe, good, niceStep, type Look, type P3 } from "./stage";
+import { S, SimError, Thing, draw, forgetWords, install, openView, pt, reach, resetCamera, time, ui, warn, wipe, good, niceStep, type Look, type P3 } from "./stage";
 import * as D from "./draw";
 import * as P from "./physics";
 import * as Mx from "./maths";
@@ -12,7 +12,10 @@ import { clean, guard, loop, nearest, startClock, type Bad } from "./guard";
 interface Config {
   code: string;
   look: Look;
-  shared?: boolean;
+  /** Inside a tutorial: it plays by itself, and the controls come out at the end. */
+  film?: boolean;
+  /** Only run to find the mistakes: every step is tried. */
+  check?: boolean;
 }
 const config = JSON.parse(document.getElementById("sim")!.textContent!) as Config;
 // Nothing of the app is reachable from here; make sure that a script can't even look for it.
@@ -42,6 +45,7 @@ function view3d(o: Any = {}) {
   }
   if (o.axes !== undefined) S.axes = !!o.axes;
   if (o.grid !== undefined) S.grid = !!o.grid;
+  if (o.axes !== undefined || o.grid !== undefined) S.axesSet = true;
   if (Array.isArray(o.names ?? o.labels)) S.names = ((o.names ?? o.labels) as unknown[]).map(String);
   if (o.center !== undefined || o.target !== undefined) S.target = pt((o.center ?? o.target) as never);
   if (o.camera !== undefined && Array.isArray(o.camera)) S.from = pt(o.camera as never);
@@ -59,6 +63,7 @@ function view2d(o: Any = {}) {
   S.sizeSet = true;
   if (o.axes !== undefined) S.axes = S.grid = !!o.axes;
   if (o.grid !== undefined) S.grid = !!o.grid;
+  if (o.axes !== undefined || o.grid !== undefined) S.axesSet = true;
   S.names = Array.isArray(o.names ?? o.labels) ? ((o.names ?? o.labels) as unknown[]).map(String) : ["x", "y"];
 }
 const every = (f: (t: number, dt: number) => void) => {
@@ -81,7 +86,7 @@ const words: Any = {
   slider: Panel.slider, toggle: Panel.toggle, checkbox: Panel.toggle, choice: Panel.choice, select: Panel.choice, button: Panel.button, matrix: Panel.matrix,
   readout: Panel.readout, formula: Panel.formula, plot: Panel.plot,
   vector: D.vector, arrow: D.vector, point: D.point, dot3d: D.point, line: D.line, segment: D.line, curve: D.curve, graph: D.graph, surface: D.surface, plane: D.plane, polygon: D.polygon, parallelogram: D.parallelogram, parallelepiped: D.parallelepiped, area: D.area,
-  box: D.box, ball: D.ball, sphere: D.ball, cylinder: D.cylinder, cone: D.cone, spring: D.spring, circle: D.circle, angle: D.angle, space: D.space, field: D.field, flow: D.flow, trail: D.trail, ground: D.ground, label: D.label, group: (...l: Thing[]) => D.group(l.flat() as Thing[]), add3d: D.add,
+  box: D.box, ball: D.ball, sphere: D.ball, cylinder: D.cylinder, cone: D.cone, spring: D.spring, circle: D.circle, angle: D.angle, space: D.space, field: D.field, flow: D.flow, trail: D.trail, ground: D.ground, label: D.label, write: D.write, group: (...l: Thing[]) => D.group(l.flat() as Thing[]), add3d: D.add,
   body: P.body, collide: P.collide, solve: P.solve, forces: P.forces, world: P.world, pendulum: P.pendulum, pulley: P.pulley,
   circuit,
   mul: Mx.mul, add: Mx.add, sub: Mx.sub, scale: Mx.scale, dot: Mx.dot, cross: Mx.cross, len: Mx.len, unit: Mx.unit, lerp: Mx.lerp, det: Mx.det, inverse: Mx.inverse, transpose: Mx.transpose, identity: Mx.identity, eigen: Mx.eigen, rotation: Mx.rotation,
@@ -199,6 +204,21 @@ function tick(dt: number) {
 function report() {
   if (status.failed) return;
   const far: string[] = [];
+  if (config.check && Panel.hasSteps())
+    try {
+      far.push(
+        ...Panel.tryAll(() => {
+          startClock();
+          tick(0.02);
+          draw();
+          Panel.refreshPanel();
+        }),
+      );
+      if (Panel.stepCount() < 3) far.push("The explanation has fewer than three steps: show the idea grow, one small change at a time.");
+    } catch (e) {
+      return fail(e);
+    }
+  else if (config.check) far.push("There are no steps([...]): the picture has nothing to say. Add four to seven steps.");
   if (!S.flat) {
     const r = reach();
     if (r > 6 * S.size) far.push(`Something reaches ${Mx.fmt(r)} units out, but the view is only ${Mx.fmt(S.size)} wide: set view3d({ size: … }).`);
@@ -283,12 +303,12 @@ function installBar() {
   $("#bar .home").onclick = () => resetCamera();
   $("#steps .prev").innerHTML = ICON.prev;
   $("#steps .next").innerHTML = ICON.next;
-  $("#steps .auto").innerHTML = ICON.play;
+  Object.assign(Panel.icons, { play: ICON.play, pause: ICON.pause });
   document.querySelectorAll<HTMLElement>("#bar .speed button").forEach((b) => (b.onclick = () => ((S.speed = Number(b.dataset.x)), paintBar())));
   document.querySelectorAll<HTMLElement>("#bar .views button").forEach((b) => (b.onclick = () => resetCamera(b.dataset.v)));
   addEventListener("keydown", (e) => {
     if ((e.target as HTMLElement).closest("input[type=number], textarea")) return;
-    if (e.key === " " && !(e.target as HTMLElement).closest("button, input")) e.preventDefault(), setPlaying(!S.playing);
+    if (e.key === " " && !(e.target as HTMLElement).closest("button, input")) e.preventDefault(), Panel.film.on && Panel.hasSteps() ? ($("#steps.asking .go") ?? $("#steps .auto")).click() : setPlaying(!S.playing);
     else if (e.key === "ArrowRight" && !(e.target as HTMLElement).closest("input") && Panel.hasSteps()) $("#steps .next").click();
     else if (e.key === "ArrowLeft" && !(e.target as HTMLElement).closest("input") && Panel.hasSteps()) $("#steps .prev").click();
   });
@@ -300,18 +320,22 @@ function paintLook(look: Look) {
   for (const k of ["bg", "panel", "ink", "soft", "line", "accent"] as const) r.style.setProperty(`--${k}`, look[k]);
   r.style.setProperty("--on-accent", look.onAccent);
   S.look = look;
+  forgetWords(); // the colours in formulas are other ones now
 }
 
 addEventListener("message", (e) => {
   if (e.source !== window.parent || !e.data || e.data.toSim !== 1) return;
-  const d = e.data as { type: string; look?: Look; on?: boolean };
+  const d = e.data as { type: string; look?: Look; on?: boolean; i?: number };
   if (d.type === "rest") {
     rest = !!d.on;
     S.dirty = true;
   } else if (d.type === "look" && d.look) {
     paintLook(d.look);
     void run(false);
-  } else if (d.type === "picture") {
+  } else if (d.type === "voice") Panel.film.voice = !!d.on;
+  else if (d.type === "spoken") Panel.spoken(Number(d.i));
+  else if (d.type === "stop") Panel.playFilm(false);
+  else if (d.type === "picture") {
     draw();
     tell("picture", { url: small(ui.view.querySelector("canvas")!) });
   }
@@ -333,6 +357,9 @@ try {
   installBar();
   Panel.installSteps();
   Panel.onRestartNeeded(() => void run(false));
+  Panel.film.on = !!config.film;
+  Panel.film.heard = (what, d) => tell(what, d);
+  document.body.classList.toggle("film", !!config.film);
   void run(true).then(() => {
     last = touched = performance.now();
     raf = requestAnimationFrame(frame);

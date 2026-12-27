@@ -55,6 +55,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .plot canvas { width: 100%; height: 118px; display: block; margin-top: 4px; }
 #steps { grid-area: steps; border-top: 1px solid var(--line); background: var(--panel); padding: 11px 14px; display: flex; gap: 12px; align-items: center; min-height: 66px; }
 #steps .say { flex: 1; font-size: 15px; line-height: 1.5; max-height: 30vh; overflow: auto; }
+#steps .ask { display: block; margin-top: 4px; font-weight: 650; }
+#steps .go, #steps .bits { display: none; }
 #steps .count { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #steps button, #bar button { border: 0; background: transparent; border-radius: 6px; padding: 5px 7px; display: inline-flex; align-items: center; }
 #steps button { border: 1px solid var(--line); padding: 7px; }
@@ -69,7 +71,42 @@ button:disabled { opacity: .35; cursor: default; }
 #bar.still :is(.play, .clock, .speed, .slow) { display: none; }
 #wrong { position: absolute; inset: auto 14px 14px; background: var(--panel); border: 1px solid #d64545; border-radius: 9px; padding: 11px 13px; }
 #wrong p { margin: 3px 0 0; }
+.zone { position: absolute; display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; max-width: 62%; }
+.zone[id*="top"] { top: 0; } .zone[id*="bottom"] { bottom: 0; } .zone[id$="right"] { right: 0; align-items: flex-end; text-align: right; } .zone[id$="left"] { left: 0; }
+#at-top, #at-bottom, #at-middle { left: 50%; transform: translateX(-50%); align-items: center; text-align: center; max-width: 92%; }
+#at-left, #at-right, #at-middle { top: 50%; transform: translateY(-50%); }
+#at-middle { transform: translate(-50%, -50%); }
+.written { width: fit-content; padding: 3px 8px; border-radius: 6px; background: color-mix(in srgb, var(--bg) 74%, transparent); line-height: 1.4; }
+.written .katex-display { margin: 4px 0; }
+
+/* A film in a tutorial: the picture first, one line of words under it, the controls when it is over. */
+.film #words { left: 18px; top: 14px; }
+.film #words h1 { font-size: 15px; font-weight: 600; color: var(--soft); }
+.film #words p { display: none; }
+.film #steps { position: relative; border: 0; background: var(--bg); padding: 15px 16px 14px; min-height: 92px; gap: 14px; }
+.film #steps .say { font-size: 17px; line-height: 1.5; text-align: center; text-wrap: balance; max-height: none; }
+.film #steps .count { display: none; }
+.film #steps button { border-color: transparent; }
+.film #steps .auto { border-radius: 50%; padding: 10px; border: 1px solid var(--line); background: none; color: var(--ink); }
+.film #steps .next:not(:disabled) { background: none; color: var(--ink); border-color: transparent; }
+.film #steps .bits { position: absolute; display: flex; gap: 4px; left: 16px; right: 16px; top: 0; }
+.film #steps .bits button { flex: 1; padding: 5px 0; display: block; background: none; }
+.film #steps .bits button::before { content: none; }
+.film #steps .bits button { position: relative; height: 13px; }
+.film #steps .bits button::after { content: ""; position: absolute; inset: 5px 0; border-radius: 2px; background: var(--line); }
+.film #steps .bits i { position: absolute; z-index: 1; left: 0; top: 5px; height: 3px; border-radius: 2px; background: var(--accent); }
+.film #steps.asking .go { display: inline-flex; background: var(--accent); color: var(--on-accent); font-weight: 650; padding: 9px 15px; white-space: nowrap; }
+.film #steps.asking .next, .film #steps.asking .auto { display: none; }
+.film:not(.open) #bar { display: none; }
+.film #steps[hidden] ~ #bar { display: flex; }
+.film:not(.open) #side { position: absolute; right: 0; bottom: 92px; width: 236px; border: 0; background: none; padding: 12px 18px; pointer-events: none; overflow: visible; gap: 8px; }
+.film:not(.open) #numbers { border: 0; padding: 0; }
+.film:not(.open) #side .ctl { text-shadow: 0 0 4px var(--bg), 0 0 6px var(--bg); }
 @media (max-width: 620px) {
+  .film #steps .say { font-size: 15px; max-height: none; }
+  .film #steps { padding: 13px 10px 10px; min-height: 84px; gap: 8px; }
+  .zone { max-width: 80%; padding: 10px 12px; }
+  .written { zoom: .85; }
   body { grid-template: minmax(44vh, 1fr) auto minmax(0, auto) auto / minmax(0, 1fr); grid-template-areas: "view" "steps" "side" "bar"; }
   #steps { padding: 8px 12px; min-height: 0; gap: 9px; }
   #steps .say { font-size: 14px; line-height: 1.42; max-height: 17vh; }

@@ -2,6 +2,9 @@ import howto from "./sim/howto.md?raw";
 import matrixVector from "./sim/ready/matrix-times-vector.js?raw";
 import projectile from "./sim/ready/projectile.js?raw";
 import lamps from "./sim/ready/lamps-series-parallel.js?raw";
+import slope from "./sim/scenes/slope-at-a-point.js?raw";
+import oneLamp from "./sim/scenes/one-lamp-then-two.js?raw";
+import { READY, readyScript } from "./sim/ready";
 import { api, type SimFile, type Track } from "./api";
 import { slug } from "./practiceFiles";
 import { NOW_FILE } from "./viewing";
@@ -33,12 +36,22 @@ export const showSim = (p: SimPick = {}) => window.dispatchEvent(new CustomEvent
 
 const abs = (vaultPath: string) => `${vaultPath.replace(/[\\/]$/, "")}/${SIM_DIR}`;
 
-/** Every command with three whole examples, kept up to date with the app. */
+/** Every command with whole examples, kept up to date with the app. */
 export async function writeHowTo() {
-  const text = `${howto.trim()}\n\n## Three whole examples\n\n${[matrixVector, projectile, lamps].map((c) => `\`\`\`js\n${c.trim()}\n\`\`\``).join("\n\n")}\n`;
-  const rel = `${SIM_DIR}/HOW-TO.md`;
-  if ((await api.readText(rel).catch(() => "")) !== text) await api.writeText(rel, text);
+  const text = `${howto.trim()}\n\n## Five whole examples\n\nThe first two are made for a tutorial: every step moves the picture. The folder ${EXAMPLES} beside this file has ${READY.length} more; start from the one that is nearest to what you need.\n\n${[slope, oneLamp, matrixVector, projectile, lamps].map((c) => `\`\`\`js\n${c.trim()}\n\`\`\``).join("\n\n")}\n`;
+  await put(`${SIM_DIR}/HOW-TO.md`, text);
 }
+const put = async (rel: string, text: string) => {
+  if ((await api.readText(rel).catch(() => "")) !== text) await api.writeText(rel, text);
+};
+const EXAMPLES = "examples";
+/** The ready-made ones as files, so that the agent can start from the nearest one. */
+export async function writeExamples() {
+  await put(`${SIM_DIR}/${EXAMPLES}/slope-at-a-point.js`, slope);
+  await put(`${SIM_DIR}/${EXAMPLES}/one-lamp-then-two.js`, oneLamp);
+  for (const r of READY) await put(`${SIM_DIR}/${EXAMPLES}/${r.id}.js`, await readyScript(r.id));
+}
+export const exampleFile = (vaultPath: string, id: string) => `${abs(vaultPath)}/${EXAMPLES}/${id}.js`;
 
 /** Standing rules, read by the agent when it starts. */
 export function simRules(vaultPath: string) {
@@ -50,10 +63,10 @@ export function simRules(vaultPath: string) {
 }
 
 /** The commands in a few lines, for a model that doesn't open the guide. */
-const SHORT =
+export const SHORT =
   "In short: title(text, about); view3d({size}) or view2d({x:[a,b], y:[a,b]}); z is up; any value may be a function, which is asked again for every picture; " +
   "vector(v,{from,label,color}) point(p,{drag}) line([p,q]) curve(u=>[x,y,z],{from,to}) graph(x=>y) surface((x,y)=>z) plane polygon box(centre,[a,b,c]) ball(centre,r) cylinder(a,b,r) spring(a,b) angle(corner,a,b) space(M,{amount}) field((x,y,z)=>[..]) trail(thing); " +
-  'slider("Name",{min,max,value,unit}) works as a number; toggle choice button matrix("$A$",[[..]]); readout("Name",()=>number,"unit") plot("Name",{lines:{a:()=>..}}) formula(()=>"$..$"); steps([{say,show:[..],hide:[..],secs,draw:p=>..}]); every((t,dt)=>..); ' +
+  'slider("Name",{min,max,value,unit}) works as a number; toggle choice button matrix("$A$",[[..]]); readout("Name",()=>number,"unit") plot("Name",{lines:{a:()=>..}}) formula(()=>"$..$"); write("$..$",{at:"top right"}); steps([{say,ask,show:[..],hide:[..],flash,center,zoom,secs,draw:p=>..}]); every((t,dt)=>..); ' +
   "body({at,vel,mass,force:b=>[..],floor}) forces(b,{Weight:()=>[..]}) collide world solve pendulum; circuit() with battery resistor lamp ac capacitor inductor diode switch wire ammeter voltmeter between two points; mul add scale dot cross det inverse eigen rad fmt tex.";
 
 const TEACH =
@@ -98,7 +111,11 @@ export function nameFor(topic: string, have: SimFile[]) {
 }
 
 export interface SimNews {
-  type: "ready" | "report" | "error" | "broken" | "picture";
+  /** "step": a part of an explanation begins; "end": the last one is over. */
+  type: "ready" | "report" | "error" | "broken" | "picture" | "step" | "end";
+  i?: number;
+  n?: number;
+  text?: string;
   message?: string;
   line?: number;
   warnings?: string[];

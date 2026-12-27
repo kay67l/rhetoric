@@ -4,6 +4,16 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.13.0
+
+- **Tutorials teach like 3Blue1Brown.** Every point has its own live simulation, which plays by itself while you read: things are drawn in, the camera moves closer, one or two lines say what to watch, and it stops before the key moment to ask what you think. When it is over you get the sliders. (3Blue1Brown has nothing to do with Rhetoric. The style is written in our own words.)
+- **Choose who teaches you.** Under "Start the tutorial" you pick the style: 3Blue1Brown, or "Teach like the best". You can change it later and have the topic taught again.
+- **Any skill can teach.** Add a teaching skill from GitHub, from a file or in your own words, and tutorials follow it. Every skill in your library has a "Use in tutorials" button.
+- **Further than your course.** Your own books still come first. When they say too little about a topic, your agent uses your other Tracks and good free textbooks online, and each page says where it comes from. You can switch this off.
+- Have the simulations read aloud while they play.
+- Circuits can be built up part by part: nothing flows until the loop is closed.
+- If a page has no simulation, one click asks your agent to make it.
+
 ## 0.12.0
 
 - **A tutorial for every topic on your path.** Click a topic on the **Path** tab and press **Start the tutorial**. Rhetoric finds the topic in your own books, and your agent writes a short tutorial from those pages: what it is for, a small case you can see, a guess, the rule, a worked example with the reason for each step, where people slip, and three questions. You read the first page while the next ones are still being written.

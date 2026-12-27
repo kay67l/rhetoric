@@ -7,7 +7,8 @@ import type { Look } from "./runtime/stage";
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export function simPage(code: string, look: Look, name = "Simulation"): string {
+/** `film`: it plays by itself in a tutorial. `check`: it only runs to find mistakes. */
+export function simPage(code: string, look: Look, name = "Simulation", how: { film?: boolean; check?: boolean } = {}): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -21,13 +22,16 @@ export function simPage(code: string, look: Look, name = "Simulation"): string {
 <body>
 <div id="view"><div id="over"></div><div id="words"><h1 id="title" hidden></h1><p id="about" hidden></p></div><div id="wrong" hidden><b>This simulation stopped</b><p></p></div></div>
 <div id="side" hidden><div id="controls"></div><div id="maths"></div><div id="numbers"></div><div id="graphs"></div></div>
-<div id="steps" hidden><button class="auto"></button><div class="say"></div><span class="count"></span><button class="prev" title="Back"></button><button class="next" title="Next"></button></div>
+<div id="steps" hidden><div class="bits"></div><button class="auto"></button><div class="say"></div><button class="go">Show me</button><span class="count"></span><button class="prev" title="Back"></button><button class="next" title="Next"></button></div>
 <div id="bar"><button class="play"></button><button class="again" title="Start again"></button><span class="clock"></span><span class="speed"><button data-x="0.25">¼×</button><button data-x="0.5">½×</button><button data-x="1">1×</button><button data-x="2">2×</button></span><span class="slow"></span><span class="fill"></span><span class="views"><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button></span><button class="home" title="Back to the first view"></button></div>
-<script type="application/json" id="sim">${json({ code, look })}</script>
+<script type="application/json" id="sim">${json({ code, look, ...how })}</script>
 <script>${script.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--")}</script>
 </body>
 </html>`;
 }
+
+/** The dark stage of a film, whatever the theme. */
+export const filmLook = (): Look => ({ dark: true, bg: "#0b0d12", panel: "#12151c", ink: "#eef1f7", soft: "#98a1b3", line: "#262b37", accent: "#58c4dd", onAccent: "#07141a" });
 
 /** The app's colours, for a page that can't see its style sheet. */
 export function lookNow(from: Element = document.documentElement): Look {

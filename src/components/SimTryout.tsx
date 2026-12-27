@@ -21,7 +21,7 @@ export default function SimTryout({ sim, onDone }: { sim: SimFile; onDone: () =>
   if (code === null) return null;
   return (
     <div className="sim-tryout" aria-hidden="true">
-      <SimFrame code={code} name={sim.title} again={`${sim.file}@${sim.saved}`} onNews={(n) => n.type !== "ready" && n.type !== "picture" && void writeResult(sim.file, n)} />
+      <SimFrame code={code} name={sim.title} again={`${sim.file}@${sim.saved}`} film="dark" check onNews={(n) => (n.type === "error" || n.type === "broken" || n.type === "report") && void writeResult(sim.file, n)} />
     </div>
   );
 }

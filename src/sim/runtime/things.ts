@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import { Label, S, SimError, Thing, colour, good, handles, nextColour, niceStep, num, pt, vec, warn, type Live, type P3, type Pt } from "./stage";
+import { Label, S, SimError, Thing, colour, good, handles, nextColour, niceStep, num, pt, rich, vec, warn, type Live, type P3, type Pt } from "./stage";
 import { apply, degrees, type M } from "./maths";
 
 /** Everything a script can draw. Whatever it is given may be a function: it is asked again for every picture. */
@@ -102,6 +102,15 @@ export class Pieces {
     }
   }
 }
+/** The first part of some pieces, with the last one cut to size. */
+function partOf(p: number[], k: number) {
+  const n = (p.length / 6) * k;
+  const whole = Math.floor(n);
+  const out = p.slice(0, whole * 6);
+  const q = p.slice(whole * 6, whole * 6 + 6);
+  if (q.length === 6 && n > whole) out.push(q[0], q[1], q[2], ...[0, 1, 2].map((i) => q[i] + (q[i + 3] - q[i]) * (n - whole)));
+  return out;
+}
 const joined = (pts: P3[], closed = false) => {
   const out: number[] = [];
   for (let i = 0; i + 1 < pts.length; i++) if (good(pts[i]) && good(pts[i + 1])) out.push(...pts[i], ...pts[i + 1]);
@@ -117,10 +126,15 @@ abstract class Shape extends Thing {
     if (o.hidden) this.off = true;
   }
   get tint() {
-    return colour(this.c);
+    const c = colour(this.c);
+    return this.flash > 0 ? `#${new THREE.Color(c).lerp(new THREE.Color(S.look.ink), 0.6 * this.pulse).getHexString()}` : c;
   }
   get clear() {
-    return num(this.o.opacity, 1);
+    return num(this.o.opacity, 1) * this.grown;
+  }
+  /** 0, up to 1 and back, while the explanation points at it. */
+  get pulse() {
+    return this.flash > 0 ? Math.sin(Math.PI * this.flash) : 0;
   }
   tag(at: () => P3 | null, dx = 0, dy = -16, from?: () => P3) {
     if (this.o.label === undefined || this.o.label === false) return;
@@ -206,8 +220,9 @@ export class Vector extends Shape {
   draw() {
     const a = vec(this.tail);
     const b = vec(this.tip);
+    if (this.grown < 1) b.lerpVectors(a, b, this.grown);
     const c = this.tint;
-    const w = num(this.o.width, 1);
+    const w = num(this.o.width, 1) * (1 + 0.8 * this.pulse);
     const ok = good(this.tail) && good(this.tip);
     if (this.flat) {
       const [ux, uy] = S.px;
@@ -219,12 +234,13 @@ export class Vector extends Shape {
       const hl = Math.min(17 * Math.sqrt(w), l * 0.6);
       const [nx, ny] = [dx / l, dy / l];
       const back = [b.x - nx * hl * ux, b.y - ny * hl * uy];
-      this.flat.set([a.x, a.y, a.z, back[0], back[1], b.z], c, 4 * w, false, this.clear);
+      const full = num(this.o.opacity, 1);
+      this.flat.set([a.x, a.y, a.z, back[0], back[1], b.z], c, 4 * w, false, full);
       const g = this.head2!.geometry.attributes.position as THREE.BufferAttribute;
       const q = hl * 0.42;
       (g.array as Float32Array).set([b.x, b.y, b.z, back[0] - ny * q * ux, back[1] + nx * q * uy, b.z, back[0] + ny * q * ux, back[1] - nx * q * uy, b.z]);
       g.needsUpdate = true;
-      paint(this.head2!, c, this.clear);
+      paint(this.head2!, c, full);
       return;
     }
     const l = a.distanceTo(b);
@@ -235,8 +251,8 @@ export class Vector extends Shape {
     const mid = b.clone().addScaledVector(b.clone().sub(a).normalize(), -hl);
     span(this.shaft, a, mid, r);
     span(this.tip3, mid, b, Math.min(r * 2.9, hl * 0.42));
-    paint(this.shaft, c, this.clear);
-    paint(this.tip3, c, this.clear);
+    paint(this.shaft, c, num(this.o.opacity, 1));
+    paint(this.tip3, c, num(this.o.opacity, 1));
   }
 }
 
@@ -265,11 +281,11 @@ export class Point extends Shape {
     const p = this.value;
     this.ball.visible = good(p);
     if (!this.ball.visible) return;
-    const k = num(this.o.size, 1);
+    const k = num(this.o.size, 1) * this.grown * (1 + 0.9 * this.pulse);
     this.ball.position.set(...p);
     if (S.flat) this.ball.position.z += 0.01;
     this.ball.scale.set(...(S.flat ? [7 * k * S.px[0], 7 * k * S.px[1], 1] : [0.032 * S.size * k, 0.032 * S.size * k, 0.032 * S.size * k]) as P3);
-    paint(this.ball, this.tint, this.clear);
+    paint(this.ball, this.tint, num(this.o.opacity, 1));
   }
 }
 
@@ -282,14 +298,20 @@ export class Path extends Shape {
     public split?: (pts: P3[]) => number[],
   ) {
     super(o);
-    this.tag(() => this.last[Math.floor((this.last.length - 1) * num(o.at, 1))] ?? null);
+    this.tag(() => {
+      const k = (this.last.length - 1) * Math.max(0, Math.min(1, num(o.at, 1)));
+      const [a, b] = [this.last[Math.floor(k)], this.last[Math.ceil(k)]];
+      return a && b ? (a.map((x, i) => x + (b[i] - x) * (k % 1)) as P3) : null;
+    });
   }
   get value(): P3 {
     return this.last[this.last.length - 1] ?? [0, 0, 0];
   }
   draw() {
     this.last = this.points();
-    this.pieces.set(this.split ? this.split(this.last) : joined(this.last, !!this.o.closed), this.tint, 3 * num(this.o.width, 1), !!this.o.dashed, this.clear);
+    const all = this.split ? this.split(this.last) : joined(this.last, !!this.o.closed);
+    // it is drawn from its beginning, the way a hand would
+    this.pieces.set(this.grown < 1 ? partOf(all, this.grown) : all, this.tint, 3 * num(this.o.width, 1) * (1 + 0.9 * this.pulse), !!this.o.dashed, num(this.o.opacity, 1));
   }
 }
 
@@ -316,6 +338,7 @@ export function curve(f: (u: number, t: number) => Pt, o: Any) {
 }
 export function graph(f: (x: number, t: number) => number, o: Any) {
   if (typeof f !== "function") throw new SimError("graph needs a function, like graph(x => x * x).");
+  S.axesSet = true;
   timed(f as never, 1);
   const n = num(o.steps, 400);
   return new Path(
@@ -383,11 +406,13 @@ class Sheet extends Shape {
     if (!S.flat) g.computeVertexNormals();
     const mat = this.sheet.material as THREE.MeshStandardMaterial;
     if (tint && !mat.vertexColors) (mat.vertexColors = true), (mat.needsUpdate = true);
-    paint(this.sheet, tint ? "#ffffff" : this.tint, num(this.o.opacity, outline ? 0.35 : 1));
-    this.sheet.castShadow = num(this.o.opacity, outline ? 0.35 : 1) >= 1;
+    const see = Math.min(1, num(this.o.opacity, outline ? 0.35 : 1) + 0.3 * this.pulse) * this.grown;
+    paint(this.sheet, tint ? "#ffffff" : this.tint, see);
+    this.sheet.castShadow = see >= 1;
     if (outline && this.o.outline !== false) {
       this.edge ??= new Pieces(this.root);
-      this.edge.set(joined(outline, true), this.tint, 2);
+      const all = joined(outline, true);
+      this.edge.set(this.grown < 1 ? partOf(all, this.grown) : all, this.tint, 2 * (1 + this.pulse));
     }
   }
 }
@@ -682,7 +707,7 @@ export class Field extends Shape {
     v.forEach((w, i) => {
       const len = w.length();
       const k = Math.min(1, len / top);
-      const l = Number.isFinite(len) && len > 0 ? gap * 0.86 * (0.25 + 0.75 * k) : 0;
+      const l = Number.isFinite(len) && len > 0 ? gap * 0.86 * (0.25 + 0.75 * k) * this.grown : 0;
       if (l) q.setFromUnitVectors(UP, w.clone().divideScalar(len));
       const d = l ? w.clone().divideScalar(len) : UP.clone();
       const p = vec(this.spots[i]);
@@ -744,7 +769,7 @@ export class Flow extends Shape {
     const gap = num(this.o.gap, 0.09 * S.size);
     const n = Math.min(400, Math.max(1, Math.round(all / gap)));
     const each = all / n;
-    const r = num(this.o.radius, 0.016 * S.size);
+    const r = num(this.o.radius, 0.016 * S.size) * this.grown;
     const m = new THREE.Matrix4();
     const first = (((this.at / gap) % 1) + 1) % 1;
     let k = 1;
@@ -790,6 +815,47 @@ export function label(text: Live<unknown>, at: Pt, o: Any) {
   t.draw = () => void (t.ball.visible = false);
   t.tags.push(new Label(text, () => t.value, { color: () => t.tint, owner: t, dy: num(o.dy, 0), dx: num(o.dx, 0), cls: o.big ? "big" : "" }));
   return t;
+}
+const PLACES = ["top left", "top", "top right", "left", "middle", "right", "bottom left", "bottom", "bottom right"];
+/** Words and formulas written on the picture itself, at a side of it: they stay there when the camera moves. */
+export class Writing extends Shape {
+  el = document.createElement("div");
+  shown = "";
+  constructor(public text: Live<unknown>, o: Any) {
+    super({ color: "ink", ...o, label: undefined });
+    const said = String(o.at ?? "top right").toLowerCase().replace(/[-_]+/g, " ").replace("center", "middle").replace(/^(right|left) (top|bottom)$/, "$2 $1");
+    const at = PLACES.includes(said) ? said : "top right";
+    if (at !== said) warn(`write() can stand at ${PLACES.map((p) => `"${p}"`).join(", ")}. For a place in the drawing use label(text, [x, y]).`);
+    const id = `at-${at.replace(" ", "-")}`;
+    let zone = document.getElementById(id);
+    if (!zone) {
+      zone = document.createElement("div");
+      zone.id = id;
+      zone.className = "zone";
+      document.getElementById("over")!.append(zone);
+    }
+    this.el.className = "written";
+    zone.append(this.el);
+  }
+  draw() {
+    const text = String(typeof this.text === "function" ? (this.text as () => unknown)() : (this.text ?? ""));
+    if (text !== this.shown) this.el.innerHTML = rich((this.shown = text));
+    const s = this.el.style;
+    s.display = "";
+    s.color = this.tint;
+    s.fontSize = `${21 * num(this.o.size, 1)}px`;
+    s.transform = this.flash > 0 ? `scale(${1 + 0.09 * this.pulse})` : "";
+    // it is written from left to right, and goes out all at once
+    s.clipPath = this.grown < 1 && !this.waiting ? `inset(-4px ${100 - 100 * this.grown}% -4px -4px)` : "";
+    s.opacity = this.waiting ? String(this.grow) : String(num(this.o.opacity, 1));
+  }
+  away() {
+    this.el.style.display = "none";
+  }
+  remove() {
+    this.el.remove();
+    super.remove();
+  }
 }
 /** Several things that show and hide together. */
 export function group(list: Thing[]) {

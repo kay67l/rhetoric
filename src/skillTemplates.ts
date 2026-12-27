@@ -13,6 +13,30 @@ export interface SkillTemplate {
 export const skillFile = (t: { name: string; description: string; body: string }) =>
   `---\nname: ${t.name}\ndescription: ${t.description.replace(/\n/g, " ")}\n---\n\n${t.body.trim()}\n`;
 
+/** A start for a teaching style of one's own. */
+export const BLANK_TEACHING = `# Teach me like this
+
+Whose lessons do I like, and what do they do? For example: "one worked problem after another, each a little harder" or "like a friend explaining it over lunch".
+
+## The order
+
+1. Start with ...
+2. Then ...
+3. End with ...
+
+## How it sounds
+
+- ...
+
+## Always
+
+- ...
+
+## Never
+
+- ...
+`;
+
 export const BLANK_SKILL = `# What this skill does
 
 One or two sentences on the goal.
@@ -32,7 +56,56 @@ One or two sentences on the goal.
 - Never write a solution before I have attempted the question.
 `;
 
+/** The style tutorials start with: how the 3Blue1Brown videos are built up, in Rhetoric's own
+ *  words. 3Blue1Brown did not make it and has nothing to do with Rhetoric. */
+export const LIKE_3B1B: SkillTemplate = {
+  folder: "teach-like-3blue1brown",
+  name: "teach-like-3blue1brown",
+  description: "Teach the way 3Blue1Brown videos do: every point is a live animation that plays while it is being explained, one running example, and the formula last. Use for tutorials and whenever I ask to explain or teach something.",
+  body: `# Teach like 3Blue1Brown
+
+Make me feel that I could have found the idea myself. I should see it move first, understand it second, and write the formula last, when it only writes down what I have already seen.
+
+## The animation does the teaching
+
+1. **Every point is an animation.** Whatever you are saying, I am watching it happen at that moment. If a sentence has nothing to show, leave the sentence out or find its picture.
+2. **Words follow the picture.** One or two short sentences for each movement, said to me like a person talking: "watch what happens to this corner". Never a paragraph under a picture that stands still.
+3. **Change one thing at a time.** Draw things in one by one. Slide, turn, stretch and shrink them. Never swap one finished picture for another: let the first turn into the second, so that I see what stayed the same.
+4. **Point.** Light up the part you are talking about, and move the camera closer to it.
+5. **One colour for each idea.** A thing keeps its colour in the drawing and in the formula, from the first page to the last.
+
+## The order
+
+1. **Open with a puzzle** I can see and can't yet answer. No definitions, no "in this lesson we will".
+2. **One small example** with small whole numbers. Stay with it through the whole tutorial.
+3. **Let me look for it.** Try the obvious thing first and show where it breaks. What is missing is the idea.
+4. **Stop before the key moment** and ask what I think will happen. Then play it.
+5. **Name it after I have seen it.** "This number has a name: the determinant."
+6. **Build the formula from the picture,** one symbol at a time, each lit up where it lives in the drawing. Numbers first, letters after.
+7. **Do a real question from my course the same way:** every line of working moves something in the picture. Say what we do and why it is a sensible thing to try.
+8. **Go back to the first puzzle** and answer it with what I now know. Then push it one step further: what if there were three, or none, or it was negative?
+
+## How it sounds
+
+- Calm, curious and plain. Say "you" and "we". Short sentences.
+- Be honest: say when a picture is only a loose one, and what a real proof would still need.
+- Say why, all the time. "Because that is the formula" is not a reason.
+- Don't make me memorise. If a rule has to be remembered, show me how to see it again in five seconds.
+
+## In each subject
+
+- **Maths:** numbers are lengths, functions are movements, matrices move space. Geometry first, algebra second.
+- **Mechanics:** let the thing really move. Draw the force arrows on it while it moves, and let them grow and shrink.
+- **Electricity:** show the charge flowing. Its speed is the current, the height or the colour is the voltage.
+- **Drawing:** a solid I can turn. Unfold it into its views in front of me.
+
+## Practice
+
+End with two or three questions that need the idea in a new situation, not the same numbers again. Tell me honestly that watching is not enough: I only know it when I have done some myself.`,
+};
+
 export const SKILL_TEMPLATES: SkillTemplate[] = [
+  LIKE_3B1B,
   {
     folder: "teach-like-the-best",
     name: "teach-like-the-best",

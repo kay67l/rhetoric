@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
-import { Bot, Check, Download, ExternalLink, FilePlus2, FileText, FolderOpen, GitBranch, Loader2, PenLine, Search, Trash2, Upload } from "lucide-react";
+import { Bot, Check, Download, ExternalLink, FilePlus2, GraduationCap, FileText, FolderOpen, GitBranch, Loader2, PenLine, Search, Trash2, Upload } from "lucide-react";
 import { api, type Skill, type Track } from "../api";
-import { BLANK_SKILL, FEATURED_REPOS, SKILL_TEMPLATES, skillFile, type SkillTemplate } from "../skillTemplates";
+import { BLANK_SKILL, BLANK_TEACHING, FEATURED_REPOS, SKILL_TEMPLATES, skillFile, type SkillTemplate } from "../skillTemplates";
 import { downloadSkill, ensureFrontmatter, fetchText, findSkills, frontmatter, parseGithub, safeName, searchRepos, type RemoteSkill, type RepoHit } from "../github";
+import { WRITE_TEACHING, chooseStyle, editable, type Style } from "../teaching";
 import Md from "./Md";
+import { useTeaching } from "./TeachingStyle";
 
 export const openLink = (url: string) => {
   if ("__TAURI_INTERNALS__" in window) void import("@tauri-apps/plugin-opener").then((o) => o.openUrl(url));
@@ -28,7 +30,7 @@ type Scope = "vault" | "track";
 
 const skillsBase = (scope: Scope, track?: Track) => (scope === "track" && track?.rel ? `${track.rel}/.claude/skills` : ".claude/skills");
 
-async function installFiles(base: string, folder: string, files: Record<string, string>) {
+export async function installFiles(base: string, folder: string, files: Record<string, string>) {
   const name = safeName(folder);
   for (const [path, text] of Object.entries(files)) {
     const body = /(^|\/)SKILL\.md$/i.test(path) ? ensureFrontmatter(text, name) : text;
@@ -53,14 +55,57 @@ function ScopePick({ scope, setScope, track }: { scope: Scope; setScope: (s: Sco
 
 /* ---------- Library ---------- */
 
-function Library({ skills, track, onOpen, onAsk, onDelete, onDiscover }: { skills: Skill[]; track?: Track; onOpen: (rel: string) => void; onAsk: (p: string) => void; onDelete: (s: Skill) => void; onDiscover: () => void }) {
+function Library({ skills, styles, chosen, track, onOpen, onAsk, onDelete, onDiscover, onAdd }: { skills: Skill[]; styles: Style[]; chosen: string; onAdd: () => void; track?: Track; onOpen: (rel: string) => void; onAsk: (p: string) => void; onDelete: (s: Skill) => void; onDiscover: () => void }) {
   const [sure, setSure] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const list = skills.filter((s) => !q || `${s.name} ${s.description}`.toLowerCase().includes(q.toLowerCase()));
-  if (!skills.length)
+  const builtIn = styles.filter((s) => !s.own);
+  const list = skills.filter((s) => !builtIn.some((b) => b.id === s.folder) && (!q || `${s.name} ${s.description}`.toLowerCase().includes(q.toLowerCase())));
+  const teach = (id: string) =>
+    chosen === id ? (
+      <span className="teach-on">
+        <Check size={13} /> Teaches your tutorials
+      </span>
+    ) : (
+      <button className="btn small" title="Your next tutorials on the Path are taught this way" onClick={() => void chooseStyle(id)}>
+        <GraduationCap size={13} /> Use in tutorials
+      </button>
+    );
+  const teaching = (
+    <>
+      <div className="row-between">
+        <div className="section-title" style={{ margin: 0 }}>
+          How your tutorials teach you
+        </div>
+        <button className="btn small ghost" onClick={onAdd}>
+          <PenLine size={13} /> Add a teaching style of your own
+        </button>
+      </div>
+      <div className="skill-grid">
+        {builtIn.map((s) => (
+          <div key={s.id} className={`card static skill-card ${chosen === s.id ? "on" : ""}`}>
+            <div className="skill-head">
+              <GraduationCap size={16} color="var(--track, var(--accent))" />
+              <b>{s.name}</b>
+              <span className="badge">Teaching style</span>
+            </div>
+            <p>{s.about}</p>
+            <div className="skill-actions">
+              {teach(s.id)}
+              <button className="btn small ghost" onClick={() => void editable(s).then(onOpen)}>
+                <PenLine size={13} /> Read or change it
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+  if (!list.length && !q)
     return (
+      <>
+      {teaching}
       <div className="center-col" style={{ padding: "36px 0" }}>
-        <h3 style={{ margin: 0 }}>No skills yet</h3>
+        <h3 style={{ margin: 0 }}>No other skills yet</h3>
         <p className="saved" style={{ maxWidth: 480, textAlign: "center", lineHeight: 1.6 }}>
           A skill is a short Markdown file that tells the agent how to work with you, like "give me hints, never answers" or "quiz me from my question banks". Claude Code reads them automatically.
         </p>
@@ -68,9 +113,12 @@ function Library({ skills, track, onOpen, onAsk, onDelete, onDiscover }: { skill
           <Download size={15} /> Get the learning skills
         </button>
       </div>
+      </>
     );
   return (
     <>
+      {teaching}
+      <div className="section-title">Your skills</div>
       <div className="search-line">
         <Search size={15} />
         <input placeholder="Filter your skills" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -91,6 +139,7 @@ function Library({ skills, track, onOpen, onAsk, onDelete, onDiscover }: { skill
               <button className="btn small" onClick={() => onAsk(`Use your "${s.name}" skill now. Start by asking me what I want to work on.`)}>
                 <Bot size={13} /> Use now
               </button>
+              {teach(s.folder)}
               <div className="spacer" />
               {sure === s.rel ? (
                 <button className="btn small danger" onClick={() => onDelete(s)}>
@@ -298,7 +347,7 @@ function Discover({ installed, onTemplate, onRemote, scopeUi }: { installed: Set
 
 /* ---------- Add your own ---------- */
 
-function AddOwn({ save, onAsk, scopeUi }: { save: (folder: string, files: Record<string, string>) => Promise<string>; onAsk: (p: string) => void; scopeUi: React.ReactNode }) {
+export function AddOwn({ save, onAsk, scopeUi, teaching }: { /** For a style that tutorials are taught in. */ teaching?: boolean; save: (folder: string, files: Record<string, string>) => Promise<string>; onAsk: (p: string) => void; scopeUi: React.ReactNode }) {
   const [url, setUrl] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -306,7 +355,8 @@ function AddOwn({ save, onAsk, scopeUi }: { save: (folder: string, files: Record
   const [found, setFound] = useState<RemoteSkill[] | null>(null);
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
-  const [body, setBody] = useState(BLANK_SKILL);
+  const blank = teaching ? BLANK_TEACHING : BLANK_SKILL;
+  const [body, setBody] = useState(blank);
   const fileIn = useRef<HTMLInputElement>(null);
 
   const run = async (f: () => Promise<void>) => {
@@ -383,10 +433,12 @@ function AddOwn({ save, onAsk, scopeUi }: { save: (folder: string, files: Record
 
   return (
     <>
-      <div className="row-between">
-        <span className="saved">New skills are saved to:</span>
-        {scopeUi}
-      </div>
+      {scopeUi && (
+        <div className="row-between">
+          <span className="saved">New skills are saved to:</span>
+          {scopeUi}
+        </div>
+      )}
 
       <div className="card static add-box">
         <h3>
@@ -428,13 +480,13 @@ function AddOwn({ save, onAsk, scopeUi }: { save: (folder: string, files: Record
 
       <div className="card static add-box">
         <h3>
-          <PenLine size={16} /> Write my own
+          <PenLine size={16} /> {teaching ? "In my own words" : "Write my own"}
         </h3>
         <div className="form-grid">
           <label>Name</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. circuit-tutor" />
-          <label>When should the agent use it?</label>
-          <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="e.g. Use when I ask about circuits in ELEC 130" />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={teaching ? "e.g. problems-first" : "e.g. circuit-tutor"} />
+          <label>{teaching ? "What is it like?" : "When should the agent use it?"}</label>
+          <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={teaching ? "e.g. One worked problem after another, each a little harder" : "e.g. Use when I ask about circuits in ELEC 130"} />
         </div>
         <textarea className="skill-body" rows={12} value={body} onChange={(e) => setBody(e.target.value)} spellCheck={false} />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -447,7 +499,7 @@ function AddOwn({ save, onAsk, scopeUi }: { save: (folder: string, files: Record
                 setMsg(`Saved "${safeName(name)}". Find it in Library.`);
                 setName("");
                 setDesc("");
-                setBody(BLANK_SKILL);
+                setBody(blank);
               })
             }
           >
@@ -457,7 +509,7 @@ function AddOwn({ save, onAsk, scopeUi }: { save: (folder: string, files: Record
             className="btn small"
             onClick={() =>
               onAsk(
-                `Help me write a new agent skill${name ? ` called "${safeName(name)}"` : ""}${desc ? ` (${desc})` : ""}. Interview me with a few short questions about how I want you to work with me, then write it as .claude/skills/<name>/SKILL.md with name and description frontmatter. Follow SCHEMA.md. Show me the file before saving.`,
+                teaching ? WRITE_TEACHING : `Help me write a new agent skill${name ? ` called "${safeName(name)}"` : ""}${desc ? ` (${desc})` : ""}. Interview me with a few short questions about how I want you to work with me, then write it as .claude/skills/<name>/SKILL.md with name and description frontmatter. Follow SCHEMA.md. Show me the file before saving.`,
               )
             }
           >
@@ -474,9 +526,11 @@ function AddOwn({ save, onAsk, scopeUi }: { save: (folder: string, files: Record
 export default function Skills({ track, tracks, refreshKey, onOpen, onAsk }: Props) {
   const [tab, setTab] = useState<Tab>("library");
   const [skills, setSkills] = useState<Skill[]>([]);
-  const [scope, setScope] = useState<Scope>(track?.rel ? "vault" : "vault");
+  const [scope, setScope] = useState<Scope>("vault");
   const [n, setN] = useState(0);
   const ask = (p: string) => onAsk(p, track);
+  const { styles, chosen } = useTeaching(track, refreshKey + n);
+  const [teaching, setTeaching] = useState(false);
 
   useEffect(() => {
     const lists = track ? [track.rel] : ["", ...tracks.map((t) => t.rel).filter(Boolean)];
@@ -513,13 +567,16 @@ export default function Skills({ track, tracks, refreshKey, onOpen, onAsk }: Pro
         <button className={tab === "discover" ? "on" : ""} onClick={() => setTab("discover")}>
           Discover
         </button>
-        <button className={tab === "add" ? "on" : ""} onClick={() => setTab("add")}>
+        <button className={tab === "add" ? "on" : ""} onClick={() => (setTeaching(false), setTab("add"))}>
           Add my own
         </button>
       </div>
       {tab === "library" && (
         <Library
           skills={skills}
+          styles={styles}
+          chosen={chosen}
+          onAdd={() => (setTeaching(true), setTab("add"))}
           track={track}
           onOpen={onOpen}
           onAsk={ask}
@@ -543,7 +600,19 @@ export default function Skills({ track, tracks, refreshKey, onOpen, onAsk }: Pro
           }}
         />
       )}
-      {tab === "add" && <AddOwn save={save} onAsk={ask} scopeUi={scopeUi} />}
+      {tab === "add" && (
+        <AddOwn
+          key={String(teaching)}
+          teaching={teaching}
+          onAsk={ask}
+          scopeUi={scopeUi}
+          save={async (folder, files) => {
+            const rel = await save(folder, files);
+            if (teaching) await chooseStyle(safeName(folder));
+            return rel;
+          }}
+        />
+      )}
     </div>
   );
 }

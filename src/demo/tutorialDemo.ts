@@ -1,68 +1,60 @@
 import { api } from "../api";
 
-/** Preview only: pretend the agent writes a tutorial, one page at a time. */
-const SQUARE = `<svg viewBox="0 0 420 230" width="420" xmlns="http://www.w3.org/2000/svg" font-size="13"><g stroke="currentColor" stroke-opacity=".25"><path d="M30 200H400M30 150H400M30 100H400M30 50H400M30 200V20M80 200V20M130 200V20M180 200V20M230 200V20M280 200V20M330 200V20M380 200V20"/></g><path d="M30 200H80V150H30Z" fill="#5b7cfa" fill-opacity=".45" stroke="#5b7cfa" stroke-width="2"/><path d="M180 200H330L380 100H230Z" fill="#e0795b" fill-opacity=".35" stroke="#e0795b" stroke-width="2"/><text x="36" y="180" fill="currentColor">area 1</text><text x="255" y="155" fill="currentColor">area 6</text><text x="92" y="135" fill="currentColor" font-size="20">A →</text></svg>`;
+/** Preview only: pretend the agent writes a tutorial in the 3Blue1Brown style, one page and its film at a time. */
+const films = import.meta.glob<string>("./films/*.js", { query: "?raw", import: "default", eager: true });
 const MATRICES = [
   String.raw`# Matrices and determinants
 
-A drawing program stretches your picture. How many times bigger did it get, and can you undo it? One number answers both: the **determinant**.
+simulation: FILM
 
-**What you will be able to do**
-
-- say what the determinant means, before you calculate it
-- find it for a 2×2 and a 3×3 matrix
-- tell from it whether an inverse exists
-
-You need one thing from before: how a matrix moves a point, row times column.
+This is what a game does when it turns, stretches or squashes everything on your screen: four numbers move every point. By the end you can say, from those four numbers alone, whether there is a way back.
 
 *From: notes/week-3-matrices.md*`,
-  String.raw`## See it
+  String.raw`## Follow one square, and you know them all
 
-Take the square with corners at 0 and 1. Its area is 1. Now move every corner with
+simulation: FILM
 
-$$A = \begin{pmatrix}3 & 1\\ 0 & 2\end{pmatrix}$$
-
-${SQUARE}
-
-Watch the area, not the shape. The square leans over and grows, and its area goes from 1 to 6.
+The first column of $A$ is where the green arrow lands, the second is where the red one lands. We keep this matrix for the whole tutorial.
 
 *From: notes/week-3-matrices.md*`,
-  String.raw`## Guess first
+  String.raw`## What do you think happens?
 
 ### Your guess
 
-Keep the first row and change the second row to twice the first: $\begin{pmatrix}3 & 1\\ 6 & 2\end{pmatrix}$. What happens to the square, and what is its new area?
+Keep the first row, $3$ and $1$. Slowly change the second row from $0, 2$ to $6, 2$, twice the first. What happens to the yellow box, and what is its area at the end?
 
 ### Answer
 
-The area is **0**. Both columns, $(3, 6)$ and $(1, 2)$, now point the same way, so the square is squashed flat onto one line.
+simulation: FILM
 
-That is also why it can't be undone: many points landed on the same spot, and nothing tells you which one came from where.`,
-  String.raw`## The rule
+The area is **0**. Both arrows end up on one line, and a line has no area.`,
+  String.raw`## Leaning over costs nothing
 
-In words: multiply down the main diagonal, then take away the other diagonal.
+simulation: FILM
 
-$$\det\begin{pmatrix}a & b\\ c & d\end{pmatrix} = ad - bc$$
+The obvious way is to count squares, but that breaks as soon as the box leans. The way out: leaning only slides the strips. The area stays what it was.
 
-- $ad$ is the area of the full box
-- $bc$ is what leaning over takes away
-- the **sign** says whether the shape was flipped over, like a mirror
+*Beyond your course: [The determinant, LibreTexts Mathematics](https://math.libretexts.org)*`,
+  String.raw`## The formula was in the picture
 
-An inverse exists exactly when $\det A \neq 0$.`,
-  String.raw`## See it in 3D
+simulation: FILM
 
-For a 3×3 matrix the square becomes a cube, and the determinant is a **volume**. Drag the three arrows until they lie in one plane, and watch the number go to 0.
+$$\det\begin{pmatrix}\textcolor{green}{a} & \textcolor{red}{b}\\ \textcolor{green}{c} & \textcolor{red}{d}\end{pmatrix} = ad - bc$$
 
-simulation: determinant-as-volume`,
-  String.raw`## A worked example
+- $\textcolor{green}{(a, c)}$ is the green arrow, $\textcolor{red}{(b, d)}$ the red one
+- the result is an area, so the original square counts as 1
+- it says how much bigger, not what shape`,
+  String.raw`## A real question
 
-Is $\begin{pmatrix}2 & 1\\ 5 & 3\end{pmatrix}$ invertible? If it is, find the inverse.
+Is $A = \begin{pmatrix}2 & 1\\ 5 & 3\end{pmatrix}$ invertible? If it is, find the inverse.
 
-**What:** find $\det A = 2\cdot 3 - 1\cdot 5 = 1$.
-**Why:** if this were 0 there would be no inverse, and we could stop here. It is the cheapest thing to try first.
+simulation: FILM
 
-**What:** swap 2 and 3, change the signs of 1 and 5, and divide by 1.
-**Why:** swapping and changing signs undoes the lean, and dividing by the determinant undoes the growth.
+**What:** $\det A = 2\cdot 3 - 1\cdot 5 = 1$.
+**Why:** if this were 0 we could stop. It is the cheapest thing to try first.
+
+**What:** swap 2 and 3, change the signs of 1 and 5, divide by 1.
+**Why:** the first two undo the lean, the division undoes the growth.
 
 $$A^{-1} = \begin{pmatrix}3 & -1\\ -5 & 2\end{pmatrix}$$
 
@@ -71,7 +63,7 @@ $$A^{-1} = \begin{pmatrix}3 & -1\\ -5 & 2\end{pmatrix}$$
 *From: questions/02-matrices.md, question 1*`,
   String.raw`## Now you
 
-Find $k$ so that $\begin{pmatrix}k & 4\\ 1 & 2\end{pmatrix}$ has **no** inverse. The first step is done for you: no inverse means the determinant is 0.
+Find $k$ so that $\begin{pmatrix}k & 4\\ 1 & 2\end{pmatrix}$ has **no** inverse. The first step is done: no way back means the box is flat, so the determinant is 0.
 
 ### Your guess
 
@@ -79,13 +71,20 @@ What equation do you get for $k$, and what is $k$?
 
 ### Answer
 
-$2k - 4 = 0$, so $k = 2$. Then the rows are $(2, 4)$ and $(1, 2)$: one is twice the other, just as on the page where the square went flat.`,
-  String.raw`## Where people slip
+simulation: FILM
 
-- **Adding instead of subtracting.** It is $ad - bc$. If two rows are multiples of each other and you don't get 0, look for this.
-- **Losing the middle sign in a 3×3.** The signs go $+\;-\;+$ along the first row.
-- **Writing $\det(2A) = 2\det A$.** Every side doubles, so a 2×2 area grows by $2^2$.`,
+$2k - 4 = 0$, so $k = 2$.`,
+  String.raw`## Back to the puzzle
+
+simulation: FILM
+
+Two mistakes cost the most marks:
+
+- **$ad + bc$ instead of $ad - bc$.** Two rows that are multiples must give 0. If they don't, look at the sign.
+- **$\det(2A) = 2\det A$.** Every side doubles, so an area grows by $2^2$.`,
   String.raw`## Try these
+
+Watching is not enough: you know it when you have done some yourself.
 
 ### Your guess
 
@@ -101,7 +100,7 @@ Harder: $\det A = 3$ for a 2×2 matrix. What is $\det(2A)$?
 
 ### Answer
 
-$2^2 \cdot 3 = 12$. Both rows doubled, so the determinant doubled twice.
+$2^2 \cdot 3 = 12$. Both arrows doubled, so the area doubled twice.
 
 ### Your guess
 
@@ -114,8 +113,8 @@ The determinant $k^2 - 16$ must be 0, so $k = 4$ or $k = -4$. For $k = 4$ the se
 <!-- end -->`,
 ];
 const OTHER = (title: string) => [
-  `# ${title}\n\nThis is only a preview, so there is no agent here to write the tutorial. In the app your agent writes it from your own books: what the topic is for, a picture, a guess, the rule, a worked example, and questions.\n\n**What you will be able to do**\n\n- see one page at a time, while the next is being written\n- guess before you see an answer\n- ask about any page`,
-  `## See it\n\nLive simulations play right in the page.\n\nsimulation: circle-and-waves`,
+  `# ${title}\n\nThis is only a preview, so there is no agent here to write the tutorial. In the app your agent makes it from your own books, and online where they say too little: a film for every point, a guess, a real question, and practice.\n\n**What you will be able to do**\n\n- see one page at a time, while the next is being written\n- guess before you see an answer\n- ask about any page`,
+  `## See it\n\nEvery point has its own simulation, right in the page.\n\nsimulation: circle-and-waves`,
   `## Try these\n\n### Your guess\n\nWhich topic on this path has a whole tutorial in the preview?\n\n### Answer\n\nMatrices and determinants.\n\n<!-- end -->`,
 ];
 const EXTRA = String.raw`## The same idea with paper
@@ -143,8 +142,14 @@ export async function playDemoTutorial(prompt: string) {
   }
   const title = /"([^"]+)"/.exec(prompt)?.[1] ?? "This topic";
   const pages = /matri|determinant/i.test(title) ? MATRICES : OTHER(title);
+  // the name of the simulations stands in the request
+  const base = /simulation: (tut-[\w-]+)-NN/.exec(prompt)?.[1] ?? "tut-demo";
   for (const [i, p] of pages.entries()) {
-    await wait(i ? 1500 : 2500);
-    await api.writeText(`${dir}/${String(i + 1).padStart(2, "0")}.md`, p);
+    const n = String(i + 1).padStart(2, "0");
+    await wait(i ? 900 : 2500);
+    await api.writeText(`${dir}/${n}.md`, p.replace("FILM", `${base}-${n}`));
+    if (!p.includes("FILM")) continue;
+    await wait(700);
+    await api.writeText(`.rhetoric/sims/${base}-${n}.js`, films[`./films/${n}.js`]);
   }
 }

@@ -1,19 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Bot, Check, CheckCheck, Eye, FileDown, Layers, ListChecks, Loader2, Maximize2, MessageCircleQuestion, Mic, Minimize2, RefreshCw, RotateCcw, Send, Shuffle, Wand2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, Bot, Check, CheckCheck, Eye, FileDown, Layers, ListChecks, Loader2, Maximize2, MessageCircleQuestion, Mic, Minimize2, RefreshCw, RotateCcw, Send, Shuffle, Volume2, VolumeX, Wand2 } from "lucide-react";
 import { api, type SimFile, type Track, type TutorialPage } from "../api";
 import { drawDiagrams } from "../diagrams";
 import { decorateCallouts, ownLines, renderMarkdown } from "../markdown";
+import { hush, narrate } from "../narrate";
 import type { Step } from "../path";
 import { READY, readyScript } from "../sim/ready";
 import { SIM_DIR, simPrompt, type SimNews } from "../sims";
-import { beginTutorial, extraAfter, goOnPrompt, isComplete, isLast, pagePrompt, pageRel, partsOf, progressOf, readTutorial, saveAsNote, saveProgress, setWriting, titleOf, useWriting, type Part, type Progress, type Wish } from "../tutorial";
+import { FIRST, LIKE_THE_BEST, nameOfStyle } from "../teaching";
+import { beginTutorial, extraAfter, goOnPrompt, isComplete, isLast, pagePrompt, pageRel, partsOf, progressOf, readTutorial, saveAsNote, sceneOf, scenePrompt, saveProgress, setWriting, titleOf, useWriting, type Part, type Progress, type Wish } from "../tutorial";
 import { setViewing } from "../viewing";
 import SimFrame from "./SimFrame";
+import { openLink } from "./Skills";
+import TeachingStyle, { Beyond, useTeaching } from "./TeachingStyle";
 
 interface Props {
   track: Track;
   step: Step;
   steps: Step[];
+  tracks: Track[];
   vaultPath: string;
   onAsk: (prompt: string) => void;
   onBack: () => void;
@@ -26,7 +31,7 @@ interface Props {
 
 /** A tutorial on one topic of the path, one page at a time. The agent writes the
  *  pages in the terminal beside it, so the first is read while the rest is written. */
-export default function Tutorial({ track, step, steps, vaultPath, onAsk, onBack, onOpen, onQuiz, onCards, onExplain, onDone }: Props) {
+export default function Tutorial({ track, step, steps, tracks, vaultPath, onAsk, onBack, onOpen, onQuiz, onCards, onExplain, onDone }: Props) {
   const [pages, setPages] = useState<TutorialPage[] | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [at, setAt] = useState<string | null>(null);
@@ -34,8 +39,24 @@ export default function Tutorial({ track, step, steps, vaultPath, onAsk, onBack,
   const [asking, setAsking] = useState(false);
   const [sure, setSure] = useState(false);
   const [note, setNote] = useState("");
+  const [voice, setVoice] = useState(() => localStorage.getItem(VOICE) === "on");
+  const [again, setAgain] = useState<string | null>(null); // another style was chosen: teach this topic in it?
+  const [over, setOver] = useState<string | null>(null); // the page whose film has ended
+  const [wanted, setWanted] = useState<Record<string, number>>({}); // pages the agent makes a film for now
   const top = useRef<HTMLDivElement>(null);
   const writing = useWriting(track, step);
+  const { styles, chosen } = useTeaching(track);
+  useEffect(() => hush, []); // nobody talks on after the page is closed
+
+  // the style is known once the agent has been asked
+  useEffect(() => {
+    if (!writing || writing.looking || writing.extra) return;
+    let alive = true;
+    void progressOf(track, step).then((p) => alive && setProgress((old) => ({ ...p, ...old, style: p.style })));
+    return () => {
+      alive = false;
+    };
+  }, [writing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the page last read, and every new page as soon as it is saved
   useEffect(() => {
@@ -63,6 +84,7 @@ export default function Tutorial({ track, step, steps, vaultPath, onAsk, onBack,
   const go = useCallback(
     (file: string | undefined) => {
       if (!file) return;
+      hush();
       setAt(file);
       setAsking(false);
       setProgress((p) => ({ ...p, at: file }));
@@ -108,11 +130,28 @@ export default function Tutorial({ track, step, steps, vaultPath, onAsk, onBack,
     setWriting(track, step, { since: Date.now(), extra, about: w === "other" ? "another explanation" : w === "example" ? "one more example" : w.ask.trim() });
     setAsk("");
     setAsking(false);
-    onAsk(pagePrompt(vaultPath, track, step, page.file, extra, w));
+    void pagePrompt(vaultPath, track, step, page.file, extra, w).then(onAsk);
+  };
+  const begin = (style?: string) => {
+    setAgain(null);
+    setSure(false);
+    setAt(null);
+    setPages([]);
+    setProgress({ style: style ?? chosen });
+    void beginTutorial(vaultPath, track, step, steps, onAsk, { style, tracks });
+  };
+  const film = (file: string) => {
+    setWanted((w) => ({ ...w, [file]: Date.now() }));
+    void scenePrompt(vaultPath, track, step, file).then(onAsk);
+  };
+  const talk = (on: boolean) => {
+    setVoice(on);
+    localStorage.setItem(VOICE, on ? "on" : "off");
+    if (!on) hush();
   };
   const goOn = () => {
     setWriting(track, step, { since: Date.now() });
-    onAsk(goOnPrompt(vaultPath, track, step, list));
+    void goOnPrompt(vaultPath, track, step, list).then(onAsk);
   };
   const answer = (key: string, t: { guess: string; right?: boolean }) => {
     setProgress((p) => ({ ...p, tries: { ...p?.tries, [key]: t } }));
@@ -120,6 +159,9 @@ export default function Tutorial({ track, step, steps, vaultPath, onAsk, onBack,
   };
 
   const busy = !!writing;
+  const style = progress?.style;
+  // one from before there were teaching styles has no films: offer to teach it again
+  const offer = !busy && list.length > 0 && progress && chosen ? (again ?? (style ? null : chosen)) : null;
   return (
     <div className="tutorial" ref={top}>
       <div className="tut-head">
@@ -128,6 +170,14 @@ export default function Tutorial({ track, step, steps, vaultPath, onAsk, onBack,
         </button>
         <b className="tut-title">{step.title}</b>
         <div className="spacer" />
+        {list.length > 0 && !!styles.length && style && (
+          <TeachingStyle track={track} current={again ?? style} words="Taught like" onOpen={onOpen} onAsk={onAsk} onPick={(id) => setAgain(id === style ? null : id)} />
+        )}
+        {list.length > 0 && (
+          <button className={`icon-btn ${voice ? "on" : ""}`} aria-pressed={voice} title={voice ? "Stop reading aloud" : "Read the simulations aloud while they play"} onClick={() => talk(!voice)}>
+            {voice ? <Volume2 size={15} /> : <VolumeX size={15} />}
+          </button>
+        )}
         {list.length > 0 && !busy && (
           <>
             <button
@@ -148,11 +198,7 @@ export default function Tutorial({ track, step, steps, vaultPath, onAsk, onBack,
               onBlur={() => setSure(false)}
               onClick={() => {
                 if (!sure) return setSure(true);
-                setSure(false);
-                setAt(null);
-                setPages([]);
-                setProgress({});
-                void beginTutorial(vaultPath, track, step, steps, onAsk);
+                begin(style);
               }}
             >
               <RefreshCw size={sure ? 13 : 15} /> {sure ? "Throw this one away and write a new one?" : ""}
@@ -174,17 +220,57 @@ export default function Tutorial({ track, step, steps, vaultPath, onAsk, onBack,
         </div>
       )}
 
+      {offer && (
+        <div className="tut-writing">
+          <span>
+            {again ? "Teach this topic again" : "These pages were written before tutorials had live simulations at every point. Teach the topic again"} like <b>{nameOfStyle(offer, styles)}</b>? The new pages replace these.
+          </span>
+          <div className="spacer" />
+          <button className="btn small primary" onClick={() => begin(offer)}>
+            <Bot size={13} /> Teach it again
+          </button>
+          <button
+            className="btn small ghost"
+            onClick={() => {
+              setAgain(null);
+              if (!style) void saveProgress(track, step, (p) => ({ ...p, style: LIKE_THE_BEST })).then(setProgress);
+            }}
+          >
+            Keep these
+          </button>
+        </div>
+      )}
+
       {pages && !list.length && (
         <Waiting
           writing={writing}
-          onStart={() => void beginTutorial(vaultPath, track, step, steps, onAsk)}
+          picker={
+            <div className="teach-with">
+              <TeachingStyle track={track} onOpen={onOpen} onAsk={onAsk} />
+              <Beyond />
+            </div>
+          }
+          onStart={() => begin()}
           onAgain={goOn}
         />
       )}
 
       {page && (
         <article className="tut-page" key={page.file}>
-          <Page page={page} tries={tries} live={busy} vaultPath={vaultPath} onAnswer={(key, t) => answer(`${page.file}#${key}`, t)} onAsk={onAsk} />
+          <Page
+            page={page}
+            tries={tries}
+            live={busy || Date.now() - (wanted[page.file] ?? 0) < 8 * 60_000}
+            vaultPath={vaultPath}
+            scene={sceneOf(track, step, page.file)}
+            dark={style === FIRST}
+            voice={voice}
+            onEnd={() => setOver(page.file)}
+            onVoiceFailed={(m) => (talk(false), setNote(m))}
+            onFilm={() => film(page.file)}
+            onAnswer={(key, t) => answer(`${page.file}#${key}`, t)}
+            onAsk={onAsk}
+          />
         </article>
       )}
 
@@ -236,7 +322,7 @@ export default function Tutorial({ track, step, steps, vaultPath, onAsk, onBack,
               )
             )
           ) : (
-            <button className="btn primary" onClick={() => go(list[i + 1]?.file)}>
+            <button className={`btn primary ${over === page.file ? "tut-ready" : ""}`} onClick={() => go(list[i + 1]?.file)}>
               Next <ArrowRight size={15} />
             </button>
           )}
@@ -298,8 +384,10 @@ function Score({ tries }: { tries: NonNullable<Progress["tries"]> }) {
   );
 }
 
+const VOICE = "rhetoric.tutorialVoice";
+
 /** Before the first page. */
-function Waiting({ writing, onStart, onAgain }: { writing?: ReturnType<typeof useWriting>; onStart: () => void; onAgain: () => void }) {
+function Waiting({ writing, picker, onStart, onAgain }: { writing?: ReturnType<typeof useWriting>; picker: ReactNode; onStart: () => void; onAgain: () => void }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
@@ -310,20 +398,23 @@ function Waiting({ writing, onStart, onAgain }: { writing?: ReturnType<typeof us
     return (
       <div className="tut-wait">
         <h3>There is no tutorial here yet</h3>
-        <p>Your agent writes it from your own books and notes, in short pages with pictures and live simulations.</p>
+        <p>Your agent makes it from your own books and notes: short pages, with a live simulation that plays while each point is explained.</p>
         <button className="btn primary" autoFocus onClick={onStart}>
           <Bot size={15} /> Start the tutorial
         </button>
+        {picker}
       </div>
     );
   return (
     <div className="tut-wait">
       <Loader2 size={26} className="spin" />
-      <h3>{writing.looking ? "Finding this topic in your books" : "Your agent is writing the first page"}</h3>
+      <h3>{writing.looking ? "Finding this topic" : "Your agent is writing the first page"}</h3>
       <p>
-        {writing.looking ? "Rhetoric looks through the contents of the books in this Track." : writing.from ? `It reads ${writing.from}. ` : "It didn't stand out in a table of contents, so your agent looks for it in your files. "}
-        {!writing.looking && "You can start reading as soon as the first page is there."}
+        {writing.looking ? "Rhetoric looks through the contents of your books, and online for what they leave out." : writing.from ? `It reads ${writing.from}. ` : "It didn't stand out in a table of contents, so your agent looks for it in your files. "}
+        {writing.outside && "Where your course is thin, it looks further. "}
+        {!writing.looking && "You can start as soon as the first page is there. Its simulation follows a little later."}
       </p>
+      {writing.style && <span className="saved">Taught like {writing.style}</span>}
       {!writing.looking && (
         <span className="saved">
           {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
@@ -353,19 +444,41 @@ function Slow({ since }: { since: number }) {
 
 /* ---------- one page ---------- */
 
-function Page({ page, tries, live, vaultPath, onAnswer, onAsk }: { page: TutorialPage; tries: NonNullable<Progress["tries"]>; live: boolean; vaultPath: string; onAnswer: (key: string, t: { guess: string; right?: boolean }) => void; onAsk: (p: string) => void }) {
+interface Film {
+  live: boolean;
+  vaultPath: string;
+  dark: boolean;
+  voice: boolean;
+  onEnd: () => void;
+  onVoiceFailed: (m: string) => void;
+  onAsk: (p: string) => void;
+}
+type PageProps = Film & { page: TutorialPage; tries: NonNullable<Progress["tries"]>; scene: string; onFilm: () => void; onAnswer: (key: string, t: { guess: string; right?: boolean }) => void };
+
+function Page({ page, tries, scene, onFilm, onAnswer, ...film }: PageProps) {
   const parts = useMemo(() => partsOf(page.text), [page.text]);
+  const has = parts.some((p) => p.kind === "sim" || (p.kind === "guess" && p.sims.length > 0));
+  // small models forget the line that names it: the simulation of this page is found by its name
+  const title = !has && parts[0]?.kind === "text" ? /^(#{1,3}[^\n]*)\n*([\s\S]*)$/.exec(parts[0].text) : null;
+  const shown = title ? parts.slice(1) : parts;
   return (
     <>
-      {parts.map((p, n) =>
+      {!has && (
+        <>
+          {title && <Prose text={title[1]} />}
+          {!isLast(page.text) && <PageSim name={scene} missing={onFilm} {...film} />}
+          {title?.[2].trim() && <Prose text={title[2]} />}
+        </>
+      )}
+      {shown.map((p, n) =>
         p.kind === "text" ? (
           <Prose key={n} text={p.text} />
         ) : p.kind === "sim" ? (
-          <PageSim key={`sim${n}`} name={p.name} live={live} vaultPath={vaultPath} onAsk={onAsk} />
+          <PageSim key={`sim${n}`} name={p.name} missing={onFilm} named {...film} />
         ) : (
           <Guess key={`guess${p.key}`} part={p} was={tries[`${page.file}#${p.key}`]} onAnswer={(t) => onAnswer(p.key, t)}>
             {p.sims.map((name) => (
-              <PageSim key={name} name={name} live={live} vaultPath={vaultPath} onAsk={onAsk} />
+              <PageSim key={name} name={name} missing={onFilm} named {...film} />
             ))}
           </Guess>
         ),
@@ -375,17 +488,26 @@ function Page({ page, tries, live, vaultPath, onAnswer, onAsk }: { page: Tutoria
   );
 }
 
+/** The colours of the simulations, for symbols in a formula: they read well on light and on dark paper. */
+const INK: Record<string, string> = { blue: "#3f86f5", yellow: "#c79200", green: "#1fa35c", red: "#e04848", purple: "#8f63e8", orange: "#e0762a", teal: "#12a19b", cyan: "#12a19b", pink: "#d9568c", grey: "#808898" };
+const inColour = (s: string) => s.replace(/\\(text)?color\s*\{\s*([a-z]+)\s*\}/gi, (all, t, c: string) => (INK[c.toLowerCase()] ? `\\${t ?? ""}color{${INK[c.toLowerCase()]}}` : all));
 /** Markdown with maths, diagrams and drawings. */
 function Prose({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const html = useMemo(() => renderMarkdown(ownLines(text)).html, [text]);
+  const html = useMemo(() => renderMarkdown(ownLines(inColour(text))).html, [text]);
   useEffect(() => {
     if (!ref.current) return;
     ref.current.innerHTML = html;
     decorateCallouts(ref.current);
     void drawDiagrams(ref.current);
   }, [html]);
-  return <div className="prose tut-prose" ref={ref} />;
+  const open = (e: MouseEvent) => {
+    const a = (e.target as HTMLElement).closest("a[href]");
+    if (!a) return;
+    e.preventDefault(); // never leave the app
+    if (/^https?:/.test(a.getAttribute("href")!)) openLink(a.getAttribute("href")!);
+  };
+  return <div className="prose tut-prose" ref={ref} onClick={open} />;
 }
 
 /** A question to think about. The answer stays hidden until there is a guess, or the reader gives up. */
@@ -435,8 +557,30 @@ function Guess({ part, was, onAnswer, children }: { part: Extract<Part, { kind: 
   );
 }
 
-/** A simulation that plays in the page: one of Rhetoric's own, or one the agent built. */
-function PageSim({ name, live, vaultPath, onAsk }: { name: string; live: boolean; vaultPath: string; onAsk: (p: string) => void }) {
+/** A simulation that plays in the page: one of Rhetoric's own, or one the agent built.
+ *  It starts by itself, says each step under the picture, and aloud when that is on. */
+function PageSim({ name, named, live, vaultPath, dark, voice, missing, onEnd, onVoiceFailed, onAsk }: Film & { name: string; /** the page asks for it */ named?: boolean; missing: () => void }) {
+  const send = useRef<(m: object) => void>(() => undefined);
+  const now = useRef<{ i: number; text: string } | null>(null);
+  const read = async () => {
+    const s = now.current;
+    if (!s) return;
+    try {
+      if (await narrate(s.text)) send.current({ type: "spoken", i: s.i });
+    } catch (e) {
+      onVoiceFailed(String((e as Error).message ?? e));
+    }
+  };
+  useEffect(() => {
+    if (voice) void read();
+  }, [voice]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hear = (n: SimNews) => {
+    if (n.type === "step") {
+      now.current = { i: n.i ?? 0, text: n.text ?? "" };
+      if (voice) void read();
+    } else if (n.type === "end") (hush(), (now.current = null), onEnd());
+    else if (n.type !== "picture") setNews(n);
+  };
   const ready = READY.find((r) => r.id === name);
   const [code, setCode] = useState<{ text: string; again: string } | null>(null);
   const [mine, setMine] = useState<SimFile | null>(null);
@@ -478,18 +622,28 @@ function PageSim({ name, live, vaultPath, onAsk }: { name: string; live: boolean
     return () => window.removeEventListener("keydown", esc, true);
   }, [full]);
   const failed = news && (news.type === "error" || news.type === "broken");
+  if (!code && live)
+    return named ? (
+      <div className={`tut-sim building ${dark ? "dark" : ""}`}>
+        <Loader2 size={20} className="spin" />
+        <span>Your agent is building the simulation for this page. It starts here when it is ready.</span>
+      </div>
+    ) : null;
   if (!code)
     return (
       <div className="tut-sim none">
-        {live ? <Loader2 size={15} className="spin" /> : <ListChecks size={15} />}
-        <span>{live ? `Your agent is building the simulation "${name.replace(/^tut-/, "").replace(/-/g, " ")}".` : `The simulation "${name}" isn't there. Read on without it, or press "Explain it another way".`}</span>
+        <ListChecks size={15} />
+        <span>{named ? "The simulation of this page never came." : "This page has no simulation."}</span>
+        <button className="btn small" onClick={missing}>
+          <Wand2 size={13} /> Ask the agent to make it
+        </button>
       </div>
     );
   return (
     <figure className={`tut-sim ${full ? "full" : ""}`}>
-      <SimFrame code={code.text} name={ready?.title ?? mine?.title ?? "Simulation"} again={code.again} onNews={(n) => n.type !== "picture" && setNews(n)} />
+      <SimFrame code={code.text} name={ready?.title ?? mine?.title ?? "Simulation"} again={code.again} film={dark ? "dark" : "app"} voice={voice} hold={(f) => (send.current = f)} onNews={hear} />
       <figcaption>
-        <span>{ready?.title ?? mine?.title}. Drag to turn it, move the sliders.</span>
+        <span>It is live: stop it, go back, drag things. The sliders come when it is over.</span>
         <button className="btn small ghost" onClick={() => setFull(!full)}>
           {full ? <Minimize2 size={13} /> : <Maximize2 size={13} />} {full ? "Back to the page" : "Larger"}
         </button>

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Label, S, SimError, num, pt, vec, warn, type Live, type P3, type Pt } from "./stage";
+import { Label, S, SimError, num, pt, vec, warn, type Live, type P3, type Pt, type Thing } from "./stage";
 import { Flow } from "./things";
 import { ball, cylinder, flow, line, type Common } from "./draw";
 import { fmt } from "./maths";
@@ -19,7 +19,8 @@ export class Part {
   on = false; // a diode that conducts
   open = false; // a switch
   sum = { i: 0, v: 0, n: 0, since: 0, ri: 0, rv: 0 };
-  drawn: { hide(): unknown; show(): unknown }[] = [];
+  /** Everything that was drawn for it, so that a step can show, hide and light it up as one. */
+  list: Thing[] = [];
   constructor(
     public kind: Kind,
     public path: P3[],
@@ -47,6 +48,18 @@ export class Part {
   }
   get charge() {
     return num(this.o.farads) * this.v;
+  }
+  /** Not on the screen (yet): then it isn't in the circuit either, and nothing flows through it. */
+  get gone() {
+    return this.list.length > 0 && !this.list[0].visible;
+  }
+  hide() {
+    this.list.forEach((t) => t.hide());
+    return this;
+  }
+  show() {
+    this.list.forEach((t) => t.show());
+    return this;
   }
   toggle() {
     this.open = !this.open;
@@ -90,6 +103,7 @@ class Solver {
 const COPPER = "copper";
 export function circuit(o: Any = {}) {
   S.alive = true;
+  S.bare = true;
   const parts: Part[] = [];
   const nodes: P3[] = [];
   const levels: number[] = [];
@@ -97,6 +111,9 @@ export function circuit(o: Any = {}) {
   const solver = new Solver();
   let hz = 0;
   let most = 0; // the biggest current so far, which sets the speed of the beads
+  let whole = 0; // the biggest one when every part is there
+  let all = false; // work it out as if every part were there
+  let missing = ""; // the parts that are not on the screen now
   let kick = true; // the first moment, or a switch has moved
   const node = (p: P3) => {
     const i = nodes.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 1e-6);
@@ -150,9 +167,11 @@ export function circuit(o: Any = {}) {
           else if (euler) (k = l / h), (e = -(l / h) * p.i);
           else (k = (2 * l) / h), (e = -((2 * l) / h) * p.i - p.v);
         } else if (p.kind === "current") (blocked = true), (e = num(p.o.amps, 1));
+        const gone = !all && p.gone;
+        if (gone) blocked = true;
         if (blocked) {
           a[r][r] = 1;
-          b[r] = p.kind === "inductor" || p.kind === "current" ? e : 0;
+          b[r] = !gone && (p.kind === "inductor" || p.kind === "current") ? e : 0;
         } else {
           a[r][p.a] += 1;
           a[r][p.b] -= 1;
@@ -166,7 +185,7 @@ export function circuit(o: Any = {}) {
       let flip: Part | null = null;
       let worst = 1e-9;
       live.forEach((p, j) => {
-        if (p.kind !== "diode") return;
+        if (p.kind !== "diode" || (!all && p.gone)) return;
         const wrong = p.on ? -x[n + j] : x[p.a] - x[p.b] - num(p.o.drop, DROP);
         if (wrong > worst) (worst = wrong), (flip = p);
       });
@@ -178,7 +197,7 @@ export function circuit(o: Any = {}) {
       live.forEach((p, j) => {
         p.i = x[n + j];
         const v = x[p.a] - x[p.b];
-        if (!(still && p.kind === "capacitor")) p.v = v;
+        if (!((still || (!all && p.gone)) && p.kind === "capacitor")) p.v = v;
       });
       break;
     }
@@ -188,15 +207,28 @@ export function circuit(o: Any = {}) {
   let sizeSeen = 0;
   const settle = () => {
     // the very first moment: capacitors hold their volts, coils hold their current
-    parts.forEach((p) => {
-      if (p.kind === "capacitor") p.v = num(p.o.start);
-      if (p.kind === "inductor") p.i = num(p.o.start);
-    });
+    const start = () =>
+      parts.forEach((p) => {
+        if (p.kind === "capacitor") p.v = num(p.o.start);
+        if (p.kind === "inductor") p.i = num(p.o.start);
+      });
+    whole = 0;
+    if (parts.some((p) => p.gone)) {
+      start();
+      all = true;
+      step(1e-6, S.t, true);
+      all = false;
+      whole = Math.max(...parts.map((p) => Math.abs(p.i)));
+      kick = true;
+    }
+    start();
     step(1e-6, S.t, true);
     kick = true;
   };
   const go = (dt: number) => {
     if (sizeSeen !== parts.length) (sizeSeen = parts.length), settle();
+    const without = parts.map((p) => (p.gone ? 1 : 0)).join("");
+    if (without !== missing) (missing = without), (kick = true);
     if (!(dt > 0)) return;
     if (parts.some((p) => p.kind === "switch" && p.o.closed !== undefined && typeof p.o.closed !== "boolean")) {
       for (const p of parts) if (p.kind === "switch" && typeof p.o.closed !== "boolean" && p.o.closed !== undefined) {
@@ -225,7 +257,10 @@ export function circuit(o: Any = {}) {
       }
     }
     if (!hz) for (const p of parts) (p.sum.ri = Math.abs(p.i)), (p.sum.rv = Math.abs(p.v));
-    most = Math.max(most, ...parts.map((p) => Math.abs(p.i)));
+    const now = Math.max(...parts.map((p) => Math.abs(p.i)));
+    most = Math.max(most, now);
+    // a part that comes later may let more through: leave room for that, so that the beads here don't slow down then
+    if (now > 1e-12 && whole < 50 * now) most = Math.max(most, whole);
   };
   S.ticks.push(go);
 
@@ -313,7 +348,7 @@ export function circuit(o: Any = {}) {
       }
       new Label("+", () => along(p, k0 - (S.flat ? 0.14 : 0.1) / long(p) * u(), 0.28 * u()), { cls: "pole" });
       new Label("−", () => along(p, k1 + (S.flat ? 0.14 : 0.1) / long(p) * u(), 0.28 * u()), { cls: "pole" });
-      tag(p, () => `${p.name} = ${words(num(opt.volts, 9), "V")}`);
+      tag(p, () => `${p.name} = ${words(num(opt.volts, 9), "V")}`, S.flat ? 0.5 : 0.3);
       return p;
     },
     /** A source that swings: volts is the peak. */
@@ -469,7 +504,7 @@ export function circuit(o: Any = {}) {
       const p = add("voltmeter", a, b, opt, "V");
       return meter(p, "V", "purple", () => words(p.v, "V"));
     },
-    /** wire(a, b, c, …): straight pieces from point to point. */
+    /** wire(a, b, c, …): straight pieces from point to point, all of them one thing. */
     wire(...pts: unknown[]) {
       const list = (pts.length === 1 && Array.isArray(pts[0]) && Array.isArray((pts[0] as unknown[])[0]) ? (pts[0] as unknown[]) : pts).filter((p) => Array.isArray(p) || typeof p === "function");
       if (list.length < 2) throw new SimError("wire needs at least two points, like c.wire([0, 0], [4, 0]).");
@@ -494,6 +529,19 @@ export function circuit(o: Any = {}) {
       if (!parts.some((p) => p.kind === "source" || p.kind === "current" || num(p.o.start))) warn("This circuit has no battery or other source.");
     },
   };
+  // what is drawn while a part is made belongs to it, its words too
+  const kinds = ["battery", "ac", "resistor", "lamp", "capacitor", "inductor", "switch", "diode", "current", "ammeter", "voltmeter", "wire"] as const;
+  for (const k of kinds) {
+    const make = api[k] as (...a: unknown[]) => Part;
+    (api as Any)[k] = (...a: unknown[]) => {
+      const [things, labels, from] = [S.things.length, S.labels.length, parts.length];
+      const p = make(...a);
+      const list = S.things.slice(things);
+      parts.slice(from).forEach((q) => (q.list = list));
+      S.labels.slice(labels).forEach((l) => (l.opts.owner ??= list[0]));
+      return p;
+    };
+  }
   circuits.push(api);
   return api;
 }

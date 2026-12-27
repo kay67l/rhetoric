@@ -35,6 +35,7 @@ export const space = (m: Live<M>, o?: unknown) => T.space(m, opts(o));
 export const field = (f: (x: number, y: number, z: number, t: number) => Pt, o?: unknown) => new T.Field(f, opts(o));
 export const flow = (path: Live<Pt[]>, pace: Live<number>, o?: unknown) =>
   new T.Flow(() => ((typeof path === "function" ? path() : path) as unknown[]).map((p) => toP(p)), pace, opts(o));
+export const write = (text: Live<unknown>, o?: unknown) => new T.Writing(text, typeof o === "string" ? { at: o } : opts(o));
 export const label = (text: Live<unknown>, at: Pt, o?: unknown) => T.label(text, at, opts(o));
 import { pt } from "./stage";
 const toP = (p: unknown): P3 => pt(p);

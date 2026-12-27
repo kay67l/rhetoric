@@ -15,6 +15,7 @@ import { COACH_OFF, COACH_ON, setCoach, wantsCoach } from "../coach";
 import { NOW_FILE, agentHint } from "../viewing";
 import { BOARD_DIR } from "../board";
 import { SIM_DIR, startSim, writeHowTo } from "../sims";
+import { ALL_SITES, goesOutside } from "../outside";
 import { TUTORIAL_DIR } from "../tutorial";
 import { isWindows, shq } from "../platform";
 import { DRAFT_FILE } from "../planner";
@@ -210,7 +211,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   const shared = !!track?.rel && [track.wiki, track.schema, track.log].some((r) => r && !r.startsWith(`${track.rel}/`));
   const isOpenCode = agent.id === "opencode" || /(^|[\s/\\])opencode(\.exe)?(\s|$)/.test(agent.command ?? "");
   const readsNotes = agent.id === "claude" || agent.id === "antigravity" || isOpenCode; // from the moment they start
-  const command = () => {
+  const command = (online: boolean) => {
     if (!agent.command) return null;
     const sq = shq;
     let c = agent.command;
@@ -218,17 +219,19 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     // let Claude see what's open in the app (.rhetoric/now-viewing.md)
     if (agent.id === "claude" && !c.includes("--append-system-prompt")) c += ` --add-dir ${sq(`${vaultPath}/.rhetoric`)} --append-system-prompt ${sq(agentHint(vaultPath, wantsCoach()))}`;
     // Board steps, quizzes, checks and schedule drafts are saved without asking each time (only those places).
-    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, `${SIM_DIR}/**`, `${TUTORIAL_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md"].map((p) => `Edit(/${vaultPath}/${p})`).join(","))}`;
+    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, `${SIM_DIR}/**`, `${TUTORIAL_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md"].map((p) => `Edit(/${vaultPath}/${p})`).concat(online ? ["WebSearch", ...ALL_SITES.map((s) => `WebFetch(domain:${s})`)] : []).join(","))}`;
     // OpenCode reads the same notes through an extra instructions file.
     if (isOpenCode && !c.includes("OPENCODE_CONFIG_CONTENT")) {
       const cfg = sq(
         JSON.stringify({
           instructions: [`${vaultPath}/${NOTES_FILE}`],
           // the board and "what is open" live beside the Track folder: no permission question for them
-          permission: { external_directory: { [`${vaultPath}/.rhetoric/**`]: "allow" } },
+          permission: { external_directory: { [`${vaultPath}/.rhetoric/**`]: "allow", [`${vaultPath}/.claude/skills/**`]: "allow" }, ...(online ? { webfetch: "allow", websearch: "allow" } : {}) },
         }),
       );
       c = isWindows ? `$env:OPENCODE_CONFIG_CONTENT=${cfg}; ${c}` : `OPENCODE_CONFIG_CONTENT=${cfg} ${c}`;
+      // older versions only search the web when this is set; it needs no key
+      if (online) c = isWindows ? `$env:OPENCODE_ENABLE_EXA="1"; ${c}` : `OPENCODE_ENABLE_EXA=1 ${c}`;
     }
     return c;
   };
@@ -246,7 +249,8 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     session.left = false;
     const at = Date.now();
     session.fit.fit();
-    const base = command();
+    // tutorials may look online for what the course leaves out, unless the user has switched that off
+    const base = command(await goesOutside().catch(() => false));
     await api.ptySpawn(sid, cwd, base === null ? null : chatCommand(base, agent.id, chat), session.term.cols, session.term.rows);
     if (chat) void updateChats(chats.map((c) => (c.id === chat.id ? { ...c, used: agent.id === "claude" || c.used, last: Date.now() } : c)));
     session.running = true;

@@ -39,6 +39,10 @@ export const S = {
   viewSet: false,
   sizeSet: false,
   axes: true,
+  /** The scene said itself whether it wants axes. */
+  axesSet: false,
+  /** A flat circuit diagram: numbers along the edge would only be in the way. */
+  bare: false,
   grid: true,
   names: ["x", "y", "z"],
   target: [0, 0, 0] as P3,
@@ -104,6 +108,9 @@ export const vec = (p: P3) => new THREE.Vector3(p[0], p[1], p[2]);
 // ---------- words and maths ----------
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const made = new Map<string, string>();
+/** \\color{blue} in a formula means the blue of the drawing, so that a symbol can match its arrow. */
+const inked = (tex: string) => tex.replace(/\\(text)?color\s*\{\s*([a-z]+)\s*\}/gi, (all, text, name: string) => ((S.look.dark ? DARK : LIGHT)[name.toLowerCase()] ? `\\${text ?? ""}color{${colour(name)}}` : all));
+export const forgetWords = () => made.clear();
 /** Text with **bold** and $maths$, as HTML. */
 export function rich(raw: unknown): string {
   const s = String(raw ?? "");
@@ -113,7 +120,7 @@ export function rich(raw: unknown): string {
   const maths: string[] = [];
   const html = esc(
     s.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (_, big, small) => {
-      maths.push(katex.renderToString(big ?? small, { displayMode: big !== undefined, throwOnError: false, output: "html", strict: false }));
+      maths.push(katex.renderToString(inked(big ?? small), { displayMode: big !== undefined, throwOnError: false, output: "html", strict: false }));
       return `\u0001${maths.length - 1}\u0001`;
     }),
   )
@@ -151,7 +158,7 @@ export class Label {
   }
   place(w: number, h: number) {
     const owner = this.opts.owner;
-    const p = this.off || (owner && !owner.visible) ? null : this.at();
+    const p = this.off || (owner && !owner.seen) ? null : this.at();
     const text = p ? String(typeof this.text === "function" ? (this.text as () => unknown)() : (this.text ?? "")) : "";
     if (!p || !text || !good(p)) {
       this.el.style.display = "none";
@@ -170,6 +177,7 @@ export class Label {
     }
     this.el.style.display = "";
     if (this.opts.color !== undefined) this.el.style.color = colour(this.opts.color);
+    if (owner) this.el.style.opacity = owner.grown < 1 ? String(Math.max(0, owner.grown * 1.5 - 0.5)) : "";
     let x = ((v.x + 1) / 2) * w + (this.opts.dx ?? 0);
     let y = ((1 - v.y) / 2) * h + (this.opts.dy ?? 0);
     if (this.opts.from) {
@@ -201,6 +209,8 @@ export abstract class Thing {
   root = new THREE.Group();
   off = false;
   waiting = false; // comes in at a later step
+  grow = 1; // how much of it has been drawn, while it comes in or goes out
+  flash = 0; // from 1 down to 0 while the explanation points at it
   tags: Label[] = [];
   constructor() {
     S.scene.add(this.root);
@@ -217,6 +227,15 @@ export abstract class Thing {
   get visible() {
     return !this.off && !this.waiting;
   }
+  /** On the screen, also while it is going out. */
+  get seen() {
+    return !this.off && (!this.waiting || this.grow > 0);
+  }
+  get grown() {
+    return this.grow >= 1 ? 1 : 1 - (1 - this.grow) ** 3;
+  }
+  /** For things that are not in the scene itself. */
+  away() {}
   abstract draw(): void;
   hide() {
     this.off = true;
@@ -360,14 +379,15 @@ function frame2d() {
   const sx = nice((2 * hw) / Math.max(4, w / 90));
   const sy = equal ? sx : nice((2 * hh) / Math.max(3, h / 70));
   const [l, r, b, t] = [cx - hw, cx + hw, cy - hh, cy + hh];
-  if (S.grid) {
+  const plain = S.bare && !S.axesSet;
+  if (S.grid && !plain) {
     const p: number[] = [];
     for (let k = Math.ceil(l / sx); k * sx <= r; k++) p.push(k * sx, b, -50, k * sx, t, -50);
     for (let k = Math.ceil(b / sy); k * sy <= t; k++) p.push(l, k * sy, -50, r, k * sy, -50);
-    segs(p, dim(0.13));
+    segs(p, dim(S.look.dark ? 0.04 : 0.13));
   }
-  if (S.axes) {
-    segs([l, 0, -40, r, 0, -40, 0, b, -40, 0, t, -40], dim(0.55));
+  if (S.axes && !plain) {
+    segs([l, 0, -40, r, 0, -40, 0, b, -40, 0, t, -40], dim(S.look.dark ? 0.3 : 0.55));
     const ax = Math.min(Math.max(0, b + 14 * S.px[1]), t - 14 * S.px[1]);
     const ay = Math.min(Math.max(0, l + 22 * S.px[0]), r - 22 * S.px[0]);
     for (let k = Math.ceil(l / sx); k * sx <= r; k++) if (k) frameLabels.push(new Label(tidy(k * sx), () => [k * sx, ax, 0], { cls: "tick", dy: ax > 0 && ax > b + 15 * S.px[1] ? -10 : 11 }));
@@ -474,8 +494,9 @@ export function resetCamera(where = "start") {
 export function draw() {
   if (!S.flat) S.px = [(S.size * 2) / Math.max(1, ui.view.clientHeight), (S.size * 2) / Math.max(1, ui.view.clientHeight)];
   for (const t of [...S.things]) {
-    t.root.visible = t.visible;
-    if (t.visible) t.draw();
+    t.root.visible = t.seen;
+    if (t.seen) t.draw();
+    else t.away();
   }
   camera.updateMatrixWorld();
   renderer.render(S.scene, camera);
@@ -483,6 +504,62 @@ export function draw() {
   const h = ui.view.clientHeight;
   measureTitle();
   for (const l of S.labels) l.place(w, h);
+}
+
+// ---------- moving the camera ----------
+/** Where an explanation wants the camera: only what it names changes. */
+export interface Shot {
+  camera?: unknown;
+  center?: unknown;
+  zoom?: unknown;
+}
+interface Eye {
+  at: THREE.Vector3; // from the middle of the picture to the eye; flat: the zoom in x
+  to: THREE.Vector3;
+}
+const eye = (): Eye => (S.flat ? { at: new THREE.Vector3(flatView.zoom, 0, 0), to: new THREE.Vector3(flatView.cx, flatView.cy, 0) } : { at: persp.position.clone().sub(orbit.target), to: orbit.target.clone() });
+function look(e: Eye) {
+  if (S.flat) {
+    Object.assign(flatView, { cx: e.to.x, cy: e.to.y, zoom: e.at.x });
+    frame2d();
+  } else {
+    orbit.target.copy(e.to);
+    persp.position.copy(e.to).add(e.at);
+    orbit.update();
+  }
+  S.dirty = true;
+}
+function eyeFor(shot: Shot): Eye {
+  const zoom = Math.max(0.05, num(shot.zoom, 1));
+  const c = shot.center === undefined ? null : pt(shot.center, "center");
+  if (S.flat) {
+    const { x, y } = S.box;
+    return { at: new THREE.Vector3(zoom, 0, 0), to: c ? new THREE.Vector3(c[0] - (x[0] + x[1]) / 2, c[1] - (y[0] + y[1]) / 2, 0) : new THREE.Vector3() };
+  }
+  const to = vec(c ?? S.target);
+  const at = Array.isArray(shot.camera) ? vec(pt(shot.camera, "camera")).sub(to) : S.from ? vec(S.from).sub(vec(S.target)) : vec(LOOK_FROM.start).normalize().multiplyScalar(3.55 * S.size);
+  if (typeof shot.camera === "string" && LOOK_FROM[shot.camera]) at.copy(vec(LOOK_FROM[shot.camera]).normalize().multiplyScalar(3.55 * S.size));
+  return { at: at.divideScalar(zoom), to };
+}
+let trip: { from: Eye; to: Eye; p: number; secs: number } | null = null;
+/** Go to a place, slowly, or at once when secs is 0. */
+export function travel(shot: Shot, secs: number) {
+  const to = eyeFor(shot);
+  trip = secs > 0 ? { from: eye(), to, p: 0, secs } : null;
+  if (!trip) look(to);
+}
+export const travelling = () => !!trip;
+export const stayHere = () => void (trip = null);
+export function travelOn(real: number) {
+  if (!trip) return;
+  trip.p = Math.min(1, trip.p + real / trip.secs);
+  const k = trip.p < 0.5 ? 4 * trip.p ** 3 : 1 - (-2 * trip.p + 2) ** 3 / 2;
+  const { from, to } = trip;
+  const at = from.at.clone().lerp(to.at, k);
+  // round the picture, not through it
+  if (!S.flat && at.length() > 1e-9) at.setLength(from.at.length() + (to.at.length() - from.at.length()) * k);
+  look({ at, to: from.to.clone().lerp(to.to, k) });
+  if (trip.p >= 1) trip = null;
 }
 
 /** How far the drawing reaches, for a view nobody gave a size. */
@@ -533,6 +610,7 @@ function installPointer() {
   el.addEventListener(
     "pointerdown",
     (e) => {
+      stayHere();
       const h = near(e);
       if (h) {
         const p = vec(h.at());
@@ -575,6 +653,7 @@ function installPointer() {
   el.addEventListener(
     "wheel",
     (e) => {
+      stayHere();
       if (!S.flat) return;
       e.preventDefault();
       flatView.zoom = Math.min(50, Math.max(0.05, flatView.zoom * Math.exp(-e.deltaY * 0.0012)));
@@ -593,8 +672,9 @@ export function wipe() {
   clearFrame();
   S.scene.clear();
   handles.length = 0;
+  trip = null;
   S.ticks = [];
   S.every = [];
-  Object.assign(S, { size: 5, flat: false, viewSet: false, sizeSet: false, axes: true, grid: true, names: ["x", "y", "z"], target: [0, 0, 0], from: null, t: 0, slow: 1, alive: false, colours: 0, dirty: true });
+  Object.assign(S, { size: 5, flat: false, viewSet: false, sizeSet: false, axes: true, axesSet: false, bare: false, grid: true, names: ["x", "y", "z"], target: [0, 0, 0], from: null, t: 0, slow: 1, alive: false, colours: 0, dirty: true });
   S.box = { x: [-5, 5], y: [-4, 4], equal: true, set: false };
 }

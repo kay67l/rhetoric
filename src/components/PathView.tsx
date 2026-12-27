@@ -6,6 +6,7 @@ import { offerCheck, offerExplain, type Studied } from "../chapter";
 import type { Level } from "../exams";
 import { BLOCK, askPrompt, draftFromRoadmap, parsePath, pathFile, pathRel, writeBack, type Step, type StepStatus } from "../path";
 import Md from "./Md";
+import TeachingStyle, { Beyond } from "./TeachingStyle";
 import Tutorial from "./Tutorial";
 import { practiceDirs, slug, today } from "../practiceFiles";
 import { startQuiz } from "../quizRun";
@@ -208,7 +209,7 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
     if (pagesOf(s)) return;
     if ((s.status ?? "todo") === "todo") await setStatus(s.id, "learning");
     if ((await readTutorial(track, s).catch(() => [])).length) return;
-    void beginTutorial(vaultPath, track, s, steps, onAsk);
+    void beginTutorial(vaultPath, track, s, steps, onAsk, { tracks });
   };
   /** Something that was left out when the topic was explained becomes a page of its tutorial. */
   const teachGap = async (s: Step, gap: string) => {
@@ -218,7 +219,7 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
     const extra = extraAfter(last, pages.map((p) => p.file));
     setWriting(track, s, { since: Date.now(), extra, about: gap.replace(/[*_`$]/g, "").slice(0, 90) });
     setTutorial(s.id);
-    onAsk(pagePrompt(vaultPath, track, s, last, extra, { ask: `when I explained this topic from memory, this was missing or wrong: ${gap} Teach me only that part.` }));
+    onAsk(await pagePrompt(vaultPath, track, s, last, extra, { ask: `when I explained this topic from memory, this was missing or wrong: ${gap} Teach me only that part.` }));
   };
   const cardsPrompt = (s: Step) => `Make flashcards for "${s.title}" from my notes in this Track. Save them in ${practiceDirs(track).flashcards}/${slug(s.title)}.md (make the folder if needed) as "Q: ..." then "A: ..." lines with a blank line between cards, short answers, citing the source file. Show me first.`;
   const fileName = (f?: string) => f?.split("/").pop()?.replace(/\.md$/, "");
@@ -280,6 +281,7 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
         track={track}
         step={learning}
         steps={steps}
+        tracks={tracks}
         vaultPath={vaultPath}
         onAsk={onAsk}
         onOpen={onOpen}
@@ -455,6 +457,12 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
             {selected.group && <span className="badge" style={{ marginLeft: 0, alignSelf: "flex-start" }}>{selected.group}</span>}
             {selected.why && <Md text={selected.why} />}
             <TutorialButton pages={pagesOf(selected)} progress={read[progressKey(track, selected)]} onClick={() => void learn(selected)} />
+            {!pagesOf(selected) && (
+              <div className="teach-with">
+                <TeachingStyle track={track} onOpen={onOpen} onAsk={onAsk} />
+                <Beyond />
+              </div>
+            )}
             {view?.due && view.due.due <= now && (
               <button className="btn path-again" onClick={() => quizAgain(view.due!)}>
                 <RotateCcw size={14} /> Short quiz: do you still know it?
@@ -568,7 +576,7 @@ function TutorialButton({ pages, progress, onClick }: { pages: number; progress?
       <GraduationCap size={18} />
       <span>
         <b>{!pages ? "Start the tutorial" : progress?.finished ? "Read the tutorial again" : "Continue the tutorial"}</b>
-        <small>{!pages ? "Short pages from your own books, with live simulations" : `${pages} ${pages === 1 ? "page" : "pages"}, ready to read`}</small>
+        <small>{!pages ? "From your own books, with a live simulation for every point" : `${pages} ${pages === 1 ? "page" : "pages"}, ready to read`}</small>
       </span>
     </button>
   );

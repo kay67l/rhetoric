@@ -1,4 +1,4 @@
-import { S, SimError, Thing, colour, rich, ui, warn, CYCLE, type Live } from "./stage";
+import { S, SimError, Thing, colour, rich, travel, travelOn, travelling, ui, warn, CYCLE, type Live, type Shot } from "./stage";
 import { fmt, matrixOf, type M } from "./maths";
 
 /** The controls, numbers and graphs beside a simulation, and the steps under it.
@@ -342,15 +342,21 @@ export function say(s: unknown) {
   put("about", rich(s));
 }
 
-interface Step {
+interface Step extends Shot {
   say?: Live<unknown>;
+  /** A question to think about: the film waits here until the reader goes on. */
+  ask?: Live<unknown>;
   secs?: number;
   draw?: (p: number) => void;
   start?: () => void;
   show?: unknown;
   hide?: unknown;
+  /** Something to point at: it lights up for a moment. */
+  flash?: unknown;
 }
-const flow = { list: [] as Step[], at: 0, p: 1, auto: false, wait: 0 };
+/** How a simulation is played inside a tutorial: by itself, like a film. */
+export const film = { on: false, voice: false, open: false, heard: (() => undefined) as (what: "step" | "end", d: Record<string, unknown>) => void };
+const flow = { list: [] as Step[], at: 0, p: 1, auto: false, since: 0, asking: false, spoken: false };
 const thingsIn = (x: unknown): Thing[] => {
   if (!x) return [];
   if (x instanceof Thing) return [x];
@@ -364,7 +370,37 @@ export function steps(list: Step[]) {
   flow.list = list.map((s) => (typeof s === "string" ? { say: s } : s));
 }
 export const hasSteps = () => flow.list.length > 0;
+export const stepCount = () => flow.list.length;
 const ease = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
+const live = (x: Live<unknown> | undefined) => String(typeof x === "function" ? (x as () => unknown)() : (x ?? ""));
+const wordsOf = (s: Step) => [live(s.say), live(s.ask)].filter(Boolean).join(" ");
+
+/** Where the camera has been sent by the steps up to this one. */
+const shotAt = (i: number): Shot => flow.list.slice(0, i + 1).reduce<Shot>((a, s) => ({ camera: s.camera ?? a.camera, center: s.center ?? a.center, zoom: s.zoom ?? a.zoom }), {});
+let shot = "{}";
+
+const IN = 0.9; // seconds in which something is drawn
+const OUT = 0.3;
+let changing: Thing[] = [];
+/** What a step brings in is drawn, and what it takes away fades. */
+function change(now: Set<Thing>, slowly: boolean) {
+  S.things.forEach((t) => {
+    const before = !t.waiting;
+    t.waiting = now.has(t);
+    t.flash = 0;
+    if (!slowly) t.grow = t.waiting ? 0 : 1;
+    else if (before && t.waiting) t.grow = Math.min(t.grow, 1);
+    else if (!before && !t.waiting) t.grow = 0;
+  });
+  changing = S.things.filter((t) => t.grow !== (t.waiting ? 0 : 1));
+}
+function growOn(real: number) {
+  if (!changing.length) return;
+  changing.forEach((t) => (t.grow = t.waiting ? Math.max(0, t.grow - real / OUT) : Math.min(1, t.grow + real / IN)));
+  changing = changing.filter((t) => t.grow !== (t.waiting ? 0 : 1));
+  S.dirty = true;
+}
+let flashing: Thing[] = [];
 
 export function goStep(i: number, played: boolean) {
   const n = flow.list.length;
@@ -377,34 +413,108 @@ export function goStep(i: number, played: boolean) {
     thingsIn(s.show).forEach((t) => later.delete(t));
     thingsIn(s.hide).forEach((t) => later.add(t));
   });
-  S.things.forEach((t) => (t.waiting = later.has(t)));
-  flow.list.forEach((s, k) => k !== flow.at && s.draw?.(k < flow.at ? 1 : 0));
+  change(later, !played);
+  // two steps may move the same thing: the nearest one decides, so the later ones go first, from the last
+  for (let k = n - 1; k > flow.at; k--) flow.list[k].draw?.(0);
+  for (let k = 0; k < flow.at; k++) flow.list[k].draw?.(1);
   const now = flow.list[flow.at];
   now.start?.();
   flow.p = now.draw && !played ? 0 : 1;
-  flow.wait = 0;
+  flow.since = 0;
+  flow.asking = false;
+  flow.spoken = false;
   now.draw?.(ease(flow.p));
+  flashing = played ? [] : thingsIn(now.flash);
+  flashing.forEach((t) => (t.flash = 1));
+  const to = shotAt(flow.at);
+  const key = JSON.stringify(to);
+  if (key !== shot) travel(to, played ? 0 : Math.max(1.4, Math.min(4, Number(now.secs ?? 2))));
+  shot = key;
   S.dirty = true;
+  const text = wordsOf(now);
+  // a step that needs the controls brings them out
+  if (film.on && !film.open && /\b(sliders?|drag|the buttons?|type in)\b/i.test(text)) open();
+  if (!played || !film.on) film.heard("step", { i: flow.at, n, text });
   paintSteps();
 }
+/** Long enough to read it, and to look at the picture too. */
+const reading = (text: string) => 1.4 + Math.min(14, text.replace(/\$[^$]*\$/g, "xxxxxxxx").length / 15);
 export function stepOn(real: number) {
+  growOn(real);
+  if (flashing.length) {
+    flashing.forEach((t) => (t.flash = Math.max(0, t.flash - real / 1.3)));
+    if (!flashing[0].flash) flashing = [];
+    S.dirty = true;
+  }
+  travelOn(real);
   const s = flow.list[flow.at];
   if (!s) return;
+  flow.since += real;
   if (flow.p < 1) {
     flow.p = Math.min(1, flow.p + real / Math.max(0.05, Number(s.secs ?? 2)));
     s.draw?.(ease(flow.p));
     S.dirty = true;
     if (flow.p === 1) paintSteps();
-  } else if (flow.auto) {
-    flow.wait += real;
-    const text = String(typeof s.say === "function" ? (s.say as () => unknown)() : (s.say ?? ""));
-    if (flow.wait > 1.6 + Math.min(7, text.length / 22)) {
-      if (flow.at < flow.list.length - 1) goStep(flow.at + 1, false);
-      else (flow.auto = false), paintSteps();
+  } else if (flow.auto && !flow.asking) {
+    const need = reading(wordsOf(s));
+    if (film.voice ? flow.spoken || flow.since > need * 3 + 8 : flow.since > need) {
+      if (flow.at === flow.list.length - 1) finish(); // a film may end on a question: the next page answers it
+      else if (s.ask) (flow.asking = true), paintSteps();
+      else goStep(flow.at + 1, false);
     }
   }
+  if (film.on) paintBits();
 }
-export const stepping = () => hasSteps() && (flow.p < 1 || flow.auto);
+/** The voice in the app has read this step aloud. */
+export const spoken = (i: number) => void (i === flow.at && (flow.spoken = true));
+function finish() {
+  flow.auto = false;
+  open();
+  film.heard("end", {});
+  paintSteps();
+}
+/** The sliders and the clock come out once the film is over: now it is the reader's. */
+function open() {
+  film.open = true;
+  document.body.classList.add("open");
+  hideEmpty();
+}
+export const playFilm = (on: boolean) => {
+  if (!hasSteps() || flow.auto === on) return;
+  flow.auto = on;
+  if (on && flow.at === flow.list.length - 1 && flow.p === 1) goStep(0, false);
+  else if (on) film.heard("step", { i: flow.at, n: flow.list.length, text: wordsOf(flow.list[flow.at]) });
+  paintSteps();
+};
+export const stepping = () => changing.length > 0 || flashing.length > 0 || travelling() || (hasSteps() && (flow.p < 1 || (flow.auto && !flow.asking)));
+
+/** Go through every step at once, so that a mistake in the last one is found too, and look whether the picture really moves. */
+export function tryAll(look: () => void): string[] {
+  const n = flow.list.length;
+  const quiet: number[] = [];
+  const long: number[] = [];
+  const warnings: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const s = flow.list[i];
+    try {
+      goStep(i, true);
+      for (const p of [0, 0.5, 1]) s.draw?.(p), look();
+    } catch (e) {
+      const x = e as Error;
+      x.message = `Step ${i + 1}: ${x.message}`;
+      throw x;
+    }
+    if (!s.draw && !s.start && !thingsIn(s.show).length && !thingsIn(s.hide).length && !thingsIn(s.flash).length && !s.camera && !s.center && !s.zoom && !s.ask) quiet.push(i + 1);
+    if (wordsOf(s).replace(/\$[^$]*\$/g, "x").split(/\s+/).length > 45) long.push(i + 1);
+  }
+  const which = (l: number[]) => `Step${l.length > 1 ? "s" : ""} ${l.join(", ")}`;
+  if (!S.alive && quiet.length > Math.max(1, n / 3)) warnings.push(`${which(quiet)}: nothing on the screen changes, there are only words. Give each one show, draw, flash, center or zoom, so that the picture moves while the words are read.`);
+  if (long.length) warnings.push(`${which(long)}: too many words. Say it in at most 30, or make two steps of it.`);
+  goStep(0, true);
+  return warnings;
+}
+
+export const icons = { play: "", pause: "" };
 let said = "";
 function paintSteps() {
   const box = document.getElementById("steps")!;
@@ -414,28 +524,48 @@ function paintSteps() {
   box.querySelector(".count")!.textContent = `${flow.at + 1} / ${n}`;
   (box.querySelector(".prev") as HTMLButtonElement).disabled = flow.at === 0;
   (box.querySelector(".next") as HTMLButtonElement).disabled = flow.at === n - 1;
-  box.querySelector(".auto")!.classList.toggle("on", flow.auto);
-  box.querySelector(".auto")!.setAttribute("title", flow.auto ? "Stop" : "Play all the steps");
+  const auto = box.querySelector<HTMLElement>(".auto")!;
+  auto.classList.toggle("on", flow.auto);
+  auto.innerHTML = flow.auto ? icons.pause : icons.play;
+  auto.setAttribute("title", flow.auto ? "Stop (Space)" : flow.at === n - 1 ? "Play it again (Space)" : "Play (Space)");
+  box.classList.toggle("asking", flow.asking);
+  const bits = box.querySelector(".bits")!;
+  if (bits.childElementCount !== n) {
+    bits.replaceChildren(
+      ...flow.list.map((_, i) => {
+        const b = h("button", "", "<i></i>") as HTMLButtonElement;
+        b.title = `Part ${i + 1}`;
+        b.onclick = () => goStep(i, false);
+        return b;
+      }),
+    );
+  }
+  paintBits();
   said = "";
   sayStep();
+}
+/** The line at the top fills up like the one under a film. */
+function paintBits() {
+  const s = flow.list[flow.at];
+  if (!s) return;
+  const part = flow.asking || !flow.auto ? 1 : Math.min(1, flow.since / Math.max(Number(s.draw ? (s.secs ?? 2) : 0), reading(wordsOf(s))));
+  [...document.querySelectorAll<HTMLElement>("#steps .bits i")].forEach((e, i) => (e.style.width = `${i < flow.at ? 100 : i > flow.at ? 0 : 100 * part}%`));
 }
 function sayStep() {
   const s = flow.list[flow.at];
   if (!s) return;
-  const text = String(typeof s.say === "function" ? (s.say as () => unknown)() : (s.say ?? ""));
+  const text = `${live(s.say)}\u0002${live(s.ask)}`;
   if (text === said) return;
   said = text;
-  document.querySelector("#steps .say")!.innerHTML = rich(text);
+  const [say, ask] = text.split("\u0002");
+  document.querySelector("#steps .say")!.innerHTML = `${rich(say)}${ask ? `<span class="ask">${rich(ask)}</span>` : ""}`;
 }
 export function installSteps() {
   const box = document.getElementById("steps")!;
   (box.querySelector(".prev") as HTMLElement).onclick = () => ((flow.auto = false), goStep(flow.at - 1, true));
   (box.querySelector(".next") as HTMLElement).onclick = () => goStep(flow.at + 1, false);
-  (box.querySelector(".auto") as HTMLElement).onclick = () => {
-    flow.auto = !flow.auto;
-    if (flow.auto) goStep(flow.at === flow.list.length - 1 ? 0 : flow.at, false);
-    paintSteps();
-  };
+  (box.querySelector(".go") as HTMLElement).onclick = () => (flow.at < flow.list.length - 1 ? goStep(flow.at + 1, false) : finish());
+  (box.querySelector(".auto") as HTMLElement).onclick = () => playFilm(!flow.auto);
 }
 
 // ---------- running ----------
@@ -451,10 +581,19 @@ export function beginPanel() {
 export function endPanel(fresh: boolean) {
   for (const [k, e] of parts) if (!used.has(k)) e.remove(), parts.delete(k);
   const at = fresh ? 0 : flow.at;
+  shot = "{}";
+  if (fresh && film.on) {
+    // the first picture is drawn too, instead of standing there
+    S.things.forEach((t) => (t.waiting = true));
+    flow.auto = hasSteps();
+  }
   if (hasSteps()) goStep(at, !fresh);
-  else paintSteps();
-  for (const id of ["controls", "numbers", "graphs", "maths"]) document.getElementById(id)!.hidden = !document.getElementById(id)!.childElementCount;
-  ui.side.hidden = !ui.side.querySelector(".ctl");
+  else (change(new Set(), fresh), paintSteps());
+  hideEmpty();
+}
+function hideEmpty() {
+  for (const id of ["controls", "numbers", "graphs", "maths"]) document.getElementById(id)!.hidden = !document.getElementById(id)!.childElementCount || (id === "controls" && film.on && !film.open && hasSteps());
+  ui.side.hidden = !ui.side.querySelector(":scope > :not([hidden]) .ctl");
 }
 export function refreshPanel() {
   refresh.forEach((f) => f());
