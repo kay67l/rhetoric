@@ -202,7 +202,7 @@ export function forces(on: { pos: P3 } | Pt, list: Record<string, Pt>, o: Any = 
   const scale = () => {
     if (k) return k;
     top = Math.max(top, ...names.map((n) => Math.hypot(...pt(list[n], "force"))));
-    return top ? (0.5 * S.size) / top : 0;
+    return top ? (0.5 * (S.flat ? Math.min(S.size, 0.75 * (S.box.y[1] - S.box.y[0])) : S.size)) / top : 0;
   };
   return names.map((n, i) => {
     const c = ((o.colors as string[]) ?? ["red", "blue", "green", "orange", "purple", "teal"])[i % 6];
@@ -273,13 +273,14 @@ export function world(o: Any = {}) {
 
 /** A string or rod with a ball at its end, for pendulums. */
 export function pendulum(o: Any) {
-  const l = num(o.length, 0.7 * S.size);
+  const tall = S.box.y[1] - S.box.y[0];
+  const l = num(o.length, S.flat ? Math.min(0.7 * S.size, 0.62 * tall) : 0.7 * S.size);
   const g = num(o.gravity, 9.81);
-  const top = pt((o.at ?? (S.flat ? [0, 0.6 * S.size] : [0, 0, S.size])) as Pt);
+  const top = pt((o.at ?? (S.flat ? [(S.box.x[0] + S.box.x[1]) / 2, S.box.y[1] - 0.14 * tall] : [0, 0, S.size])) as Pt);
   const s = solve({ angle: (num(o.angle, 30) * Math.PI) / 180, spin: num(o.spin) }, (x) => ({ angle: x.spin, spin: -(g / l) * Math.sin(x.angle) - num(o.damping) * x.spin }));
   const end = (): P3 => (S.flat ? [top[0] + l * Math.sin(s.angle), top[1] - l * Math.cos(s.angle), 0] : [top[0] + l * Math.sin(s.angle), top[1], top[2] - l * Math.cos(s.angle)]);
   line([top, end], { color: "grey", width: 0.8 });
-  const bob = ball(end, num(o.radius, 0.06 * S.size), { color: o.color ?? "yellow", label: o.label } as Common);
+  const bob = ball(S.flat ? () => [end()[0], end()[1], 0.01] : end, num(o.radius, 0.06 * S.size), { color: o.color ?? "yellow", label: o.label } as Common);
   return {
     bob,
     state: s,

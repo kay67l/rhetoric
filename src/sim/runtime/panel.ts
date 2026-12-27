@@ -1,4 +1,4 @@
-import { S, SimError, Thing, colour, rich, travel, travelOn, travelling, ui, warn, CYCLE, type Live, type Shot } from "./stage";
+import { S, SimError, Thing, colour, drift, rich, travel, travelOn, travelling, ui, warn, CYCLE, type Live, type Shot } from "./stage";
 import { fmt, matrixOf, type M } from "./maths";
 
 /** The controls, numbers and graphs beside a simulation, and the steps under it.
@@ -201,7 +201,8 @@ class Grid extends Control<M> {
   }
 }
 /** A matrix the user can type into. A plain list of numbers makes a column. */
-export function matrix(name: string, m: unknown) {
+export function matrix(name: string, m?: unknown) {
+  if (Array.isArray(name) && m === undefined) return name; // only the numbers, not something to type in
   const rows = Array.isArray(m) && !Array.isArray(m[0]) ? (m as number[]).map((x) => [Number(x)]) : matrixOf(m);
   return new Grid(String(name), rows);
 }
@@ -218,6 +219,7 @@ export function readout(name: string, f: Live<unknown>, unit = "") {
     if (s !== old) out.innerHTML = rich((old = s));
   };
   refresh.push(go);
+  spoke.push(() => (typeof f === "function" ? (f as () => unknown)() : f));
   numbers.set(name, () => out.textContent ?? "");
 }
 export const numbers = new Map<string, () => string>();
@@ -237,6 +239,7 @@ export function formula(f: Live<unknown>) {
     box.innerHTML = rich(/\$/.test(s) ? s : `$${s}$`);
   };
   refresh.push(go);
+  spoke.push(() => (typeof f === "function" ? (f as () => unknown)() : f));
 }
 
 interface Lines {
@@ -246,6 +249,8 @@ interface Lines {
   seen: number[];
 }
 let plots: { reset: () => void }[] = [];
+/** The colours of the lines in graphs beside the picture. */
+export const plotted: string[] = [];
 /** A graph that draws itself as time passes. */
 export function plot(name: string, o: Record<string, unknown>) {
   S.alive = true;
@@ -253,6 +258,7 @@ export function plot(name: string, o: Record<string, unknown>) {
   const lines: Lines[] = Object.entries(given)
     .filter(([, f]) => typeof f === "function")
     .map(([n, f], i) => ({ name: n, f: f as () => number, color: ((o.colors as string[]) ?? [])[i] ?? CYCLE[i % CYCLE.length], seen: [] }));
+  lines.forEach((l) => plotted.push(colour(l.color)));
   if (!lines.length) throw new SimError(`plot("${name}") needs something to draw, like plot("Height", { lines: { h: () => b.pos[2] } }).`);
   const long = Number(o.seconds ?? 6);
   const box = place("plot", name, "graphs", (b) => (b.innerHTML = `<div class="plot-head"><span class="name"></span><span class="keys"></span></div><canvas></canvas>`));
@@ -342,7 +348,7 @@ export function say(s: unknown) {
   put("about", rich(s));
 }
 
-interface Step extends Shot {
+export interface Step extends Shot {
   say?: Live<unknown>;
   /** A question to think about: the film waits here until the reader goes on. */
   ask?: Live<unknown>;
@@ -356,27 +362,40 @@ interface Step extends Shot {
 }
 /** How a simulation is played inside a tutorial: by itself, like a film. */
 export const film = { on: false, voice: false, open: false, heard: (() => undefined) as (what: "step" | "end", d: Record<string, unknown>) => void };
-const flow = { list: [] as Step[], at: 0, p: 1, auto: false, since: 0, asking: false, spoken: false };
-const thingsIn = (x: unknown): Thing[] => {
+export const flow = { list: [] as Step[], at: 0, p: 1, auto: false, since: 0, asking: false, spoken: false, quiet: false };
+export const thingsIn = (x: unknown): Thing[] => {
   if (!x) return [];
   if (x instanceof Thing) return [x];
   if (Array.isArray(x)) return x.flatMap(thingsIn);
   if (typeof x === "object" && "list" in x) return thingsIn((x as { list: unknown }).list);
   return [];
 };
+const SAME: Record<string, string[]> = { say: ["text", "caption", "narration", "title"], ask: ["question"], secs: ["seconds", "duration"], draw: ["animate", "update", "run", "onDraw"], show: ["add", "reveal"], hide: ["remove"], flash: ["highlight", "point"], center: ["focus", "target"] };
 /** An explanation in steps: each one says something, brings things in, and can move them from p = 0 to 1. */
 export function steps(list: Step[]) {
   if (!Array.isArray(list) || !list.length) throw new SimError('steps needs a list, like steps([{ say: "First…", show: [v] }, { say: "Then…", draw: p => … }]).');
-  flow.list = list.map((s) => (typeof s === "string" ? { say: s } : s));
+  flow.list = list.map((s) => {
+    if (typeof s === "string") return { say: s };
+    // other names for the same things
+    const o = { ...s } as unknown as Record<string, unknown>;
+    for (const [k, l] of Object.entries(SAME)) for (const n of l) if (o[k] === undefined && o[n] !== undefined) o[k] = o[n];
+    if (typeof o.draw !== "function") delete o.draw;
+    return o as Step;
+  });
 }
+/** Everything the side panel says now. */
+let spoke: (() => unknown)[] = [];
+export const now = () => spoke.map((f) => String(f())).join("|");
+/** While the steps are tried out, nobody hears of it. */
+export const quietly = (on: boolean) => void (flow.quiet = on);
 export const hasSteps = () => flow.list.length > 0;
 export const stepCount = () => flow.list.length;
-const ease = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
+export const ease = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
 const live = (x: Live<unknown> | undefined) => String(typeof x === "function" ? (x as () => unknown)() : (x ?? ""));
-const wordsOf = (s: Step) => [live(s.say), live(s.ask)].filter(Boolean).join(" ");
+export const wordsOf = (s: Step) => [live(s.say), live(s.ask)].filter(Boolean).join(" ");
 
 /** Where the camera has been sent by the steps up to this one. */
-const shotAt = (i: number): Shot => flow.list.slice(0, i + 1).reduce<Shot>((a, s) => ({ camera: s.camera ?? a.camera, center: s.center ?? a.center, zoom: s.zoom ?? a.zoom }), {});
+export const shotAt = (i: number): Shot => flow.list.slice(0, i + 1).reduce<Shot>((a, s) => ({ camera: s.camera ?? a.camera, center: s.center ?? a.center, zoom: s.zoom ?? a.zoom }), {});
 let shot = "{}";
 
 const IN = 0.9; // seconds in which something is drawn
@@ -431,6 +450,7 @@ export function goStep(i: number, played: boolean) {
   if (key !== shot) travel(to, played ? 0 : Math.max(1.4, Math.min(4, Number(now.secs ?? 2))));
   shot = key;
   S.dirty = true;
+  if (flow.quiet) return;
   const text = wordsOf(now);
   // a step that needs the controls brings them out
   if (film.on && !film.open && /\b(sliders?|drag|the buttons?|type in)\b/i.test(text)) open();
@@ -463,6 +483,7 @@ export function stepOn(real: number) {
       else goStep(flow.at + 1, false);
     }
   }
+  if (film.on && flow.auto && !flow.asking) drift(real);
   if (film.on) paintBits();
 }
 /** The voice in the app has read this step aloud. */
@@ -488,30 +509,16 @@ export const playFilm = (on: boolean) => {
 };
 export const stepping = () => changing.length > 0 || flashing.length > 0 || travelling() || (hasSteps() && (flow.p < 1 || (flow.auto && !flow.asking)));
 
-/** Go through every step at once, so that a mistake in the last one is found too, and look whether the picture really moves. */
-export function tryAll(look: () => void): string[] {
+/** Steps with nothing to look at, or with too many words. */
+export function dull(): string[] {
   const n = flow.list.length;
-  const quiet: number[] = [];
-  const long: number[] = [];
-  const warnings: string[] = [];
-  for (let i = 0; i < n; i++) {
-    const s = flow.list[i];
-    try {
-      goStep(i, true);
-      for (const p of [0, 0.5, 1]) s.draw?.(p), look();
-    } catch (e) {
-      const x = e as Error;
-      x.message = `Step ${i + 1}: ${x.message}`;
-      throw x;
-    }
-    if (!s.draw && !s.start && !thingsIn(s.show).length && !thingsIn(s.hide).length && !thingsIn(s.flash).length && !s.camera && !s.center && !s.zoom && !s.ask) quiet.push(i + 1);
-    if (wordsOf(s).replace(/\$[^$]*\$/g, "x").split(/\s+/).length > 45) long.push(i + 1);
-  }
+  const quiet = flow.list.flatMap((s, i) => (!s.draw && !s.start && !thingsIn(s.show).length && !thingsIn(s.hide).length && !thingsIn(s.flash).length && !s.camera && !s.center && !s.zoom && !s.ask ? [i + 1] : []));
+  const long = flow.list.flatMap((s, i) => (wordsOf(s).replace(/\$[^$]*\$/g, "x").split(/\s+/).length > 45 ? [i + 1] : []));
   const which = (l: number[]) => `Step${l.length > 1 ? "s" : ""} ${l.join(", ")}`;
-  if (!S.alive && quiet.length > Math.max(1, n / 3)) warnings.push(`${which(quiet)}: nothing on the screen changes, there are only words. Give each one show, draw, flash, center or zoom, so that the picture moves while the words are read.`);
-  if (long.length) warnings.push(`${which(long)}: too many words. Say it in at most 30, or make two steps of it.`);
-  goStep(0, true);
-  return warnings;
+  const out: string[] = [];
+  if (!S.alive && quiet.length > Math.max(1, n / 3)) out.push(`${which(quiet)}: nothing on the screen changes, there are only words. Give each one show, draw, flash, center or zoom, so that the picture moves while the words are read.`);
+  if (long.length) out.push(`${which(long)}: too many words. Say it in at most 30, or make two steps of it.`);
+  return out;
 }
 
 export const icons = { play: "", pause: "" };
@@ -574,7 +581,9 @@ export function beginPanel() {
   order = 0;
   refresh = [];
   plots = [];
+  plotted.length = 0;
   numbers.clear();
+  spoke = [];
   flow.list = [];
 }
 /** After the script has run: drop what it no longer has, and take up the steps where they were. */

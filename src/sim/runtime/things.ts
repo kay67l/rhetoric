@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import { Label, S, SimError, Thing, colour, good, handles, nextColour, niceStep, num, pt, rich, vec, warn, type Live, type P3, type Pt } from "./stage";
+import { Label, S, remeasure, screen, SimError, Thing, colour, good, handles, nextColour, niceStep, num, pt, rich, vec, warn, type Carrier, type Live, type P3, type Pt } from "./stage";
 import { apply, degrees, type M } from "./maths";
 
 /** Everything a script can draw. Whatever it is given may be a function: it is asked again for every picture. */
@@ -129,6 +129,11 @@ abstract class Shape extends Thing {
     const c = colour(this.c);
     return this.flash > 0 ? `#${new THREE.Color(c).lerp(new THREE.Color(S.look.ink), 0.6 * this.pulse).getHexString()}` : c;
   }
+  /** How thick its lines are; a large number was meant in pixels. */
+  get thick() {
+    const w = num(this.o.width, 1);
+    return w > 2.6 ? Math.max(1, Math.min(2.6, w / 3.5)) : w > 0 ? Math.max(0.3, w) : 1;
+  }
   get clear() {
     return num(this.o.opacity, 1) * this.grown;
   }
@@ -136,9 +141,17 @@ abstract class Shape extends Thing {
   get pulse() {
     return this.flash > 0 ? Math.sin(Math.PI * this.flash) : 0;
   }
-  tag(at: () => P3 | null, dx = 0, dy = -16, from?: () => P3) {
+  tag(at: () => P3 | null, how: "tip" | "above" | "middle" = "above", more: Partial<Label["opts"]> = {}) {
     if (this.o.label === undefined || this.o.label === false) return;
-    this.tags.push(new Label(this.o.label as Live<unknown>, at, { color: () => this.tint, owner: this, dx, dy, from }));
+    this.tags.push(new Label(this.o.label as Live<unknown>, at, { color: () => this.tint, owner: this, free: how, ...more }));
+  }
+  /** The lines it is made of, for words that look for a free place beside them. */
+  strokes(): number[] {
+    return [];
+  }
+  skin() {
+    const l = this.o.label;
+    return `${colour(this.c)} ${num(this.o.opacity, 1).toFixed(2)} ${num(this.o.width, 1).toFixed(2)} ${typeof l === "function" ? (l as () => unknown)() : ""}`;
   }
   /** Change colour, label or anything else later on. */
   set(more: Any) {
@@ -150,7 +163,13 @@ abstract class Shape extends Thing {
   }
 }
 
-const snapOf = (o: Any) => () => (o.snap === undefined ? niceStep((S.flat ? Math.min(S.size, 1e9) : S.size) / 25) : num(o.snap));
+const snapOf = (o: Any) => (): number | P3 => {
+  if (o.snap !== undefined) return num(o.snap);
+  const { x, y, equal } = S.box;
+  return S.flat && !equal ? [niceStep((x[1] - x[0]) / 50), niceStep((y[1] - y[0]) / 50), 0] : niceStep(S.size / 25);
+};
+/** Flat things that must look round, also when x and y have different scales. */
+const round = () => (S.flat ? S.px[1] / S.px[0] : 1);
 
 export class Vector extends Shape {
   private v: unknown;
@@ -158,6 +177,7 @@ export class Vector extends Shape {
   tip3 = mesh(CONE);
   flat?: Pieces;
   head2?: THREE.Mesh;
+  ghost: THREE.Mesh[] = [];
   constructor(v: Pt, o: Any) {
     super(o);
     this.v = v;
@@ -168,14 +188,28 @@ export class Vector extends Shape {
       this.head2 = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true }));
       this.head2.frustumCulled = false;
       this.root.add(this.head2);
-    } else this.root.add(this.shaft, this.tip3);
+      // an arrow that begins in the middle of a block is seen on top of it
+      for (const m of [this.flat.obj, this.head2]) {
+        (m.material as THREE.Material).depthTest = false;
+        m.renderOrder = 4;
+      }
+    } else {
+      this.root.add(this.shaft, this.tip3);
+      // and in space it shines through faintly
+      this.ghost = [TUBE, CONE].map((g) => {
+        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }));
+        m.renderOrder = 3;
+        this.root.add(m);
+        return m;
+      });
+    }
     this.tag(() => {
-      const [a, b] = [this.tail, this.tip];
+      const [a, b] = this.ends;
       const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
       if (l < 1e-9) return null;
       const k = 1 + (S.flat ? 6 * S.px[0] : 0.03 * S.size) / l;
       return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-    }, 0, 0, () => this.tail);
+    }, "tip", { from: () => this.ends[0] });
     if (o.front && !S.flat) for (const m of [this.shaft, this.tip3]) {
       // seen through whatever stands before it
       (m.material as THREE.Material).depthTest = false;
@@ -187,9 +221,11 @@ export class Vector extends Shape {
       const lim = typeof o.drag === "function" ? (o.drag as (p: P3) => Pt) : null;
       handles.push({
         thing: this,
-        at: () => this.tip,
+        at: () => this.ends[1],
         snap: snapOf(o),
-        move: (p) => {
+        move: (seen) => {
+          const p = this.carrier ? this.carrier.back(seen) : seen;
+          if (!p) return;
           const f = this.tail;
           const next: P3 = [p[0] - f[0], p[1] - f[1], p[2] - f[2]];
           this.v = lim ? pt(lim(next)) : next;
@@ -217,12 +253,22 @@ export class Vector extends Shape {
   get length() {
     return Math.hypot(...this.value);
   }
+  /** Where it is seen: a matrix that moves space may carry it along. */
+  get ends(): [P3, P3] {
+    return [this.seenAt(this.tail), this.seenAt(this.tip)];
+  }
+  mark() {
+    return this.ends.flat();
+  }
+  strokes() {
+    return this.ends.flat();
+  }
   draw() {
-    const a = vec(this.tail);
-    const b = vec(this.tip);
+    const a = vec(this.ends[0]);
+    const b = vec(this.ends[1]);
     if (this.grown < 1) b.lerpVectors(a, b, this.grown);
     const c = this.tint;
-    const w = num(this.o.width, 1) * (1 + 0.8 * this.pulse);
+    const w = this.thick * (1 + 0.8 * this.pulse);
     const ok = good(this.tail) && good(this.tip);
     if (this.flat) {
       const [ux, uy] = S.px;
@@ -245,6 +291,7 @@ export class Vector extends Shape {
     }
     const l = a.distanceTo(b);
     this.shaft.visible = this.tip3.visible = ok && l > 1e-6 * S.size;
+    this.ghost.forEach((g) => (g.visible = this.shaft.visible));
     if (!this.shaft.visible) return;
     const r = 0.012 * S.size * w;
     const hl = Math.min(0.1 * S.size * Math.sqrt(w), l * 0.55);
@@ -253,6 +300,14 @@ export class Vector extends Shape {
     span(this.tip3, mid, b, Math.min(r * 2.9, hl * 0.42));
     paint(this.shaft, c, num(this.o.opacity, 1));
     paint(this.tip3, c, num(this.o.opacity, 1));
+    [this.shaft, this.tip3].forEach((m, i) => {
+      const g = this.ghost[i];
+      g.position.copy(m.position);
+      g.quaternion.copy(m.quaternion);
+      g.scale.copy(m.scale);
+      (g.material as THREE.MeshBasicMaterial).color.set(c);
+      (g.material as THREE.MeshBasicMaterial).opacity = 0.24 * num(this.o.opacity, 1);
+    });
   }
 }
 
@@ -263,11 +318,19 @@ export class Point extends Shape {
     super(o);
     this.p = p;
     this.root.add(this.ball);
-    this.tag(() => this.value, 0, -18);
+    this.tag(() => this.seenAt(this.value), "above", { body: () => this.reach() });
     if (o.drag) {
       this.p = pt(p);
       const lim = typeof o.drag === "function" ? (o.drag as (p: P3) => Pt) : null;
-      handles.push({ thing: this, at: () => this.value, snap: snapOf(o), move: (q) => (this.p = lim ? pt(lim(q)) : q) });
+      handles.push({
+        thing: this,
+        at: () => this.seenAt(this.value),
+        snap: snapOf(o),
+        move: (seen) => {
+          const q = this.carrier ? this.carrier.back(seen) : seen;
+          if (q) this.p = lim ? pt(lim(q)) : q;
+        },
+      });
     }
   }
   get value(): P3 {
@@ -277,11 +340,24 @@ export class Point extends Shape {
     this.p = p;
     S.dirty = true;
   }
+  /** How big it is on the screen, from its middle. */
+  reach(): [number, number] {
+    const r = 7 * this.big;
+    return [r, r];
+  }
+  /** Its size: 1 is a normal dot. A tiny number was meant in units, a large one in pixels. */
+  get big() {
+    const s = num(this.o.size ?? this.o.radius, 1);
+    return s <= 0 ? 0 : s < 0.5 ? 0.8 : s > 3 ? Math.min(2.5, s / 6) : s;
+  }
+  mark() {
+    return [...this.seenAt(this.value), num(this.o.size, 1) * 0.03 * S.size];
+  }
   draw() {
-    const p = this.value;
+    const p = this.seenAt(this.value);
     this.ball.visible = good(p);
     if (!this.ball.visible) return;
-    const k = num(this.o.size, 1) * this.grown * (1 + 0.9 * this.pulse);
+    const k = this.big * this.grown * (1 + 0.9 * this.pulse);
     this.ball.position.set(...p);
     if (S.flat) this.ball.position.z += 0.01;
     this.ball.scale.set(...(S.flat ? [7 * k * S.px[0], 7 * k * S.px[1], 1] : [0.032 * S.size * k, 0.032 * S.size * k, 0.032 * S.size * k]) as P3);
@@ -289,29 +365,63 @@ export class Point extends Shape {
   }
 }
 
+/** At most a hundred places of a long drawing, spread over all of it. */
+const few = (all: number[]) => {
+  const n = all.length / 3;
+  const step = Math.max(1, Math.floor(n / 100));
+  const out: number[] = [];
+  for (let i = 0; i < n; i += step) out.push(all[3 * i], all[3 * i + 1], all[3 * i + 2]);
+  out.push(n);
+  return out;
+};
+
 export class Path extends Shape {
   pieces = new Pieces(this.root);
   last: P3[] = [];
+  all: number[] = [];
+  /** space(): how it moves the points in it. */
+  moves: Carrier | null = null;
   constructor(
     public points: () => P3[],
     o: Any,
     public split?: (pts: P3[]) => number[],
+    /** The middle of something round: its words stand outside it. */
+    middle?: () => P3,
   ) {
     super(o);
     this.tag(() => {
       const k = (this.last.length - 1) * Math.max(0, Math.min(1, num(o.at, 1)));
       const [a, b] = [this.last[Math.floor(k)], this.last[Math.ceil(k)]];
       return a && b ? (a.map((x, i) => x + (b[i] - x) * (k % 1)) as P3) : null;
-    });
+    }, middle ? "tip" : "above", middle ? { from: middle } : { along: () => {
+      const k = Math.max(0, Math.min(this.last.length - 2, Math.floor((this.last.length - 1) * num(o.at, 1))));
+      return this.last.length > 1 && o.at !== undefined ? [this.last[k], this.last[k + 1]] : null;
+    } });
+  }
+  strokes() {
+    if (this.moves) return [];
+    const n = this.all.length / 6;
+    const step = Math.max(1, Math.ceil(n / 40));
+    if (step === 1) return this.all;
+    const out: number[] = [];
+    for (let i = 0; i < n; i += step) {
+      const j = Math.min(n - 1, i + step - 1);
+      out.push(...this.all.slice(6 * i, 6 * i + 3), ...this.all.slice(6 * j + 3, 6 * j + 6));
+    }
+    return out;
   }
   get value(): P3 {
     return this.last[this.last.length - 1] ?? [0, 0, 0];
   }
+  mark() {
+    return few(this.all);
+  }
   draw() {
-    this.last = this.points();
+    this.last = this.points().map((p) => this.seenAt(p));
     const all = this.split ? this.split(this.last) : joined(this.last, !!this.o.closed);
+    this.all = all;
     // it is drawn from its beginning, the way a hand would
-    this.pieces.set(this.grown < 1 ? partOf(all, this.grown) : all, this.tint, 3 * num(this.o.width, 1) * (1 + 0.9 * this.pulse), !!this.o.dashed, num(this.o.opacity, 1));
+    this.pieces.set(this.grown < 1 ? partOf(all, this.grown) : all, this.tint, 3 * this.thick * (1 + 0.9 * this.pulse), !!this.o.dashed, num(this.o.opacity, 1));
   }
 }
 
@@ -340,11 +450,13 @@ export function graph(f: (x: number, t: number) => number, o: Any) {
   if (typeof f !== "function") throw new SimError("graph needs a function, like graph(x => x * x).");
   S.axesSet = true;
   timed(f as never, 1);
-  const n = num(o.steps, 400);
   return new Path(
     () => {
-      const wide = S.flat ? [S.box.x[0] - S.size, S.box.x[1] + S.size] : [-S.size, S.size];
+      // as far as anybody can see, and as fine as the screen shows it
+      const w = S.box.x[1] - S.box.x[0];
+      const wide = S.flat ? [Math.min(S.box.x[0] - w / 4, S.see[0]), Math.max(S.box.x[1] + w / 4, S.see[1])] : [-S.size, S.size];
       const [a, b] = [num(o.from, wide[0]), num(o.to, wide[1])];
+      const n = num(o.steps, S.flat ? Math.round(Math.max(400, Math.min(3000, (400 * (b - a)) / (S.see[1] - S.see[0] || 1)))) : 400);
       return Array.from({ length: n + 1 }, (_, i) => {
         const x = a + ((b - a) * i) / n;
         return [x, Number(f(x, S.t)), 0] as P3;
@@ -375,13 +487,25 @@ class Sheet extends Shape {
     this.sheet = mesh(new THREE.BufferGeometry(), true, { side: THREE.DoubleSide, roughness: 0.65 });
     this.sheet.frustumCulled = false;
     this.root.add(this.sheet);
-    this.tag(() => this.middle, 0, 0);
+    this.tag(() => this.middle, "middle");
   }
   get value() {
     return this.middle;
   }
+  now: P3[] = [];
+  mark() {
+    return few(this.now.flat());
+  }
+  strokes() {
+    return this.border;
+  }
+  border: number[] = [];
   draw() {
-    const { pts, faces, outline, tint } = this.make();
+    const made = this.make();
+    const { faces, tint } = made;
+    const pts = this.carrier ? made.pts.map((p) => this.seenAt(p)) : made.pts;
+    const outline = this.carrier ? made.outline?.map((p) => this.seenAt(p)) : made.outline;
+    this.now = pts;
     const g = this.sheet.geometry as THREE.BufferGeometry;
     if (this.n !== pts.length) {
       this.n = pts.length;
@@ -409,6 +533,7 @@ class Sheet extends Shape {
     const see = Math.min(1, num(this.o.opacity, outline ? 0.35 : 1) + 0.3 * this.pulse) * this.grown;
     paint(this.sheet, tint ? "#ffffff" : this.tint, see);
     this.sheet.castShadow = see >= 1;
+    this.border = outline && outline.length < 40 ? joined(outline, true) : [];
     if (outline && this.o.outline !== false) {
       this.edge ??= new Pieces(this.root);
       const all = joined(outline, true);
@@ -507,7 +632,7 @@ export function parallelepiped(u: Pt, v: Pt, w: Pt, o: Any) {
   });
   const zero = () => [0, 0, 0] as P3;
   const all = [side(u, v, zero), side(v, w, zero), side(u, w, zero), side(u, v, () => pt(w)), side(v, w, () => pt(u)), side(u, w, () => pt(v))];
-  if (o.label !== undefined) all[0].tags.push(new Label(o.label as Live<unknown>, () => times(plus(pt(u), pt(v), pt(w)), 0.5), { color: c, owner: all[0] }));
+  if (o.label !== undefined) all[0].tags.push(new Label(o.label as Live<unknown>, () => times(plus(pt(u), pt(v), pt(w)), 0.5), { color: c, owner: all[0], free: "middle" }));
   return group(all);
 }
 export function area(f: (x: number, t: number) => number, o: Any) {
@@ -534,13 +659,40 @@ export class Solid extends Shape {
     super(o);
     this.body = mesh(g, true, { side: num(o.opacity, 1) < 1 ? THREE.DoubleSide : THREE.FrontSide });
     this.root.add(this.body);
-    this.tag(() => this.centre(), 0, 0);
+    this.tag(() => this.seenAt(this.centre()), "middle", { body: () => this.reach(), on: () => (num(this.o.opacity, 1) > 0.6 ? this.tint : null) });
+  }
+  /** How big it is on the screen, from its middle. */
+  reach(): [number, number] {
+    this.body.updateWorldMatrix(true, false);
+    const o = screen(new THREE.Vector3().setFromMatrixPosition(this.body.matrixWorld));
+    let [w, h] = [0, 0];
+    if (o) for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
+      const k = this.body.geometry === CUBE || this.body.geometry === TUBE || this.body.geometry === CONE ? 0.5 : 1;
+      const r = this.body.geometry === TUBE || this.body.geometry === CONE ? 1 : k;
+      const p = screen(new THREE.Vector3(x * r, y * k, z * r).applyMatrix4(this.body.matrixWorld));
+      if (p) (w = Math.max(w, Math.abs(p[0] - o[0]))), (h = Math.max(h, Math.abs(p[1] - o[1])));
+    }
+    // a ball does not fill the box around it
+    return this.body.geometry === BALL ? [w * 0.72, h * 0.72] : [w, h];
   }
   get value() {
     return this.centre();
   }
+  mark() {
+    const b = this.body;
+    b.updateMatrix();
+    return new THREE.Matrix4().multiplyMatrices(this.root.matrix, b.matrix).elements.map((x) => x);
+  }
   draw() {
     this.put(this.body);
+    if (this.carrier) {
+      // the whole body goes with the matrix
+      const o = this.seenAt([0, 0, 0]);
+      const [x, y, z] = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as P3[]).map((e) => vec(this.seenAt(e)).sub(vec(o)));
+      this.root.matrixAutoUpdate = false;
+      this.root.matrix.makeBasis(x, y, z).setPosition(...o);
+      this.root.matrixWorldNeedsUpdate = true;
+    }
     paint(this.body, this.tint, this.clear);
     const glow = this.o.glow;
     if (glow !== undefined && "emissive" in this.body.material) {
@@ -574,6 +726,7 @@ export const ball = (c: Pt, r: Live<number>, o: Any) =>
   new Solid(S.flat ? DISC : BALL, o, (m) => {
     m.position.set(...pt(c));
     m.scale.setScalar(num(r, 0.5));
+    if (S.flat) m.scale.y *= round();
   }, () => pt(c));
 const halfway = (a: Pt, b: Pt) => (): P3 => times(plus(pt(a), pt(b)), 0.5);
 export const cylinder = (a: Pt, b: Pt, r: Live<number>, o: Any) => new Solid(TUBE, o, (m) => span(m, vec(pt(a)), vec(pt(b)), num(r, 0.2)), halfway(a, b));
@@ -618,12 +771,14 @@ export function circle(c: Pt, r: Live<number>, o: Any) {
     const [u, v] = sideways(n);
     const q = num(r, 1);
     return Array.from({ length: 97 }, (_, i) => m.clone().addScaledVector(u, q * Math.cos((i / 48) * Math.PI)).addScaledVector(v, q * Math.sin((i / 48) * Math.PI)).toArray() as P3);
-  }, { at: 0.2, ...o });
+  }, { at: 0.12, ...o }, undefined, () => pt(c));
   return ring;
 }
 /** The arc between two directions, seen from a corner. */
 export function angle(corner: Pt, a: Pt, b: Pt, o: Any) {
   let size = 0;
+  let turned = NaN; // flat: how far b has turned from a, also past half a turn
+  const held = [a, b].some((p) => p instanceof Vector && p.o.drag);
   const label = o.label === true || o.label === undefined ? () => `${Math.round(size * 10) / 10}°` : o.label === false ? undefined : o.label;
   const end = (p: Pt) => (p instanceof Vector ? p.tip : pt(p));
   return new Path(() => {
@@ -634,6 +789,16 @@ export function angle(corner: Pt, a: Pt, b: Pt, o: Any) {
     const r = num(o.radius, S.flat ? 0.16 * S.size : 0.2 * S.size);
     u.normalize();
     v.normalize();
+    if (S.flat && !held) {
+      const now = Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y);
+      const step = Math.atan2(Math.sin(now - turned), Math.cos(now - turned));
+      turned = Math.abs(step) < 0.9 ? turned + step : now; // a jump: another step has begun
+      if (Math.abs(turned) > 2 * Math.PI) turned -= 2 * Math.PI * Math.sign(turned);
+      size = degrees(Math.abs(turned));
+      const s = Math.atan2(u.y, u.x);
+      const n = Math.max(40, Math.round(Math.abs(turned) * 16));
+      return Array.from({ length: n + 1 }, (_, i) => [c.x + r * Math.cos(s + (turned * i) / n), c.y + r * Math.sin(s + (turned * i) / n) * round(), c.z] as P3);
+    }
     const w = Math.acos(Math.max(-1, Math.min(1, u.dot(v))));
     size = degrees(w);
     let side = v.clone().addScaledVector(u, -u.dot(v));
@@ -642,17 +807,26 @@ export function angle(corner: Pt, a: Pt, b: Pt, o: Any) {
       const k = (w * i) / 40;
       return c.clone().addScaledVector(u, r * Math.cos(k)).addScaledVector(side, r * Math.sin(k)).toArray() as P3;
     });
-  }, { at: 0.5, color: "orange", ...o, label });
+  }, { at: 0.5, color: "orange", ...o, label }, undefined, () => pt(corner));
 }
 /** The grid of space, moved by a matrix. */
 export function space(m: Live<M>, o: Any) {
-  const at = (p: P3) => {
+  const at = (p: P3): P3 => {
     const a = (typeof m === "function" ? m() : m) as M;
     const q = pt(apply(a, p));
-    const k = Math.max(0, Math.min(1, num(o.amount, 1)));
-    return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k] as P3;
+    const k = Math.max(0, Math.min(1, num(grid.o.amount, 1)));
+    return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k];
   };
-  return new Path(
+  /** Does it do anything with the height? Not every matrix in space does. */
+  const deep = () => ((typeof m === "function" ? m() : m) as M)?.length === 3;
+  const back = (p: P3): P3 | null => {
+    const o0 = vec(at([0, 0, 0]));
+    const e = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as P3[]).map((x) => vec(at(x)).sub(o0));
+    const w = new THREE.Matrix4().makeBasis(e[0], e[1], e[2]);
+    if (Math.abs(w.determinant()) < 1e-6) return null;
+    return vec(p).sub(o0).applyMatrix4(w.invert()).toArray() as P3;
+  };
+  const grid: Path = new Path(
     () => [],
     { color: "blue", opacity: 0.55, width: 0.6, ...o },
     () => {
@@ -665,11 +839,27 @@ export function space(m: Live<M>, o: Any) {
         const k = i * step;
         go([k, -e, 0], [k, e, 0]);
         go([-e, k, 0], [e, k, 0]);
-        if (!S.flat && o.cube) for (let j = -n; j <= n; j += n) go([k, j * step, -e], [k, j * step, e]), go([j * step, k, -e], [j * step, k, e]);
+        if (!S.flat && o.cube && o.cube !== "edges") for (let j = -n; j <= n; j += n) go([k, j * step, -e], [k, j * step, e]), go([j * step, k, -e], [j * step, k, e]);
+      }
+      // in space, the edges of a block of it show how much it leans and how high it goes
+      if (!S.flat && o.cube !== false && (o.cube || deep())) {
+        const h = Math.max(1, Math.floor(n / 2.5)) * step;
+        const c: [number, number][] = [[-h, -h], [h, -h], [h, h], [-h, h]];
+        c.forEach(([x, y], i) => {
+          const [u, v] = c[(i + 1) % 4];
+          go([x, y, 0], [x, y, h]);
+          go([x, y, h], [u, v, h]);
+        });
+        for (let k = -h + step; k < h - step / 2; k += step) go([k, -h, h], [k, h, h]), go([-h, k, h], [h, k, h]);
       }
       return out;
     },
   );
+  grid.moves = { at, back };
+  // what stands in space goes with it
+  const list = (x: unknown): Thing[] => (x instanceof Thing ? [x] : Array.isArray(x) ? x.flatMap(list) : x && typeof x === "object" && "list" in x ? list((x as { list: unknown }).list) : []);
+  list(o.carry).forEach((t) => (t.carrier = grid.moves));
+  return grid;
 }
 /** Little arrows that show a field: electric, magnetic, wind, slopes. */
 export class Field extends Shape {
@@ -691,31 +881,42 @@ export class Field extends Shape {
     const zs = line(o.z, S.flat ? [0, 0] : [-s, s], 2);
     this.spots = xs.flatMap((x) => ys.flatMap((y) => zs.map((z) => [x, y, z] as P3)));
     if (this.spots.length > 4000) throw new SimError(`This field has ${this.spots.length} arrows; keep it under 4000 (use a smaller n).`);
-    const mat = () => (S.flat ? new THREE.MeshBasicMaterial() : solid());
+    // in space the arrows stand before each other, so they are thin and let the rest through
+    const see = num(o.opacity, S.flat ? 1 : 0.6);
+    const extra = see < 1 ? { transparent: true, opacity: see, depthWrite: false } : {};
+    const mat = () => (S.flat ? new THREE.MeshBasicMaterial(extra) : solid(extra));
     this.shafts = new THREE.InstancedMesh(TUBE, mat(), this.spots.length);
     this.heads = new THREE.InstancedMesh(CONE, mat(), this.spots.length);
     this.shafts.frustumCulled = this.heads.frustumCulled = false;
     this.root.add(this.shafts, this.heads);
   }
+  now: number[] = [];
+  mark() {
+    return few(this.now);
+  }
   draw() {
+    const k2 = round();
     const v = this.spots.map((p) => vec(pt(this.f(p[0], p[1], p[2], S.t), "field")));
+    this.now = v.flatMap((x) => x.toArray());
     const top = num(this.o.max) || Math.max(1e-12, ...v.map((x) => x.length()).filter(Number.isFinite).sort((a, b) => a - b).slice(0, Math.ceil(v.length * 0.95)));
-    const gap = this.spots.length > 1 ? Math.max(1e-6, Math.min(...[0, 1, 2].map((k) => [...new Set(this.spots.map((p) => p[k]))]).filter((l) => l.length > 1).map((l) => Math.abs(l[1] - l[0])))) : S.size / 5;
+    const gap = this.spots.length > 1 ? Math.max(1e-9, Math.min(...[0, 1, 2].map((k) => [...new Set(this.spots.map((p) => p[k]))]).flatMap((l, i) => (l.length > 1 ? [Math.abs(l[1] - l[0]) / (i === 1 ? k2 : 1)] : [])))) : S.size / 5;
+    const squash = new THREE.Matrix4().makeScale(1, k2, 1); // arrows are made for equal scales, then fitted to these
     const own = this.o.color !== undefined ? new THREE.Color(this.tint) : null;
     const [m, q, c] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Color()];
-    const r = Math.min(gap * 0.05, 0.012 * S.size);
+    const r = S.flat ? Math.min(gap * 0.05, 0.012 * S.size) : Math.min(gap * 0.022, 0.007 * S.size);
     v.forEach((w, i) => {
       const len = w.length();
       const k = Math.min(1, len / top);
       const l = Number.isFinite(len) && len > 0 ? gap * 0.86 * (0.25 + 0.75 * k) * this.grown : 0;
-      if (l) q.setFromUnitVectors(UP, w.clone().divideScalar(len));
-      const d = l ? w.clone().divideScalar(len) : UP.clone();
+      const d = l ? new THREE.Vector3(w.x, w.y / k2, w.z).normalize() : UP.clone();
+      if (l) q.setFromUnitVectors(UP, d);
       const p = vec(this.spots[i]);
+      p.y /= k2;
       const hl = l * 0.38;
       m.compose(p.clone().addScaledVector(d, -hl / 2), q, new THREE.Vector3(l ? r : 0, l - hl, l ? r : 0));
-      this.shafts.setMatrixAt(i, m);
+      this.shafts.setMatrixAt(i, m.premultiply(squash));
       m.compose(p.clone().addScaledVector(d, l / 2 - hl / 2), q, new THREE.Vector3(l ? r * 2.6 : 0, hl, l ? r * 2.6 : 0));
-      this.heads.setMatrixAt(i, m);
+      this.heads.setMatrixAt(i, m.premultiply(squash));
       c.copy(own ?? c.setHSL(0.6 - 0.55 * k, 0.75, S.look.dark ? 0.6 : 0.48));
       this.shafts.setColorAt(i, c);
       this.heads.setColorAt(i, c);
@@ -752,6 +953,7 @@ export class Flow extends Shape {
   at = 0;
   constructor(public path: () => P3[], public pace: Live<number>, o: Any) {
     super({ color: "yellow", ...o });
+    this.kind = "beads";
     S.alive = true;
     this.beads = new THREE.InstancedMesh(S.flat ? DISC : BALL, new THREE.MeshBasicMaterial(), 400);
     this.beads.frustumCulled = false;
@@ -760,6 +962,9 @@ export class Flow extends Shape {
       // measured in real seconds, so slowed-down scenes still show the beads moving
       this.at += num(this.pace) * dt * S.slow;
     });
+  }
+  mark() {
+    return [...(this.path()[0] ?? [0, 0, 0]), this.at];
   }
   draw() {
     const p = this.path();
@@ -778,7 +983,7 @@ export class Flow extends Shape {
       while (k < l.length - 1 && l[k] < d) k++;
       const u = l[k] > l[k - 1] ? (d - l[k - 1]) / (l[k] - l[k - 1]) : 0;
       const [a, b] = [p[k - 1], p[k]];
-      m.makeScale(r, r, r).setPosition(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u + (S.flat ? 0.02 : 0));
+      m.makeScale(r, r * round(), r).setPosition(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u + (S.flat ? 0.02 : 0));
       this.beads.setMatrixAt(i, m);
     }
     this.beads.count = all > 0 ? n : 0;
@@ -798,8 +1003,9 @@ class Floor extends Shape {
     const h = num(this.o.height ?? this.o.z ?? this.o.y, 0);
     const s = num(this.o.size, 4 * S.size);
     if (S.flat) {
-      this.slab.position.set((S.box.x[0] + S.box.x[1]) / 2, h - 10 * S.size, -30);
-      this.slab.scale.set(20 * S.size, 20 * S.size, 1);
+      const big = 20 * Math.max(S.box.x[1] - S.box.x[0], S.box.y[1] - S.box.y[0]);
+      this.slab.position.set((S.box.x[0] + S.box.x[1]) / 2, h - big / 2, -30);
+      this.slab.scale.set(big, big, 1);
     } else {
       this.slab.position.set(S.target[0], S.target[1], h - 0.012 * S.size);
       this.slab.scale.set(s, s, 0.02 * S.size);
@@ -810,10 +1016,13 @@ class Floor extends Shape {
 }
 export const ground = (o: Any) => new Floor(o);
 export function label(text: Live<unknown>, at: Pt, o: Any) {
+  // the two are easily swapped, and a place may come as { at: [1, 2] }
+  if (Array.isArray(text) && !Array.isArray(at)) [text, at] = [at, text as Pt];
+  if (at && typeof at === "object" && !Array.isArray(at) && !(at instanceof Thing) && "at" in at) (o = { ...(at as Any), ...o }), (at = o.at as Pt);
   const t = new Point(at, { size: 0, color: "ink", ...o, label: undefined });
   t.ball.scale.setScalar(0);
   t.draw = () => void (t.ball.visible = false);
-  t.tags.push(new Label(text, () => t.value, { color: () => t.tint, owner: t, dy: num(o.dy, 0), dx: num(o.dx, 0), cls: o.big ? "big" : "" }));
+  t.tags.push(new Label(text, () => t.value, { color: () => t.tint, owner: t, dy: num(o.dy, 0), dx: num(o.dx, 0), cls: o.big ? "big" : "", free: "middle" }));
   return t;
 }
 const PLACES = ["top left", "top", "top right", "left", "middle", "right", "bottom left", "bottom", "bottom right"];
@@ -823,6 +1032,7 @@ export class Writing extends Shape {
   shown = "";
   constructor(public text: Live<unknown>, o: Any) {
     super({ color: "ink", ...o, label: undefined });
+    this.kind = "writing";
     const said = String(o.at ?? "top right").toLowerCase().replace(/[-_]+/g, " ").replace("center", "middle").replace(/^(right|left) (top|bottom)$/, "$2 $1");
     const at = PLACES.includes(said) ? said : "top right";
     if (at !== said) warn(`write() can stand at ${PLACES.map((p) => `"${p}"`).join(", ")}. For a place in the drawing use label(text, [x, y]).`);
@@ -837,13 +1047,20 @@ export class Writing extends Shape {
     this.el.className = "written";
     zone.append(this.el);
   }
+  mark() {
+    return [0, 0, 0];
+  }
+  skin() {
+    return `${super.skin()} ${typeof this.text === "function" ? (this.text as () => unknown)() : this.text}`;
+  }
   draw() {
     const text = String(typeof this.text === "function" ? (this.text as () => unknown)() : (this.text ?? ""));
+    if (text !== this.shown || this.el.style.display === "none") remeasure();
     if (text !== this.shown) this.el.innerHTML = rich((this.shown = text));
     const s = this.el.style;
     s.display = "";
     s.color = this.tint;
-    s.fontSize = `${21 * num(this.o.size, 1)}px`;
+    s.fontSize = `${num(this.o.size, 1) > 4 ? Math.min(44, num(this.o.size)) : 21 * num(this.o.size, 1)}px`;
     s.transform = this.flash > 0 ? `scale(${1 + 0.09 * this.pulse})` : "";
     // it is written from left to right, and goes out all at once
     s.clipPath = this.grown < 1 && !this.waiting ? `inset(-4px ${100 - 100 * this.grown}% -4px -4px)` : "";

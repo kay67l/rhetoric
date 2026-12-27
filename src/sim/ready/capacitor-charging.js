@@ -9,11 +9,11 @@ const pos = choice("Switch", ["Charge", "Discharge"]);
 
 const c = circuit();
 c.battery([-4, 2], [-4, -2], { volts: V });
-c.switch([-4, 2], [-1.5, 2], { closed: () => pos.value === "Charge", label: "charge" });
-c.switch([-1.5, 2], [-1.5, -2], { closed: () => pos.value === "Discharge", label: "discharge" });
-const r = c.resistor([-1.5, 2], [2.5, 2], { ohms: R });
+c.switch([-4, 2], [-0.9, 2], { closed: () => pos.value === "Charge", label: "charge" });
+c.switch([-0.9, 2], [-0.9, -2], { closed: () => pos.value === "Discharge", label: "discharge" });
+const r = c.resistor([-0.9, 2], [2.5, 2], { ohms: R });
 const cap = c.capacitor([2.5, 2], [2.5, -2], { farads: () => C * 1e-6 });
-c.wire([2.5, -2], [-1.5, -2], [-4, -2]);
+c.wire([2.5, -2], [-0.9, -2], [-4, -2]);
 
 const tau = () => R * C * 1e-6;
 readout("Time constant $RC$", tau, "s");

@@ -1,4 +1,5 @@
 import { parse, type Node } from "acorn";
+import { mendFormulas } from "./strings";
 
 /** A script that never ends would freeze the whole app, so every loop checks the clock. */
 
@@ -13,7 +14,7 @@ export function clean(raw: string): string {
   let s = raw.replace(/^\uFEFF/, "");
   const fence = /^\s*```[a-z]*\s*\n([\s\S]*?)\n?```\s*$/i.exec(s); // agents like to wrap code
   if (fence) s = fence[1];
-  return s
+  return mendFormulas(s)
     .replace(/^[ \t]*import\s[^\n]*$/gm, (l) => `// ${l.trim()}`)
     .replace(/^([ \t]*)export\s+(default\s+)?(?=(const|let|var|function|class|async)\b)/gm, "$1");
 }

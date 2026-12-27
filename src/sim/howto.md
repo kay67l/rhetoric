@@ -4,13 +4,14 @@ Save **one JavaScript file** in this folder, for example `spring.js`. Rhetoric r
 
 - Use only the commands below. They are already there: no `import`, no HTML, no canvas, no libraries to load, no internet.
 - After saving, read `result.md` in this folder. It says `OK`, or which line went wrong, and it lists the numbers on the user's screen. Fix the file until it says `OK`, then check those numbers against the theory.
-- 3D when the idea has depth (vectors, forces, solids, fields, circuits as real parts). 2D when the idea is flat (a graph, the unit circle).
+- **3D when the idea lives in space**: vectors with three numbers, 3×3 matrices, planes, surfaces, solids, fields, forces and torques. Then use `view3d`, give every point three numbers, and move the camera at least once. 2D when the idea is flat (a graph, the unit circle, a circuit diagram).
+- **The picture must do what the words say.** If a step says "the grey arrow turns", `draw` in that step must move the grey arrow. Rhetoric plays every step and tells you in `result.md` where words and picture don't match.
 
 ## Rules that make it work
 
 1. Start with `title("…", "one short question or what to watch")`, then `view3d({...})` or `view2d({...})`, then draw.
 2. In 3D, **z is up**. A point is a list: `[x, y, z]`, or `[x, y]` for z = 0 and for 2D.
-3. **Anything may be a function.** It is asked again for every picture, so this follows a slider and the time by itself: `vector(() => [k * 2, 0, 1])`. A plain value never moves.
+3. **Anything may be a function.** It is asked again for every picture, so this follows a slider and the time by itself: `vector(() => [k * 2, 0, 1])`. **A plain value never moves**: `vector([k * 2, 0, 1])` reads `k` once and stands still from then on.
 4. A slider works as a number: `const k = slider("Stiffness", {min: 1, max: 20, value: 5, unit: "N/m"})`, then `k * 2`. A toggle or choice: `on.value`, `how.value === "Series"`.
 5. Moving things: `every((t, dt) => { … })` runs for every picture; `t` is in seconds.
 6. Text may hold LaTeX between dollar signs. In JavaScript strings write two backslashes: `"$\\theta$"`.
@@ -40,7 +41,7 @@ Save **one JavaScript file** in this folder, for example `spring.js`. Rhetoric r
 | `polygon([p, q, r])`, `parallelogram(u, v, {from})`, `parallelepiped(u, v, w)` | flat and solid shapes from points or vectors |
 | `box(centre, [a, b, c], {rotate: [0,0,30]})`, `ball(centre, r)`, `cylinder(a, b, r)`, `cone(a, tip, r)` | solids; `rotate` in degrees |
 | `spring(a, b, {turns, radius})`, `circle(centre, r, {normal})`, `angle(corner, a, b)` | a coil; a ring; the angle between two directions, with its size |
-| `space(M, {amount: () => p, color})` | the grid of space moved by matrix M; `amount` from 0 (before) to 1 (after) |
+| `space(M, {amount: () => p, carry: [i, j, box], color})` | the grid of space moved by matrix M (2×2 flat, 3×3 in space); `amount` from 0 (before) to 1 (after). **`carry` lists the arrows, points and shapes that stand in this space**: draw them where they are before, and the matrix takes them along. What is not in the list stays where it is |
 | `field((x, y, z) => [Fx, Fy, Fz], {n: 7})` | many small arrows |
 | `flow([p, q, …], speed)`, `trail(thing, {seconds: 6})` | beads moving along a path; the path something leaves |
 | `ground({height: 0})`, `label(text, at)` | a floor; words anywhere in the drawing |
@@ -84,7 +85,7 @@ steps([
 | `show`, `hide` | things to draw now, or to take away: one, or a list. A thing named in a later `show` stays hidden until then |
 | `draw: (p) => …`, `secs: 3` | moves something: `p` runs from 0 to 1 in that many seconds. Put the value in a `let` that your drawing functions read |
 | `flash` | things that light up for a moment, to say "this one" |
-| `center: [x, y, z]`, `zoom: 2`, `camera: [8, -10, 6]` | moves the camera there; it stays until another step moves it. `camera` only in 3D |
+| `center: [x, y, z]`, `zoom: 2`, `camera: [8, -10, 6]` | moves the camera there; it stays until another step moves it. `camera` only in 3D: a place, or `"top"`, `"front"`, `"side"`, `"start"` |
 | `ask` | a question. The film stops until the reader has thought and goes on, so answer it in the next step |
 
 In a formula, `\\textcolor{blue}{…}` is the same blue as `{color: "blue"}` in the drawing. Give a symbol the colour of the thing it stands for.

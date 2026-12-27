@@ -4,6 +4,17 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.13.1
+
+- **Simulations do what their words say.** Rhetoric now plays every simulation once out of sight and checks each step: when the words say that something moves, turns or stretches, it has to. Arrows, points and shapes that stood still while the space around them moved are now carried along. This also puts right simulations in tutorials you already have. What Rhetoric can't mend itself goes back to your agent, with the step and the reason.
+- **3D when the topic is in space.** For 3D vectors, 3×3 matrices, planes, solids, fields and torque your agent now builds the simulations in 3D, and it has a whole 3D example to learn from. A 3×3 matrix shows a block of space that turns and stretches.
+- **"Not right?"** under every simulation in a tutorial. Say that the picture doesn't do what it says, that you want it in 3D or flat, or what else should change. Your agent changes that one, and it plays in the same place.
+- Names and numbers no longer stand on top of each other, on arrows or on the axes, and nothing is cut off at the edge. When something would be outside the picture, the view gets larger by itself.
+- Curves are smooth at every size, formulas show properly when your agent writes them in a slightly wrong way, angles past half a turn are right, circles stay round, and arrows show in front of the shapes they belong to.
+- Simulations fit better in a small window.
+- The **Board** and **Simulation** buttons are easy to read in the Terminal theme.
+- Bit keeps quiet while you read a tutorial.
+
 ## 0.13.0
 
 - **Tutorials teach like 3Blue1Brown.** Every point has its own live simulation, which plays by itself while you read: things are drawn in, the camera moves closer, one or two lines say what to watch, and it stops before the key moment to ask what you think. When it is over you get the sliders. (3Blue1Brown has nothing to do with Rhetoric. The style is written in our own words.)

@@ -1,6 +1,6 @@
 // How a neural network learns: rolling downhill
 title("Gradient descent", "The height is the error. Each step goes straight down the slope, and the learning rate says how far.");
-view3d({ size: 3, names: ["weight 1", "weight 2", "error"] });
+view3d({ size: 3, camera: [6.6, -8.8, 7.4], target: [0, 0, 1.2], names: ["weight 1", "weight 2", "error"] });
 
 const rate = slider("Learning rate", { min: 0.02, max: 0.6, value: 0.12, step: 0.01 });
 const from = choice("Start", ["Left hill", "Right hill", "Near the top"]);

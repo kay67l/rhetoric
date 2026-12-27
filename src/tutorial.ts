@@ -7,7 +7,7 @@ import type { Step } from "./path";
 import { usePdf } from "./pdfDocs";
 import { practiceDirs, slug, today } from "./practiceFiles";
 import { READY } from "./sim/ready";
-import { SHORT, SIM_DIR, exampleFile, subjectOf, writeExamples } from "./sims";
+import { SHORT, SIM_DIR, exampleFile, subjectOf, writeExamples, spatial, IN_SPACE } from "./sims";
 import { FIRST, LIKE_THE_BEST, chosenStyle, pickStyle, styleWords, stylesFor, type Style } from "./teaching";
 
 /** A tutorial on one topic of a learning path. The agent writes it as small pages,
@@ -319,15 +319,20 @@ function filmWords(vault: string, t: Track, s: HasId & { title: string }, page: 
   const scene = page ? sceneOf(t, s, page) : `${sceneBase(t, s)}-NN`;
   const name = page.replace(/\.md$/i, "") || "NN";
   const subject = subjectOf(t, s.title);
+  const deep = spatial(s.title);
   const near = [...READY].sort((a, b) => nearness(b, s.title, subject) - nearness(a, s.title, subject)).slice(0, 2);
-  const film = exampleFile(vault, subject === "Electricity" ? "one-lamp-then-two" : "slope-at-a-point");
+  const film = [...(deep ? [IN_SPACE] : []), subject === "Electricity" ? "one-lamp-then-two" : "slope-at-a-point"].map((x) => exampleFile(vault, x)).join(" and ");
   return (
     `THE SIMULATIONS. ${page ? "This page" : "Every page that explains something"} has its own live simulation of exactly that point. It plays by itself while I read, like a film, so it does the teaching and the page has few words. Without it the page is not finished.\n` +
     `- In the page ${name}.md, a line of its own near the top says only: simulation: ${scene}\n` +
     `- Then save the simulation as ${dir}/${scene}.js, one JavaScript file.\n` +
     `- Wait five seconds and read ${dir}/result.md. It is about the last file you saved: it says OK, or what to put right. Fix the file until it says OK. If it still fails after three tries, make it simpler.\n` +
-    `Before the first one, read ${dir}/HOW-TO.md: it has every command and whole examples. Use only those commands: no import, no HTML, no Python. These are the nearest to this topic, start from one: ${film} (a whole film in steps), ${near.map((r) => exampleFile(vault, r.id)).join(", ")}.\n` +
+    `Before the first one, read ${dir}/HOW-TO.md: it has every command and whole examples. Use only those commands: no import, no HTML, no Python. These are the nearest to this topic, start from one: ${film} (${deep ? "whole films in steps, the first one in 3D" : "a whole film in steps"}), ${near.map((r) => exampleFile(vault, r.id)).join(", ")}.\n` +
     `Each simulation: title("..."), then view2d({...}) or view3d({...}), then the things to draw, then steps([...]) with four to seven steps. Every step says one or two short sentences (at most 25 words) and changes the picture with show, draw, flash, center or zoom. Use the numbers of this page and the symbols of my course, keep one colour for one thing on all pages, and put one slider at the end that I can play with.\n` +
+    (deep
+      ? `3D: this topic lives in space, so a flat picture is not enough. ${page ? `Make this one with view3d, unless its point is really flat.` : `Make at least half of the simulations with view3d, and the ones of pages 01, 04, 06 and 08 always. A small flat example first is fine; then show the same idea in space.`} In space every arrow and point has three numbers [x, y, z] with z up, a matrix is 3×3, and at least two steps move the camera (camera: [8, -10, 6], or "top", "front", "side") so that I see the depth.\n`
+      : `Use view3d when the thing itself has depth, and view2d for graphs, circuit diagrams and flat drawings.\n`) +
+    `THE PICTURE MUST DO WHAT THE WORDS SAY. If a step says that an arrow turns, that a box stretches or that a point moves, then draw: (p) => ... in that same step must move exactly that thing. A plain value never moves: write vector(() => [1 + k, 0]), not vector([1 + k, 0]). When a matrix moves space, let it take everything along: space(A, { amount: () => k, carry: [i, j, box] }). Name a colour only if the thing on the screen has it.\n` +
     SHORT
   );
 }

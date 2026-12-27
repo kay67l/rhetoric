@@ -8,7 +8,7 @@ const grid = space(A, { color: "grey", opacity: 0.4, size: 5 });
 const box = parallelogram(() => [3, 6 * r], [1, 2], { color: "yellow" });
 const i = vector(() => [3, 6 * r], { color: "green", label: () => `$(3, ${fmt(6 * r)})$` });
 const j = vector([1, 2], { color: "red", label: "$(1, 2)$" });
-const area = write(() => `area $= ${fmt(Math.abs(det(A())))}$`, { at: "bottom right", color: "yellow", size: 1.2 });
+const area = write(() => `area $= ${fmt(round(100 * abs(det(A()))) / 100)}$`, { at: "bottom right", color: "yellow", size: 1.2 });
 
 steps([
   { say: "This is where we were: area 6.", show: [grid, box, i, j, area] },

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import katex from "katex";
+import { oneBackslash } from "./strings";
 
 /** The window a simulation plays in: the camera, the clock, labels and colours. */
 
@@ -56,6 +57,7 @@ export const S = {
   dirty: true,
   setup: false, // the script is being read, nothing is drawn yet
   px: [0.01, 0.01] as [number, number], // size of one screen pixel, in units
+  see: [-5, 5, -4, 4] as [number, number, number, number], // what the flat view shows: left, right, bottom, top
   colours: 0,
   warnings: new Set<string>(),
 };
@@ -69,7 +71,7 @@ export const time = () => {
 
 export function colour(c: unknown, fallback = "blue"): string {
   const v = typeof c === "function" ? (c as () => unknown)() : c;
-  const s = String(v ?? fallback).trim().toLowerCase();
+  const s = String(v ?? fallback).trim().toLowerCase().replace(/^(light|dark|deep|pale|bright)[\s_-]*(?=(blue|yellow|green|red|purple|orange|teal|cyan|pink|gr[ae]y|brown)$)/, (_, how: string) => (/light|dark/.test(how) ? how : ""));
   if (s === "white" || s === "black" || s === "ink") return S.look.ink;
   if (s === "gray") return (S.look.dark ? DARK : LIGHT).grey;
   const own = (S.look.dark ? DARK : LIGHT)[s];
@@ -111,16 +113,24 @@ const made = new Map<string, string>();
 /** \\color{blue} in a formula means the blue of the drawing, so that a symbol can match its arrow. */
 const inked = (tex: string) => tex.replace(/\\(text)?color\s*\{\s*([a-z]+)\s*\}/gi, (all, text, name: string) => ((S.look.dark ? DARK : LIGHT)[name.toLowerCase()] ? `\\${text ?? ""}color{${colour(name)}}` : all));
 export const forgetWords = () => made.clear();
+/** Maths that came without dollars, or in the other brackets LaTeX has for it. */
+const dollars = (s: string) => {
+  if (!s.includes("\\")) return s;
+  const t = s.replace(/\\\[([\s\S]+?)\\\]/g, (_, m: string) => `$$${m}$$`).replace(/\\\(([\s\S]+?)\\\)/g, (_, m: string) => `$${m}$`);
+  if (t.includes("$") || !/\\[A-Za-z]{2,}/.test(t)) return t;
+  // a label that is nothing but a formula
+  return /\s[A-Za-z]{3,}\s+[a-z]{2,}/.test(t.replace(/\\[A-Za-z]+(\{[^}]*\})?/g, "")) ? t : `$${t}$`;
+};
 /** Text with **bold** and $maths$, as HTML. */
 export function rich(raw: unknown): string {
-  const s = String(raw ?? "");
+  const s = dollars(String(raw ?? ""));
   const old = made.get(s);
   if (old !== undefined) return old;
   // maths is taken out first, so that bold words may hold some
   const maths: string[] = [];
   const html = esc(
     s.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (_, big, small) => {
-      maths.push(katex.renderToString(inked(big ?? small), { displayMode: big !== undefined, throwOnError: false, output: "html", strict: false }));
+      maths.push(katex.renderToString(inked(oneBackslash(big ?? small)), { displayMode: big !== undefined, throwOnError: false, output: "html", strict: false }));
       return `\u0001${maths.length - 1}\u0001`;
     }),
   )
@@ -133,70 +143,177 @@ export function rich(raw: unknown): string {
   return html;
 }
 
-/** How far the title reaches from the top left corner. */
+/** How far the title reaches from the top left corner, and where words are written on the picture. */
 let titleBox = [0, 0];
+let written: Rect[] = [];
 let looked = 0;
+export const remeasure = () => void (looked = 0);
 function measureTitle() {
   if (looked++ % 20) return;
-  const l = [...document.querySelectorAll<HTMLElement>("#words > :not([hidden])")];
+  const l = [...document.querySelectorAll<HTMLElement>("#words > :not([hidden])")].filter((e) => e.offsetHeight);
   titleBox = l.length ? [Math.max(...l.map((e) => e.offsetLeft + e.offsetWidth)) + 22, l[l.length - 1].offsetTop + l[l.length - 1].offsetHeight + 14] : [0, 0];
+  const o = ui.over.getBoundingClientRect();
+  written = [];
+  for (const z of ui.over.querySelectorAll<HTMLElement>(".zone")) {
+    // what is written at the top goes below the title when it would run into it
+    if (z.id.startsWith("at-top")) {
+      z.style.marginTop = "";
+      const kids = [...z.children].filter((e) => (e as HTMLElement).offsetHeight).map((e) => e.getBoundingClientRect().left - o.left);
+      if (kids.length && Math.min(...kids) < titleBox[0]) z.style.marginTop = `${titleBox[1] - 14}px`;
+    }
+    for (const e of z.children) {
+      const r = e.getBoundingClientRect();
+      if (r.width) written.push([r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]);
+    }
+  }
 }
+
+type Rect = [number, number, number, number]; // left, top, right, bottom
+/** The axes, as lines that words should not stand on. */
+let walls: [P3, P3][] = [];
+let room = [1, 1];
+/** Where a point is on the screen; null behind the camera. */
+export function screen(p: THREE.Vector3): [number, number] | null {
+  const v = p.clone().project(camera);
+  return v.z > 1 || !Number.isFinite(v.x + v.y) ? null : [((v.x + 1) / 2) * room[0], ((1 - v.y) / 2) * room[1]];
+}
+const both = (a: Rect, b: Rect) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+/** How much of a line runs through a box: 0 when it passes beside it. */
+function through(r: Rect, x0: number, y0: number, x1: number, y1: number) {
+  let [a, b] = [0, 1];
+  for (const [p, q] of [[x0 - x1, x0 - r[0]], [x1 - x0, r[2] - x0], [y0 - y1, y0 - r[1]], [y1 - y0, r[3] - y0]]) {
+    if (!p) {
+      if (q < 0) return 0;
+    } else if (p < 0) a = Math.max(a, q / p);
+    else b = Math.min(b, q / p);
+  }
+  return b > a ? (b - a) * Math.hypot(x1 - x0, y1 - y0) : 0;
+}
+const bright = (c: string) => {
+  const k = new THREE.Color(c);
+  return 0.3 * k.r ** 0.45 + 0.59 * k.g ** 0.45 + 0.11 * k.b ** 0.45;
+};
 
 export class Label {
   el = document.createElement("div");
   shown = "";
   off = false;
   wide = [0, 0];
+  /** Which of the free places beside its point it has taken, and where it is on its way there. */
+  way = -1;
+  shift: [number, number] | null = null;
   constructor(
     public text: Live<unknown>,
     public at: () => P3 | null,
-    public opts: { color?: unknown; cls?: string; dx?: number; dy?: number; owner?: Thing; from?: () => P3 } = {},
+    public opts: {
+      color?: unknown;
+      cls?: string;
+      dx?: number;
+      dy?: number;
+      owner?: Thing;
+      /** What it points away from: the tail of an arrow, the middle of a circle. */
+      from?: () => P3;
+      /** It looks for a free place itself: beyond a tip, above a point, or on the middle of something. */
+      free?: "tip" | "above" | "middle";
+      /** The piece of a line it belongs to. */
+      along?: () => [P3, P3] | null;
+      /** Half the size of what it belongs to, on the screen. */
+      body?: () => [number, number];
+      /** The colour it stands on when it is inside. */
+      on?: () => string | null;
+      /** A number left of the axis, or right of it where there is no room. */
+      beside?: boolean;
+    } = {},
   ) {
     this.el.className = `lab ${opts.cls ?? ""}`;
     ui.over.append(this.el);
     S.labels.push(this);
   }
-  place(w: number, h: number) {
+  /** Its point on the screen; null when there is nothing to show. */
+  look(): [number, number] | null {
     const owner = this.opts.owner;
     const p = this.off || (owner && !owner.seen) ? null : this.at();
     const text = p ? String(typeof this.text === "function" ? (this.text as () => unknown)() : (this.text ?? "")) : "";
-    if (!p || !text || !good(p)) {
+    const s = p && text && good(p) ? screen(vec(p)) : null;
+    if (!s || s[0] < -0.1 * room[0] || s[1] < -0.1 * room[1] || s[0] > 1.1 * room[0] || s[1] > 1.1 * room[1]) {
       this.el.style.display = "none";
-      return;
+      this.shift = null;
+      return null;
     }
+    this.el.style.display = "";
     if (text !== this.shown) {
       this.shown = text;
       this.el.innerHTML = rich(text);
-      this.el.style.display = "";
       this.wide = [this.el.offsetWidth, this.el.offsetHeight];
-    }
-    const v = vec(p).project(camera);
-    if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) {
-      this.el.style.display = "none";
-      return;
-    }
-    this.el.style.display = "";
+    } else if (!this.wide[0]) this.wide = [this.el.offsetWidth, this.el.offsetHeight];
     if (this.opts.color !== undefined) this.el.style.color = colour(this.opts.color);
     if (owner) this.el.style.opacity = owner.grown < 1 ? String(Math.max(0, owner.grown * 1.5 - 0.5)) : "";
-    let x = ((v.x + 1) / 2) * w + (this.opts.dx ?? 0);
-    let y = ((1 - v.y) / 2) * h + (this.opts.dy ?? 0);
-    if (this.opts.from) {
-      // words beside a part or a tip: keep them clear of it, whichever way they stick out
-      const o = vec(this.opts.from()).project(camera);
-      const [dx, dy] = [(v.x - o.x) * w, (o.y - v.y) * h];
+    return s;
+  }
+  /** Put its middle there, and say what it covers. */
+  put(x: number, y: number): Rect {
+    const [w, h] = [this.wide[0] / 2, this.wide[1] / 2];
+    if (this.opts.cls !== "tick") {
+      x = Math.min(room[0] - w - 4, Math.max(w + 4, x));
+      y = Math.min(room[1] - h - 2, Math.max(h + 2, y));
+      // the title comes first
+      if (x - w < titleBox[0] && y - h < titleBox[1]) y = titleBox[1] + h + 2;
+    }
+    this.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    return [x - w, y - h, x + w, y + h];
+  }
+  /** Where it always stands: axis names, parts of a circuit. */
+  fixed(x: number, y: number): Rect {
+    x += this.opts.dx ?? 0;
+    y += this.opts.dy ?? 0;
+    const o = this.opts.from ? screen(vec(this.opts.from())) : null;
+    if (o) {
+      // beside a part: clear of it, whichever way it sticks out
+      const [dx, dy] = [x - o[0], y - o[1]];
       const l = Math.hypot(dx, dy);
       if (l > 1) (x += (dx / l) * (this.wide[0] / 2)), (y += (dy / l) * (this.wide[1] / 2));
     }
-    if (this.opts.cls !== "tick") {
-      x = Math.min(w - this.wide[0] / 2 - 4, Math.max(this.wide[0] / 2 + 4, x));
-      y = Math.min(h - this.wide[1] / 2 - 2, Math.max(this.wide[1] / 2 + 2, y));
+    return this.put(x, y);
+  }
+  /** The places it could take, the best one first. */
+  places(x: number, y: number): { d: [number, number]; cost: number; in?: boolean }[] {
+    const [w, h] = [this.wide[0] / 2, this.wide[1] / 2];
+    const [bx, by] = this.opts.body?.() ?? [0, 0];
+    const how = this.opts.free!;
+    const gap = how === "tip" ? 5 : by ? 3 : 7;
+    /** As near as it gets in this direction without covering its own point. */
+    const beside = (a: number): [number, number] => {
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const t = Math.min(Math.abs(c) > 1e-6 ? (w + bx + gap) / Math.abs(c) : Infinity, Math.abs(s) > 1e-6 ? (h + by + gap) / Math.abs(s) : Infinity);
+      return [t * c, t * s];
+    };
+    const out: { d: [number, number]; cost: number; in?: boolean }[] = [];
+    let main = -Math.PI / 2;
+    const middle: [number, number] = [this.opts.dx ?? 0, this.opts.dy ?? 0];
+    if (how === "middle" && (!by || (w <= bx * 0.95 && h <= by * 0.95))) {
+      out.push({ d: middle, cost: 0, in: by > 0 });
+      if (by) return out;
+      for (const [i, a] of [[0, -1], [0, 1], [1, 0], [-1, 0]].entries()) out.push({ d: [middle[0] + a[0] * (w + 8), middle[1] + a[1] * (h + 8)], cost: 1.2 + 0.1 * i });
+      return out;
     }
-    // the title comes first
-    if (x - this.wide[0] / 2 < titleBox[0] && y - this.wide[1] / 2 < titleBox[1]) {
-      if (this.opts.cls === "tick") return void (this.el.style.display = "none");
-      y = titleBox[1] + this.wide[1] / 2 + 2;
+    if (how === "tip" && this.opts.from) {
+      const o = screen(vec(this.opts.from()));
+      if (o && Math.hypot(x - o[0], y - o[1]) > 1) main = Math.atan2(y - o[1], x - o[0]);
     }
-    this.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    const line = this.opts.along?.();
+    if (line) {
+      const [p, q] = [screen(vec(line[0])), screen(vec(line[1]))];
+      if (p && q && Math.hypot(q[0] - p[0], q[1] - p[1]) > 1e-6) {
+        // off to one side of the line: the upper one, or the right one
+        const a = Math.atan2(q[1] - p[1], q[0] - p[0]) + Math.PI / 2;
+        main = Math.sin(a) > 0.05 || (Math.abs(Math.sin(a)) <= 0.05 && Math.cos(a) < 0) ? a + Math.PI : a;
+        out.push({ d: beside(main), cost: 0 }, { d: beside(main + Math.PI), cost: 0.15 });
+      }
+    }
+    for (const [i, a] of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, Math.PI].entries()) out.push({ d: beside(main + a), cost: (line ? 0.3 : 0) + 0.14 * i });
+    // further off, when everything near is taken
+    for (const x of [1, -1]) for (const y of [0, 1]) out.push({ d: [x * (w + bx + 13), y * (h + by + 6)], cost: 1 + 0.1 * y });
+    return out;
   }
   remove() {
     this.el.remove();
@@ -204,9 +321,134 @@ export class Label {
   }
 }
 
+/** Every label at a place where it can be read: not on another one, not on an arrow, not on an axis. */
+function arrange(w: number, h: number) {
+  room = [w, h];
+  measureTitle();
+  const taken: Rect[] = [...written];
+  const ticks: [Label, number, number][] = [];
+  const free: [Label, number, number][] = [];
+  for (const l of S.labels) {
+    const p = l.look();
+    if (!p) continue;
+    if (l.opts.cls === "tick") ticks.push([l, ...p]);
+    else if (l.opts.free) free.push([l, ...p]);
+    else {
+      const r = l.fixed(...p);
+      taken.push(l.opts.cls === "axis" ? [r[0] - 5, r[1], r[2] + 5, r[3]] : r);
+    }
+  }
+  if (free.length) {
+    const lines: { of: Thing | null; heavy: number; p: [number, number, number, number][] }[] = [];
+    const add = (of: Thing | null, heavy: number, all: number[]) => {
+      const p: [number, number, number, number][] = [];
+      for (let i = 0; i + 5 < all.length; i += 6) {
+        const [a, b] = [screen(new THREE.Vector3(all[i], all[i + 1], all[i + 2])), screen(new THREE.Vector3(all[i + 3], all[i + 4], all[i + 5]))];
+        if (a && b) p.push([...a, ...b]);
+      }
+      if (p.length) lines.push({ of, heavy, p });
+    };
+    for (const t of S.things) if (t.seen) add(t, t.kind === "arrow" ? 1.6 : 1, (t as Thing & { strokes?: () => number[] }).strokes?.() ?? []);
+    // dots and small balls should not be covered either
+    const dots = S.things.flatMap((t) => {
+      const b = t.seen ? (t as Thing & { reach?: () => [number, number] }).reach?.() : undefined;
+      const p = b && b[0] > 2 && b[0] < 40 ? screen(vec(t.seenAt(t.value))) : null;
+      return b && p ? [{ t, r: [p[0] - b[0], p[1] - b[1], p[0] + b[0], p[1] + b[1]] as Rect }] : [];
+    });
+    if (S.axes) for (const [a, b] of walls) add(null, 0.6, [...a, ...b]);
+    for (const [l, x, y] of free) {
+      const [hw, hh] = [l.wide[0] / 2, l.wide[1] / 2];
+      const all = l.places(x, y);
+      let best = 0;
+      let least = Infinity;
+      all.forEach((c, i) => {
+        const [px, py] = [x + c.d[0], y + c.d[1]];
+        const r: Rect = [px - hw + 1, py - hh + 3, px + hw - 1, py + hh - 3];
+        let cost = c.cost - (i === l.way ? 0.35 : 0);
+        const size = Math.max(1, (r[2] - r[0]) * (r[3] - r[1]));
+        for (const t of taken) {
+          const k = both(r, t);
+          if (k > 0) cost += 2 + (4 * k) / size;
+        }
+        for (const d of dots) if (d.t !== l.opts.owner && both(r, d.r) > 4) cost += 1.3;
+        const out = Math.max(0, 2 - r[0]) + Math.max(0, r[2] - w + 2) + Math.max(0, 1 - r[1]) + Math.max(0, r[3] - h + 1);
+        if (out > 0) cost += 1.5 + out / 12;
+        if (r[0] < titleBox[0] && r[1] < titleBox[1]) cost += 4;
+        if (l.opts.free !== "middle") for (const s of lines) {
+          const long = s.p.reduce((k, q) => k + through(r, ...q), 0);
+          if (long > 2) cost += s.heavy * (0.5 + Math.min(1, long / (2 * hh)) * 0.5);
+        }
+        if (cost < least) [best, least] = [i, cost];
+      });
+      const go = all[best];
+      const near = l.shift && l.way >= 0;
+      l.way = best;
+      // it slides over to its new place
+      l.shift = near ? [l.shift![0] + (go.d[0] - l.shift![0]) * 0.22, l.shift![1] + (go.d[1] - l.shift![1]) * 0.22] : go.d;
+      if (Math.hypot(go.d[0] - l.shift[0], go.d[1] - l.shift[1]) < 0.4) l.shift = go.d;
+      else S.dirty = true;
+      const on = go.in ? l.opts.on?.() : null;
+      l.el.classList.toggle("in", !!on);
+      if (on) l.el.style.color = bright(on) > 0.62 ? "#10131a" : "#ffffff";
+      taken.push(l.put(x + l.shift[0], y + l.shift[1]));
+    }
+  }
+  if (ticks.length && S.flat) for (const t of S.things) {
+    // numbers under a ball would shine through it
+    const b = t.seen ? (t as Thing & { reach?: () => [number, number] }).reach?.() : undefined;
+    const p = b && b[0] > 5 ? screen(vec(t.seenAt(t.value))) : null;
+    if (b && p) taken.push([p[0] - b[0], p[1] - b[1], p[0] + b[0], p[1] + b[1]]);
+  }
+  if (!S.flat) {
+    // in space, what stands behind a solid thing is not seen through it
+    const eye = persp.position;
+    const solid = S.things.flatMap((t) => {
+      const b = t.seen && num((t as Thing & { o?: { opacity?: Live<number> } }).o?.opacity, 1) > 0.6 ? (t as Thing & { reach?: () => [number, number] }).reach?.() : undefined;
+      const p = b && b[0] > 9 ? screen(vec(t.seenAt(t.value))) : null;
+      return b && p ? [{ far: eye.distanceTo(vec(t.seenAt(t.value))), r: [p[0] - b[0], p[1] - b[1], p[0] + b[0], p[1] + b[1]] as Rect }] : [];
+    });
+    // surfaces: is there a point of one before it?
+    const m = new THREE.Matrix4().multiplyMatrices(persp.projectionMatrix, persp.matrixWorldInverse).elements;
+    const sheets = S.things.flatMap((t) => {
+      const s = t as Thing & { now?: P3[]; o?: { opacity?: Live<number> } };
+      return t.seen && t.kind === "sheet" && s.now && s.now.length > 100 && num(s.o?.opacity, 1) > 0.5 ? [s.now] : [];
+    });
+    const hidden = (q: P3, p: [number, number]) => {
+      const depth = m[3] * q[0] + m[7] * q[1] + m[11] * q[2] + m[15] - 0.06 * S.size;
+      return sheets.some((l) => l.some((a) => {
+        const k = m[3] * a[0] + m[7] * a[1] + m[11] * a[2] + m[15];
+        return k > 0 && k < depth && Math.abs((((m[0] * a[0] + m[4] * a[1] + m[8] * a[2] + m[12]) / k + 1) / 2) * w - p[0]) < 9 && Math.abs(((1 - (m[1] * a[0] + m[5] * a[1] + m[9] * a[2] + m[13]) / k) / 2) * h - p[1]) < 9;
+      }));
+    };
+    if (solid.length || sheets.length) for (const l of frameLabels) {
+      if (l.el.style.display === "none") continue;
+      const [q, p] = [l.at()!, screen(vec(l.at()!))!];
+      if (solid.some((s) => s.far < eye.distanceTo(vec(q)) && p[0] > s.r[0] && p[0] < s.r[2] && p[1] > s.r[1] && p[1] < s.r[3]) || hidden(q, p)) l.el.style.display = "none";
+    }
+  }
+  for (const [l, x, y] of ticks) {
+    if (l.el.style.display === "none") continue;
+    let px = x + (l.opts.dx ?? 0);
+    const py = y + (l.opts.dy ?? 0);
+    if (l.opts.beside) px = x - l.wide[0] / 2 - 6 < 1 + l.wide[0] / 2 ? x + l.wide[0] / 2 + 6 : x - l.wide[0] / 2 - 6;
+    const r: Rect = [px - l.wide[0] / 2, py - l.wide[1] / 2 + 2, px + l.wide[0] / 2, py + l.wide[1] / 2 - 2];
+    if (r[0] < -1 || r[2] > w + 1 || r[3] > h || (r[0] < titleBox[0] && r[1] < titleBox[1]) || taken.some((t) => both(r, t) > 0)) l.el.style.display = "none";
+    else l.put(px, py);
+  }
+}
+
 // ---------- things in the scene ----------
+/** A matrix that moves space, and what stands in it. */
+export interface Carrier {
+  at(p: P3): P3;
+  /** Where a point that is seen here came from; null when the matrix squashes space flat. */
+  back(p: P3): P3 | null;
+}
+
 export abstract class Thing {
   root = new THREE.Group();
+  kind = ""; // what people call it: arrow, circle, grid …
+  carrier: Carrier | null = null;
   off = false;
   waiting = false; // comes in at a later step
   grow = 1; // how much of it has been drawn, while it comes in or goes out
@@ -236,6 +478,18 @@ export abstract class Thing {
   }
   /** For things that are not in the scene itself. */
   away() {}
+  /** Where all of it is on the picture now, to find out whether it moves. */
+  mark(): number[] {
+    return this.value;
+  }
+  /** What else can change about it: its colour, its words. */
+  skin(): string {
+    return "";
+  }
+  /** Where a point of it is seen. */
+  seenAt(p: P3): P3 {
+    return this.carrier ? this.carrier.at(p) : p;
+  }
   abstract draw(): void;
   hide() {
     this.off = true;
@@ -340,6 +594,7 @@ function clearFrame() {
   frameParts = [];
   frameLabels.forEach((l) => l.remove());
   frameLabels = [];
+  walls = [];
 }
 
 const segs = (pts: number[], c: THREE.Color, opacity = 1) => {
@@ -358,16 +613,20 @@ function frame2d() {
   const w = ui.view.clientWidth || 1;
   const h = ui.view.clientHeight || 1;
   const { x, y, equal } = S.box;
-  let hw = ((x[1] - x[0]) / 2) * 1.04;
-  let hh = ((y[1] - y[0]) / 2) * 1.04;
-  if (equal) {
-    if (hw / hh < w / h) hh = Math.max(hh, hw * (h / w)), (hw = hh * (w / h));
-    else hh = hw * (h / w);
-  }
-  hw /= flatView.zoom;
-  hh /= flatView.zoom;
-  const cx = (x[0] + x[1]) / 2 + flatView.cx;
-  const cy = (y[0] + y[1]) / 2 + flatView.cy;
+  const plain = S.bare && !S.axesSet;
+  // room at the edges, in pixels: the numbers beside an axis at the edge need more
+  const small = Math.min(1, w / 520, h / 300);
+  const edge = (r: [number, number]) => S.axes && !plain && r[0] > -0.03 * (r[1] - r[0]) && r[0] < 0.03 * (r[1] - r[0]);
+  const parts = S.bare && w < 640 ? 34 : 0; // the names beside the parts of a circuit
+  const [pl, pr, pb, pt2] = [edge(x) ? 44 : 13 * small + parts, 15 * small + parts, edge(y) ? 27 : 11 * small, 13 * small];
+  let ux = (x[1] - x[0]) / Math.max(20, w - pl - pr);
+  let uy = (y[1] - y[0]) / Math.max(20, h - pb - pt2);
+  if (equal) ux = uy = Math.max(ux, uy);
+  ux /= flatView.zoom;
+  uy /= flatView.zoom;
+  const [hw, hh] = [(ux * w) / 2, (uy * h) / 2];
+  const cx = (x[0] + x[1]) / 2 + flatView.cx + ((pr - pl) / 2) * ux;
+  const cy = (y[0] + y[1]) / 2 + flatView.cy + ((pt2 - pb) / 2) * uy;
   ortho.left = -hw;
   ortho.right = hw;
   ortho.top = hh;
@@ -375,11 +634,11 @@ function frame2d() {
   ortho.position.set(cx, cy, 100);
   ortho.lookAt(cx, cy, 0);
   ortho.updateProjectionMatrix();
-  S.px = [(2 * hw) / w, (2 * hh) / h];
+  S.px = [ux, uy];
   const sx = nice((2 * hw) / Math.max(4, w / 90));
   const sy = equal ? sx : nice((2 * hh) / Math.max(3, h / 70));
   const [l, r, b, t] = [cx - hw, cx + hw, cy - hh, cy + hh];
-  const plain = S.bare && !S.axesSet;
+  S.see = [l, r, b, t];
   if (S.grid && !plain) {
     const p: number[] = [];
     for (let k = Math.ceil(l / sx); k * sx <= r; k++) p.push(k * sx, b, -50, k * sx, t, -50);
@@ -389,9 +648,10 @@ function frame2d() {
   if (S.axes && !plain) {
     segs([l, 0, -40, r, 0, -40, 0, b, -40, 0, t, -40], dim(S.look.dark ? 0.3 : 0.55));
     const ax = Math.min(Math.max(0, b + 14 * S.px[1]), t - 14 * S.px[1]);
-    const ay = Math.min(Math.max(0, l + 22 * S.px[0]), r - 22 * S.px[0]);
+    const ay = Math.min(Math.max(0, l + 6 * S.px[0]), r - 6 * S.px[0]);
+    walls = [[[l, 0, 0], [r, 0, 0]], [[0, b, 0], [0, t, 0]]];
     for (let k = Math.ceil(l / sx); k * sx <= r; k++) if (k) frameLabels.push(new Label(tidy(k * sx), () => [k * sx, ax, 0], { cls: "tick", dy: ax > 0 && ax > b + 15 * S.px[1] ? -10 : 11 }));
-    for (let k = Math.ceil(b / sy); k * sy <= t; k++) if (k) frameLabels.push(new Label(tidy(k * sy), () => [ay, k * sy, 0], { cls: "tick", dx: -14 }));
+    for (let k = Math.ceil(b / sy); k * sy <= t; k++) if (k) frameLabels.push(new Label(tidy(k * sy), () => [ay, k * sy, 0], { cls: "tick", beside: true }));
     if (S.names[0]) frameLabels.push(new Label(maths(S.names[0]), () => [r, ax, 0], { cls: "axis", dx: -14, dy: -14 }));
     if (S.names[1]) frameLabels.push(new Label(maths(S.names[1]), () => [ay, t, 0], { cls: "axis", dx: 16, dy: 14 }));
   }
@@ -417,6 +677,7 @@ function frame3d() {
     const dirs: P3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     dirs.forEach((d, i) => {
       const from = i === 2 ? Math.min(0, S.target[2] - s) * 0 : -e;
+      walls.push([[d[0] * from, d[1] * from, d[2] * from], [d[0] * e, d[1] * e, d[2] * e]]);
       const line = segs([d[0] * from, d[1] * from, d[2] * from, d[0] * e, d[1] * e, d[2] * e], new THREE.Color(c[i]).lerp(new THREE.Color(S.look.bg), 0.25));
       const head = new THREE.Mesh(new THREE.ConeGeometry(0.02 * s, 0.07 * s, 14), new THREE.MeshBasicMaterial({ color: (line.material as THREE.LineBasicMaterial).color }));
       head.position.set(d[0] * e, d[1] * e, d[2] * e);
@@ -471,6 +732,10 @@ function sunlight() {
 }
 
 const LOOK_FROM: Record<string, P3> = { start: [0.62, -1.0, 0.62], top: [0, -0.0001, 1], front: [0, -1, 0.0001], side: [1, 0, 0.0001] };
+/** Looking straight at one side: the picture must not turn away from it. */
+let square = false;
+/** A camera inside the drawing, or so far off that it is a speck, was meant as a direction. */
+const sane = (at: THREE.Vector3) => (at.length() < 1e-9 ? vec(LOOK_FROM.start).normalize().multiplyScalar(3.55 * S.size) : at.setLength(Math.min(5.6 * S.size, Math.max(2.5 * S.size, at.length()))));
 export function resetCamera(where = "start") {
   if (S.flat) {
     Object.assign(flatView, { cx: 0, cy: 0, zoom: 1 });
@@ -484,7 +749,8 @@ export function resetCamera(where = "start") {
   orbit.target.set(...S.target);
   orbit.minDistance = s * 0.2;
   orbit.maxDistance = s * 20;
-  const dir = where === "start" && S.from ? vec(S.from).sub(orbit.target) : vec(LOOK_FROM[where]).normalize().multiplyScalar(3.55 * s);
+  const dir = where === "start" && S.from ? sane(vec(S.from).sub(orbit.target)) : vec(LOOK_FROM[where]).normalize().multiplyScalar(3.55 * s);
+  square = where !== "start";
   persp.position.copy(orbit.target).add(dir);
   persp.updateProjectionMatrix();
   orbit.update();
@@ -502,8 +768,7 @@ export function draw() {
   renderer.render(S.scene, camera);
   const w = ui.view.clientWidth;
   const h = ui.view.clientHeight;
-  measureTitle();
-  for (const l of S.labels) l.place(w, h);
+  arrange(w, h);
 }
 
 // ---------- moving the camera ----------
@@ -537,7 +802,7 @@ function eyeFor(shot: Shot): Eye {
     return { at: new THREE.Vector3(zoom, 0, 0), to: c ? new THREE.Vector3(c[0] - (x[0] + x[1]) / 2, c[1] - (y[0] + y[1]) / 2, 0) : new THREE.Vector3() };
   }
   const to = vec(c ?? S.target);
-  const at = Array.isArray(shot.camera) ? vec(pt(shot.camera, "camera")).sub(to) : S.from ? vec(S.from).sub(vec(S.target)) : vec(LOOK_FROM.start).normalize().multiplyScalar(3.55 * S.size);
+  const at = Array.isArray(shot.camera) ? sane(vec(pt(shot.camera, "camera")).sub(to)) : S.from ? sane(vec(S.from).sub(vec(S.target))) : vec(LOOK_FROM.start).normalize().multiplyScalar(3.55 * S.size);
   if (typeof shot.camera === "string" && LOOK_FROM[shot.camera]) at.copy(vec(LOOK_FROM[shot.camera]).normalize().multiplyScalar(3.55 * S.size));
   return { at: at.divideScalar(zoom), to };
 }
@@ -545,11 +810,21 @@ let trip: { from: Eye; to: Eye; p: number; secs: number } | null = null;
 /** Go to a place, slowly, or at once when secs is 0. */
 export function travel(shot: Shot, secs: number) {
   const to = eyeFor(shot);
+  square = typeof shot.camera === "string" && shot.camera !== "start";
   trip = secs > 0 ? { from: eye(), to, p: 0, secs } : null;
   if (!trip) look(to);
 }
 export const travelling = () => !!trip;
-export const stayHere = () => void (trip = null);
+let grabbed = false;
+export const stayHere = () => void ((trip = null), (grabbed = true));
+/** In space, a film turns very slowly round what it shows: that is how the eye sees the depth. */
+export function drift(real: number) {
+  if (S.flat || trip || grabbed || square) return;
+  const at = persp.position.clone().sub(orbit.target);
+  persp.position.copy(orbit.target).add(at.applyAxisAngle(new THREE.Vector3(0, 0, 1), 0.045 * real));
+  orbit.update();
+  S.dirty = true;
+}
 export function travelOn(real: number) {
   if (!trip) return;
   trip.p = Math.min(1, trip.p + real / trip.secs);
@@ -574,7 +849,7 @@ export function reach(): number {
 export interface Handle {
   at: () => P3;
   move: (p: P3) => void;
-  snap: () => number;
+  snap: () => number | [number, number, number];
   thing: Thing;
 }
 export const handles: Handle[] = [];
@@ -632,7 +907,8 @@ function installPointer() {
       const hit = aim(e).intersectPlane(held.plane, new THREE.Vector3());
       if (!hit) return;
       const step = e.altKey ? 0 : held.h.snap();
-      const p = hit.add(held.off).toArray().map((n) => (step ? Math.round(n / step) * step : n)) as P3;
+      const grid = (i: number) => (typeof step === "number" ? step : step[i]);
+      const p = hit.add(held.off).toArray().map((n, i) => (grid(i) ? Math.round(n / grid(i)) * grid(i) : n)) as P3;
       held.h.move(p.map((n) => +n.toFixed(6)) as P3);
       S.dirty = true;
     } else if (pan) {
@@ -673,6 +949,9 @@ export function wipe() {
   S.scene.clear();
   handles.length = 0;
   trip = null;
+  grabbed = square = false;
+  walls = [];
+  looked = 0;
   S.ticks = [];
   S.every = [];
   Object.assign(S, { size: 5, flat: false, viewSet: false, sizeSet: false, axes: true, axesSet: false, bare: false, grid: true, names: ["x", "y", "z"], target: [0, 0, 0], from: null, t: 0, slow: 1, alive: false, colours: 0, dirty: true });

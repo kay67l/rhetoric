@@ -14,6 +14,7 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.45 "Inter", system
 .lab.big { font-size: 22px; }
 .lab.tick { font-size: 10.5px; font-weight: 400; color: var(--soft); font-variant-numeric: tabular-nums; }
 .lab.axis { font-size: 15px; }
+.lab.in { text-shadow: none; }
 .lab.part { font-size: 12.5px; font-weight: 550; color: var(--ink); }
 .lab.pole { font-size: 17px; font-weight: 700; color: var(--ink); }
 .lab.sign { font-size: 15px; font-weight: 700; color: var(--ink); text-shadow: none; }
@@ -99,7 +100,7 @@ button:disabled { opacity: .35; cursor: default; }
 .film #steps.asking .next, .film #steps.asking .auto { display: none; }
 .film:not(.open) #bar { display: none; }
 .film #steps[hidden] ~ #bar { display: flex; }
-.film:not(.open) #side { position: absolute; right: 0; bottom: 92px; width: 236px; border: 0; background: none; padding: 12px 18px; pointer-events: none; overflow: visible; gap: 8px; }
+.film:not(.open) #side { position: absolute; right: 0; bottom: 92px; width: 268px; border: 0; background: none; padding: 12px 18px; pointer-events: none; overflow: visible; gap: 8px; }
 .film:not(.open) #numbers { border: 0; padding: 0; }
 .film:not(.open) #side .ctl { text-shadow: 0 0 4px var(--bg), 0 0 6px var(--bg); }
 @media (max-width: 620px) {
@@ -109,8 +110,11 @@ button:disabled { opacity: .35; cursor: default; }
   .written { zoom: .85; }
   body { grid-template: minmax(44vh, 1fr) auto minmax(0, auto) auto / minmax(0, 1fr); grid-template-areas: "view" "steps" "side" "bar"; }
   #steps { padding: 8px 12px; min-height: 0; gap: 9px; }
-  #steps .say { font-size: 14px; line-height: 1.42; max-height: 17vh; }
+  #steps .say { font-size: 14px; line-height: 1.42; max-height: 22vh; }
+  #view { container: view / size; }
   #side { width: auto; border-left: 0; border-top: 1px solid var(--line); max-height: 32vh; padding: 10px 13px; display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); align-items: start; gap: 12px 18px; }
   #numbers { border: 0; padding: 0; }
   #bar .slow { display: none; }
 }
+/* no room for it beside the picture */
+@container view (max-height: 320px) { #words p { display: none; } }

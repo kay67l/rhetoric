@@ -1440,6 +1440,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 /* Simulations: the live window beside the agent */
 .stage-tabs button { padding: 4px 9px; font-size: 12.5px; }
 .agent-board .stage-tabs { flex: none; }
+.sim-stage .stage-tabs button { color: var(--text); }
 .sim-stage { position: relative; background: var(--panel); color: var(--text); min-width: 0; }
 .sim-stage .board-head { border-bottom-color: var(--line); gap: 6px; }
 .sim-stage .board-head .icon-btn { color: var(--text); flex: none; }
@@ -1528,6 +1529,8 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 /* The tutorial of a topic on the path: a page to read, so the rest of the Track steps aside */
 .page-wrap:has(> .tutorial) > :is(.hero, .tabs) { display: none; }
 .page-wrap:has(> .tutorial) { padding-top: 20px; }
+/* Bit keeps quiet while somebody is reading one */
+body:has(.tutorial) .bit-bubble { display: none; }
 .tutorial { container-type: inline-size; width: 100%; max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 20px; }
 .tut-head { display: flex; align-items: center; gap: 10px; min-height: 32px; }
 .tut-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--muted); font-weight: 600; }
@@ -1561,6 +1564,15 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .tut-guess .tut-sim { width: 100%; }
 .tut-sim figcaption { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .tut-sim figcaption span { flex: 1; min-width: 0; }
+.tut-sim figcaption .btn { flex: none; }
+.tut-asked { display: inline-flex; align-items: center; gap: 7px; }
+.tut-asked svg { flex: none; }
+.tut-wrong { display: grid; gap: 9px; padding: 11px 12px 12px; border-top: 1px solid var(--line); background: var(--bg); }
+.tut-wrong .chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; }
+.tut-wrong .chip { border: 1px solid var(--line); cursor: pointer; font: inherit; font-size: 13px; padding: 5px 12px; color: var(--text); background: var(--panel); }
+.tut-wrong .chip:hover { background: var(--select); }
+.tut-wrong form { display: flex; gap: 8px; }
+.tut-wrong input { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 6px 10px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .tut-sim.building { align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; color: var(--muted); font-size: 14.5px; }
 .tut-sim.building.dark { background: #0b0d12; border-color: #262b37; color: #98a1b3; }
 .tut-ready { animation: tut-ready 1.6s ease-in-out 3; }
@@ -1615,7 +1627,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .path-gaps > .linkish { align-self: flex-start; }
 @container (max-width: 720px) { .tut-foot .tut-help { order: 3; flex: 1 0 100%; } }
 @container (max-width: 620px) { .tut-head { flex-wrap: wrap; gap: 6px; } .tut-head > .tut-title { display: none; } .tut-head .teach-with { flex: 0 1 auto; } .tut-sim.none { flex-wrap: wrap; } .tut-sim.none > span { flex: 1 1 160px; } .tut-writing { flex-wrap: wrap; } .tut-writing > span { flex: 1 1 220px; } .tut-writing > .spacer { display: none; } }
-@container (max-width: 460px) { .tut-sim:not(.full) figcaption > span:first-child { display: none; } .tut-sim:not(.full) figcaption { justify-content: flex-end; } }
+@container (max-width: 460px) { .tut-sim:not(.full) .tut-hint { display: none; } .tut-sim:not(.full) figcaption { justify-content: flex-end; flex-wrap: wrap; } .tut-sim:not(.full) figcaption > span { flex: 1 1 100%; } }
 @container (max-width: 600px) { .tut-sim:not(.none, .full) { aspect-ratio: auto; height: 500px; } .prose.tut-prose { font-size: 16px; } .tut-prose h1 { font-size: 25px; } }
 
 /* How tutorials teach: the button on the Path and in a tutorial, and the choice */

@@ -6,7 +6,7 @@ import { decorateCallouts, ownLines, renderMarkdown } from "../markdown";
 import { hush, narrate } from "../narrate";
 import type { Step } from "../path";
 import { READY, readyScript } from "../sim/ready";
-import { SIM_DIR, simPrompt, type SimNews } from "../sims";
+import { SIM_DIR, simPrompt, type SimNews, wrongWords, type Wrong } from "../sims";
 import { FIRST, LIKE_THE_BEST, nameOfStyle } from "../teaching";
 import { beginTutorial, extraAfter, goOnPrompt, isComplete, isLast, pagePrompt, pageRel, partsOf, progressOf, readTutorial, saveAsNote, sceneOf, scenePrompt, saveProgress, setWriting, titleOf, useWriting, type Part, type Progress, type Wish } from "../tutorial";
 import { setViewing } from "../viewing";
@@ -622,6 +622,23 @@ function PageSim({ name, named, live, vaultPath, dark, voice, missing, onEnd, on
     return () => window.removeEventListener("keydown", esc, true);
   }, [full]);
   const failed = news && (news.type === "error" || news.type === "broken");
+  // the agent has been asked to change it: until it saves the file, this one is the old one
+  const [asked, setAsked] = useState(0);
+  const [wrong, setWrong] = useState(false);
+  const [said, setSaid] = useState("");
+  const [flat, setFlat] = useState(true);
+  useEffect(() => setAsked(0), [mine?.saved]);
+  useEffect(() => {
+    if (news?.type === "ready") setFlat(!!news.flat);
+  }, [news]);
+  const fix = (w: Wrong) => {
+    if (!mine) return;
+    onAsk(simPrompt(vaultPath, { topic: wrongWords(w, news, now.current), change: mine }, mine.file));
+    setAsked(Date.now());
+    setWrong(false);
+    setSaid("");
+  };
+  const off = news?.type === "report" && mine ? (news.off ?? []) : [];
   if (!code && live)
     return named ? (
       <div className={`tut-sim building ${dark ? "dark" : ""}`}>
@@ -643,7 +660,27 @@ function PageSim({ name, named, live, vaultPath, dark, voice, missing, onEnd, on
     <figure className={`tut-sim ${full ? "full" : ""}`}>
       <SimFrame code={code.text} name={ready?.title ?? mine?.title ?? "Simulation"} again={code.again} film={dark ? "dark" : "app"} voice={voice} hold={(f) => (send.current = f)} onNews={hear} />
       <figcaption>
-        <span>It is live: stop it, go back, drag things. The sliders come when it is over.</span>
+        {asked ? (
+          <span className="tut-asked">
+            <Loader2 size={13} className="spin" /> Your agent is changing it. The new one starts here when it is saved.
+          </span>
+        ) : off.length ? (
+          <span>
+            In step{off.length > 1 ? "s" : ""} {off.length > 1 ? `${off.slice(0, -1).join(", ")} and ${off[off.length - 1]}` : off[0]} the picture may not do what the words say.
+          </span>
+        ) : (
+          <span className="tut-hint">It is live: stop it, go back, drag things. The sliders come when it is over.</span>
+        )}
+        {!!off.length && !asked && !failed && !live && (
+          <button className="btn small" onClick={() => fix("words")}>
+            <Wand2 size={13} /> Ask the agent to fix it
+          </button>
+        )}
+        {mine && !asked && !failed && !live && (
+          <button className={`btn small ghost ${wrong ? "on" : ""}`} aria-expanded={wrong} onClick={() => setWrong(!wrong)} title="Have your agent change this simulation">
+            Not right?
+          </button>
+        )}
         <button className="btn small ghost" onClick={() => setFull(!full)}>
           {full ? <Minimize2 size={13} /> : <Maximize2 size={13} />} {full ? "Back to the page" : "Larger"}
         </button>
@@ -653,6 +690,32 @@ function PageSim({ name, named, live, vaultPath, dark, voice, missing, onEnd, on
           </button>
         )}
       </figcaption>
+      {wrong && mine && (
+        <div className="tut-wrong">
+          <div className="chips">
+            <button className="chip" onClick={() => fix("words")}>
+              The picture doesn't do what it says
+            </button>
+            <button className="chip" onClick={() => fix(flat ? "space" : "flat")}>
+              Make it {flat ? "3D" : "flat"}
+            </button>
+            <button className="chip" onClick={() => fix("see")}>
+              It is hard to see
+            </button>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (said.trim()) fix({ say: said });
+            }}
+          >
+            <input autoFocus value={said} onChange={(e) => setSaid(e.target.value)} placeholder="Or say what should change" aria-label="What should change" />
+            <button className="btn small primary" disabled={!said.trim()}>
+              Ask the agent
+            </button>
+          </form>
+        </div>
+      )}
     </figure>
   );
 }

@@ -5,6 +5,8 @@ import * as P from "./physics";
 import * as Mx from "./maths";
 import { circuit, circuits, noCircuits } from "./circuit";
 import * as Panel from "./panel";
+import * as Check from "./check";
+import { makeLive } from "./live";
 import { clean, guard, loop, nearest, startClock, type Bad } from "./guard";
 
 /** Runs one simulation script inside its own sealed page and tells Rhetoric how it went. */
@@ -38,8 +40,9 @@ function view3d(o: Any = {}) {
   late("view3d()");
   S.viewSet = true;
   S.flat = false;
-  if (o.size !== undefined || o.range !== undefined) {
-    const r = o.size ?? o.range;
+  if (plan.view?.size) (S.size = plan.view.size), (S.sizeSet = true);
+  else if ((o.size ?? xs(o)) !== undefined) {
+    const r = o.size ?? [xs(o), ys(o), pair(o, "z")].flat().filter((n) => n !== undefined);
     S.size = Math.abs(Number(Array.isArray(r) ? Math.max(...r.map((x) => Math.abs(Number(x)))) : r)) || 5;
     S.sizeSet = true;
   }
@@ -50,16 +53,28 @@ function view3d(o: Any = {}) {
   if (o.center !== undefined || o.target !== undefined) S.target = pt((o.center ?? o.target) as never);
   if (o.camera !== undefined && Array.isArray(o.camera)) S.from = pt(o.camera as never);
 }
+/** The other ways to say how far a flat view goes. */
+const pair = (o: Any, k: string) => o[k] ?? o[`${k}Range`] ?? o[`${k}range`] ?? o[`${k}lim`] ?? o[`${k}Lim`] ?? (o[`${k}Min`] !== undefined && o[`${k}Max`] !== undefined ? [o[`${k}Min`], o[`${k}Max`]] : o[`${k}min`] !== undefined && o[`${k}max`] !== undefined ? [o[`${k}min`], o[`${k}max`]] : undefined);
+const xs = (o: Any) => pair(o, "x") ?? o.range;
+const ys = (o: Any) => pair(o, "y");
 function view2d(o: Any = {}) {
+  if (plan.view?.deep) {
+    // it says flat, but what it draws has a height
+    const l = [xs(o), ys(o), o.size].flat().map((n) => Math.abs(Number(n))).filter(Number.isFinite);
+    const names = (o.names ?? o.labels) as unknown[] | undefined;
+    return view3d({ size: l.length ? Math.max(...l) : 5, axes: o.axes, grid: o.grid, names: Array.isArray(names) ? [...names, "z"].slice(0, 3) : undefined });
+  }
   late("view2d()");
   S.viewSet = true;
   S.flat = true;
   const r = (v: unknown, d: [number, number]): [number, number] => (Array.isArray(v) ? [Number(v[0]), Number(v[1])] : typeof v === "number" ? [-v, v] : d);
-  const x = r(o.x ?? o.size, [-5, 5]);
-  const y = r(o.y ?? (o.x === undefined ? o.size : undefined), [((x[0] - x[1]) / 2) * 0.7, ((x[1] - x[0]) / 2) * 0.7]);
+  const x = r(xs(o) ?? o.size, [-5, 5]);
+  const y = r(ys(o) ?? (xs(o) === undefined ? o.size : undefined), [((x[0] - x[1]) / 2) * 0.7, ((x[1] - x[0]) / 2) * 0.7]);
   if (!(x[1] > x[0]) || !(y[1] > y[0])) throw new SimError("view2d needs ranges from small to big, like view2d({ x: [-5, 5], y: [-3, 3] }).");
-  S.box = { x, y, equal: o.equal !== false, set: true };
-  S.size = Math.max(x[1] - x[0], y[1] - y[0]) / 2;
+  if (plan.view?.box) Object.assign(x, plan.view.box.x), Object.assign(y, plan.view.box.y);
+  const equal = o.equal !== false;
+  S.box = { x, y, equal, set: true };
+  S.size = (equal ? Math.max(x[1] - x[0], y[1] - y[0]) : x[1] - x[0]) / 2;
   S.sizeSet = true;
   if (o.axes !== undefined) S.axes = S.grid = !!o.axes;
   if (o.grid !== undefined) S.grid = !!o.grid;
@@ -86,14 +101,34 @@ const words: Any = {
   slider: Panel.slider, toggle: Panel.toggle, checkbox: Panel.toggle, choice: Panel.choice, select: Panel.choice, button: Panel.button, matrix: Panel.matrix,
   readout: Panel.readout, formula: Panel.formula, plot: Panel.plot,
   vector: D.vector, arrow: D.vector, point: D.point, dot3d: D.point, line: D.line, segment: D.line, curve: D.curve, graph: D.graph, surface: D.surface, plane: D.plane, polygon: D.polygon, parallelogram: D.parallelogram, parallelepiped: D.parallelepiped, area: D.area,
-  box: D.box, ball: D.ball, sphere: D.ball, cylinder: D.cylinder, cone: D.cone, spring: D.spring, circle: D.circle, angle: D.angle, space: D.space, field: D.field, flow: D.flow, trail: D.trail, ground: D.ground, label: D.label, write: D.write, group: (...l: Thing[]) => D.group(l.flat() as Thing[]), add3d: D.add,
+  box: D.box, ball: D.ball, sphere: D.ball, cylinder: D.cylinder, cone: D.cone, spring: D.spring, circle: D.circle, angle: D.angle, space: D.space, field: D.field, flow: D.flow, trail: D.trail, ground: D.ground, arc: D.arc, cube: D.box, label: D.label, text: D.label, write: D.write, group: (...l: Thing[]) => D.group(l.flat() as Thing[]), add3d: D.add,
   body: P.body, collide: P.collide, solve: P.solve, forces: P.forces, world: P.world, pendulum: P.pendulum, pulley: P.pulley,
   circuit,
-  mul: Mx.mul, add: Mx.add, sub: Mx.sub, scale: Mx.scale, dot: Mx.dot, cross: Mx.cross, len: Mx.len, unit: Mx.unit, lerp: Mx.lerp, det: Mx.det, inverse: Mx.inverse, transpose: Mx.transpose, identity: Mx.identity, eigen: Mx.eigen, rotation: Mx.rotation,
+  mul: Mx.mul, add: Mx.add, sub: Mx.sub, scale: Mx.scale, dot: Mx.dot, cross: Mx.cross, len: Mx.len, norm: Mx.len, magnitude: Mx.len, unit: Mx.unit, normalize: Mx.unit, lerp: Mx.lerp, det: Mx.det, inverse: Mx.inverse, transpose: Mx.transpose, identity: Mx.identity, eigen: Mx.eigen, rotation: Mx.rotation,
   deg: Mx.degrees, rad: Mx.radians, clamp: Mx.clamp, fmt: Mx.fmt, tex: Mx.tex,
   sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2, sqrt: Math.sqrt, abs: Math.abs, exp: Math.exp, log: Math.log, pow: Math.pow, min: Math.min, max: Math.max, floor: Math.floor, round: Math.round, sign: Math.sign, hypot: Math.hypot, PI: Math.PI, pi: Math.PI, TAU: 2 * Math.PI,
   THREE,
 };
+/** What people call the things a command makes, so that the words of a step can be held against them. */
+const KINDS: Record<string, string> = { vector: "arrow", arrow: "arrow", point: "point", dot3d: "point", line: "line", segment: "line", curve: "line", graph: "line", surface: "sheet", plane: "sheet", polygon: "shape", parallelogram: "shape", parallelepiped: "box", area: "area", box: "box", ball: "ball", sphere: "ball", cylinder: "solid", cone: "solid", spring: "spring", circle: "circle", angle: "angle", space: "grid", field: "field", trail: "trail", ground: "ground", label: "writing", text: "writing", arc: "line", cube: "box", forces: "arrow", add3d: "own", pendulum: "ball" };
+for (const [name, kind] of Object.entries(KINDS)) {
+  const make = words[name] as (...a: unknown[]) => unknown;
+  words[name] = (...a: unknown[]) => {
+    const n = S.things.length;
+    const made = make(...a);
+    S.things.slice(n).forEach((t) => (t.kind ||= kind));
+    return made;
+  };
+}
+{
+  const make = words.body as (o: Any) => unknown;
+  words.body = (o: Any) => {
+    const n = S.things.length;
+    const made = make(o);
+    S.things.slice(n).forEach((t, i) => (t.kind ||= i ? "trail" : /box|cube|block/i.test(String(o?.shape ?? "")) ? "box" : "ball"));
+    return made;
+  };
+}
 words.sim = words;
 const names = Object.keys(words);
 
@@ -138,34 +173,118 @@ function fail(e: unknown) {
 
 let round = 0;
 let checked = 0;
+/** What Rhetoric changes about the script so that the picture does what the words say. */
+let plan = Check.NOTHING;
+let left: Check.Problem[] = []; // what it could not put right
+let mended: string[] = [];
+let tried = false;
+/** Read the script and set everything up. False when another run has begun meanwhile. */
+async function setUp(mine: number) {
+  wipe();
+  noCircuits();
+  Panel.beginPanel();
+  S.warnings.clear();
+  S.setup = true;
+  startClock();
+  if (plan.view?.flat) {
+    S.flat = true;
+    if (plan.view.box) S.box = { ...plan.view.box, equal: true, set: true };
+    S.size = Math.max(S.box.x[1] - S.box.x[0], S.box.y[1] - S.box.y[0]) / 2;
+  }
+  let code = guard(clean(config.code));
+  if (plan.live) code = makeLive(code);
+  // its own block, so that a script may use any of the names for something else
+  const f = new Later("__loop", ...names, `{ ${code}\n}\n//# sourceURL=simulation.js`);
+  const done = f(loop, ...names.map((n) => words[n]));
+  // most scripts are done at once; one that waits for something goes on in the background
+  let settled = false;
+  let bad: unknown = null;
+  done.then(() => (settled = true), (e) => ((settled = true), (bad = e), mine === round && !S.setup && fail(e)));
+  await Promise.resolve();
+  await Promise.resolve();
+  if (!settled) await new Promise((r) => setTimeout(r, 0));
+  if (mine !== round) return false;
+  if (bad) throw bad;
+  S.setup = false;
+  Check.mend(plan);
+  return true;
+}
+/** Try every step out of sight, and look for a way to put right what is wrong. */
+async function rehearse(mine: number) {
+  const look = () => {
+    openView(false);
+    startClock();
+    Panel.quietly(true);
+    try {
+      return Check.measure(tick);
+    } finally {
+      Panel.quietly(false);
+      Panel.forget();
+    }
+  };
+  let best = look();
+  const first = best;
+  const attempt = async (next: Check.Plan) => {
+    const old = plan;
+    plan = next;
+    try {
+      if (!(await setUp(mine))) return false;
+      const now = look();
+      if (now.length < best.length) return (best = now), true;
+    } catch {
+      /* worse than before */
+    }
+    plan = old;
+    return false;
+  };
+  if (best.length) {
+    const source = guard(clean(config.code));
+    if (makeLive(source) !== source) await attempt({ ...plan, live: true });
+    for (let i = 0; i < 3 && best.length; i++) {
+      const next = Check.better(best, plan);
+      if (!next || !(await attempt(next))) break;
+    }
+  }
+  // everything must be in the picture, also what a matrix has carried off
+  const fitted: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const f = Check.fit(plan);
+    if (!f) break;
+    const old = plan;
+    plan = f.plan;
+    try {
+      if (!(await setUp(mine))) return;
+      const now = look();
+      if (now.length > best.length) throw new Error("worse");
+      best = now;
+      fitted.push(f.text);
+    } catch {
+      plan = old;
+      break;
+    }
+  }
+  left = best;
+  mended = first.filter((p) => !best.some((q) => q.step === p.step && q.kind === p.kind)).map((p) => `Step ${p.step + 1}: ${p.text}`).concat(fitted);
+}
 async function run(fresh: boolean) {
   const mine = ++round;
   const at = S.flat;
   const size = S.size;
-  wipe();
-  noCircuits();
-  Panel.beginPanel();
   status.failed = false;
   document.getElementById("wrong")!.hidden = true;
-  S.warnings.clear();
-  S.setup = true;
   if (S.heldByScript) (S.playing = true), (S.heldByScript = false);
-  startClock();
   try {
-    const code = guard(clean(config.code));
-    // its own block, so that a script may use any of the names for something else
-    const f = new Later("__loop", ...names, `{ ${code}\n}\n//# sourceURL=simulation.js`);
-    const done = f(loop, ...names.map((n) => words[n]));
-    // most scripts are done at once; one that waits for something goes on in the background
-    let settled = false;
-    let bad: unknown = null;
-    done.then(() => (settled = true), (e) => ((settled = true), (bad = e), mine === round && !S.setup && fail(e)));
-    await Promise.resolve();
-    await Promise.resolve();
-    if (!settled) await new Promise((r) => setTimeout(r, 0));
-    if (mine !== round) return;
-    if (bad) throw bad;
-    S.setup = false;
+    if (!(await setUp(mine))) return;
+    if (!tried) {
+      tried = true;
+      try {
+        await rehearse(mine);
+      } catch (e) {
+        // the agent must hear of it; whoever is watching sees the film up to there
+        if (config.check) throw e;
+      }
+      if (mine !== round || !(await setUp(mine))) return;
+    }
     if (!S.things.length && !Panel.hasSteps() && !document.querySelector("#side .ctl")) throw new SimError("The script ran, but it didn't draw anything.");
     circuits.forEach((c) => c.check());
     if (!S.sizeSet && !S.flat) {
@@ -204,28 +323,20 @@ function tick(dt: number) {
 function report() {
   if (status.failed) return;
   const far: string[] = [];
-  if (config.check && Panel.hasSteps())
-    try {
-      far.push(
-        ...Panel.tryAll(() => {
-          startClock();
-          tick(0.02);
-          draw();
-          Panel.refreshPanel();
-        }),
-      );
+  if (config.check) {
+    if (!Panel.hasSteps()) far.push("There are no steps([...]): the picture has nothing to say. Add four to seven steps.");
+    else {
+      far.push(...left.map((p) => `Step ${p.step + 1}: ${p.text}`), ...Panel.dull());
       if (Panel.stepCount() < 3) far.push("The explanation has fewer than three steps: show the idea grow, one small change at a time.");
-    } catch (e) {
-      return fail(e);
     }
-  else if (config.check) far.push("There are no steps([...]): the picture has nothing to say. Add four to seven steps.");
+  }
   if (!S.flat) {
     const r = reach();
     if (r > 6 * S.size) far.push(`Something reaches ${Mx.fmt(r)} units out, but the view is only ${Mx.fmt(S.size)} wide: set view3d({ size: … }).`);
   }
   const lost = S.things.filter((t) => t.visible && !good(safe(t))).length;
   if (lost) far.push(`${lost} thing(s) have a position that is not a number.`);
-  tell("report", { warnings: [...S.warnings, ...far], numbers: Object.fromEntries([...Panel.numbers].map(([k, f]) => [k, f()])), t: S.t, things: S.things.length });
+  tell("report", { mended, off: [...new Set(left.filter((p) => p.kind === "still" || p.kind === "grid" || p.kind === "missing" || p.kind === "dead").map((p) => p.step + 1))], warnings: [...S.warnings, ...far], numbers: Object.fromEntries([...Panel.numbers].map(([k, f]) => [k, f()])), t: S.t, things: S.things.length });
 }
 const safe = (t: Thing): P3 => {
   try {
