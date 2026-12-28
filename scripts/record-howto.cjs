@@ -197,6 +197,12 @@ const CHAPTERS = [
     await d.cap("Then the sliders are yours", "", "When it's over, the sliders are yours. Move them, and see what changes.");
     await d.slide(sim.locator("#controls input[type=range]"));
     await d.hush();
+    await d.cap("Simulation not right? Say so", "Ask for 3D, or say what should change", "If a simulation looks wrong, press Not right. Say that the picture doesn't match the words, ask for it in 3D, or say what should change. Your agent changes it, and it plays in the same place.");
+    await d.click(d.button("Not right?"), 1500);
+    await d.point(d.page.locator(".tut-wrong .chip").first(), 900);
+    await d.point(d.page.locator(".tut-wrong input"), 900);
+    await d.hush();
+    await d.click(d.button("Not right?"), 400);
     await d.high(false);
     await d.cap("Not clear? Explain it another way", "Or ask for one more example, or type a question", "If a page isn't clear, press Explain it another way. You can also ask for one more example, or type your own question. The answer becomes a new page, right after this one.");
     await d.click(d.button("Explain it another way"), 5500);

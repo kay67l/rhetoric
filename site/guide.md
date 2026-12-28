@@ -215,6 +215,7 @@ The **Path** tab on a Track is a flowchart of what to learn and in what order. L
 Click a topic on the **Path** and press **Start the tutorial**. The agent finds the topic in your own books and writes short pages, with a guess, a worked example, the usual mistakes, and questions to try. You can start on the first page while it makes the rest.
 
 - **Every point has a live simulation.** It plays by itself, and a line under it says what to watch. You can stop it, go back, or drag things. Sometimes it stops and asks what you think. Press **Show me** to go on. When it's over you get the sliders. **Larger** makes it fill the window.
+- **Not right?** is under every simulation your agent made. Say that the picture doesn't do what the words say, ask for it in 3D or flat, or type what should change. The agent changes that one, and it plays in the same place. Rhetoric also checks the steps itself, and tells you if one may be wrong.
 - **Answers stay hidden.** Type a guess, press **Show the answer**, then **I had it** or **Not quite**.
 - **Not clear?** Press **Explain it another way**, **One more example** or **Ask about this page**. The answer becomes a new page, right after the one you're reading.
 - **The speaker button** at the top reads the simulations aloud while they play. On Linux this needs a speech program, as for [spoken answers](#talk-to-it).
