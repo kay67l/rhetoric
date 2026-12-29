@@ -57,7 +57,7 @@ export default function ChapterDone({ studied, onAsk, onClose }: { studied: Stud
       const s = now();
       const source = await pagesForAgent(s);
       finished();
-      if (quiz) startQuiz({ track: s.track, n: 5, topic: s.title, from: `on "${s.title}", made only from ${source} Mix easy and hard, and make one or two of them multiple choice`, also: cards ? cardsRequest(s, "", " from the same pages") : undefined });
+      if (quiz) startQuiz({ track: s.track, n: 5, topic: s.title, from: `on "${s.title}", made only from ${source} Go from easy to hard, give each question a different form, and make one or two of them multiple choice`, also: cards ? cardsRequest(s, "", " from the same pages") : undefined });
       else onAsk(cardsRequest(s, source.replace(/\.\s*$/, "")), s.track);
       onClose();
     } catch (e) {

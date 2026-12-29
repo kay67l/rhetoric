@@ -150,6 +150,10 @@ export const api = {
   agentHeadless: (cwd: string, prompt: string, tag: string, agent?: string, command?: string) => invoke<void>("agent_headless", { cwd, prompt, tag, agent, command }),
   inkServerStart: () => invoke<string>("ink_server_start"),
   inkServerStop: () => invoke<void>("ink_server_stop"),
+  /** The question the phone's camera page takes a photo for; null when none is open. */
+  snapTarget: (target: { id: string; label: string; text: string; photos: number } | null) => invoke<void>("snap_target", { target }),
+  /** Throw away photos: these ones, or (null) everything older than a day that isn't kept. */
+  clearSnaps: (these: string[] | null, keep: string[] = []) => invoke<void>("clear_snaps", { these, keep }),
   writeBase64: (rel: string, data: string) => invoke<void>("write_base64", { rel, data }),
   clearReading: () => invoke<void>("clear_reading"),
   clearDraft: () => invoke<void>("clear_draft"),

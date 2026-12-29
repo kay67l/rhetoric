@@ -5,7 +5,7 @@ import { examDir } from "../exams";
 import type { Verdict } from "../mistakes";
 import { freeTime, suggest } from "../planner";
 import { slug, today } from "../practiceFiles";
-import { marksOf, type QuizRun } from "../quizRun";
+import { hasAnswer, marksOf, type QuizRun } from "../quizRun";
 import { addDays, loadSchedule, newId } from "../study";
 
 /** Two minutes to look back after a quiz or a mock exam: what I wanted, what
@@ -24,7 +24,7 @@ const day = (d: string, i: number) => (i === 0 ? "Today" : i === 1 ? "Tomorrow" 
 /** What can be read off the marks, so that nobody has to type it. */
 function facts(run: QuizRun, rows: Row[], sum: { got: number; of: number } | null): string {
   const n = (x: Row) => `Q${x.name.replace(/\D/g, "")}${x.topic ? ` (${x.topic})` : ""}`;
-  const empty = rows.filter((x) => !run.answers[x.name]?.trim() && !run.hand[x.name]);
+  const empty = rows.filter((x) => !hasAnswer(run, x.name));
   const lost = rows
     .filter((x) => x.verdict && x.verdict !== "right" && !empty.includes(x))
     .map((x) => ({ x, m: marksOf(x, x.mark) }))

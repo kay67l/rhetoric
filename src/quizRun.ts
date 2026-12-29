@@ -3,6 +3,9 @@ import { api, type Track } from "./api";
 import { buddySay } from "./buddy";
 import { parseQuiz, pointsOf, verdictOf, type Quiz, type Verdict } from "./mistakes";
 import { practiceDirs, slug, today } from "./practiceFiles";
+import { quizFrom } from "./questions";
+import { dropPhotos, photosOf, snapId } from "./snap";
+import { ON_PAPER, stepRules } from "./steps";
 
 /** A quiz answered on screen.
  *   1. writing:   the agent saves the questions in questions/quizzes/<date>-<topic>.md
@@ -31,7 +34,7 @@ export interface QuizRun {
   stage: QuizStage;
   since: number; // when this stage began
   /** The questions as they were asked, kept in case the agent rewrites the file. */
-  asked: { name: string; question: string; marks?: number; topic?: string }[];
+  asked: { name: string; question: string; marks?: number; topic?: string; level?: string; source?: string }[];
   mock?: Mock;
   answers: Record<string, string>;
   hand: Record<string, string>; // handwritten answers: question name to picture
@@ -52,6 +55,7 @@ function read(): QuizRun | null {
   }
 }
 function put(next: QuizRun | null, quiz: Quiz | null = file) {
+  if (run && next?.rel !== run.rel) dropPhotos(snapId("quiz", run.rel, "")); // that quiz is over
   run = next;
   file = next ? quiz : null;
   if (next) localStorage.setItem(KEY, JSON.stringify(next));
@@ -68,6 +72,8 @@ export const currentQuiz = () => run;
 export const useQuizFile = () => useSyncExternalStore(subscribe, () => file);
 export const patchRun = (p: Partial<QuizRun>) => run && put({ ...run, ...p });
 export const closeQuiz = () => put(null);
+/** Typed, written on the pad, or on paper with a photo. */
+export const hasAnswer = (r: QuizRun, name: string) => !!r.answers[name]?.trim() || !!r.hand[name] || photosOf(snapId("quiz", r.rel, name)).length > 0;
 
 /* ---------- asking for one ---------- */
 
@@ -90,11 +96,15 @@ const absolute = (vault: string, rel: string) => `${vault.replace(/[\\/]$/, "")}
 export const QUIZ_FORMAT = `# Quiz: topic
 
 ### Q1
+level:: easy
+source:: where it is from, with the link if it is on the internet
 the question
 
 **My answer:**
 
 ### Q2
+level:: medium
+source:: where it is from
 the next question
 
 **My answer:**`;
@@ -134,9 +144,9 @@ export async function beginQuiz(vault: string, w: QuizWish): Promise<string> {
     ? `Write me a mock exam with ${w.n} questions, to sit on screen in ${w.minutes} minutes. ${w.from} ` +
       `I sit it in Rhetoric with my notes closed, so don't show me the questions here. Save it with your file-writing tool as ${absolute(vault, rel)} in exactly this format:\n\n${MOCK_FORMAT(title, w.minutes ?? 60)}\n\n` +
       `Number the questions Q1 to Q${w.n}. The "topic::" line is hidden from me until it is marked, so don't name the topic in the question. ${RULES} When the file is saved, just say "Your paper is ready".`
-    : `Write me a quiz with ${w.n} questions ${w.from ?? `${w.topic ? `on "${topic}" ` : ""}made only from my notes, sources and past questions in this Track, with a mix of easy and hard, about a third of them multiple choice`}. ` +
+    : `Write me a quiz with ${w.n} questions ${w.from ? `${w.from.replace(/\.\s*$/, "")}. ` : `${(await quizFrom(vault, w.track, w.topic?.trim())).trim()} `}` +
     `I answer it on screen in Rhetoric, so don't ask me the questions here. Save it with your file-writing tool as ${absolute(vault, rel)} in exactly this format:\n\n${QUIZ_FORMAT}\n\n` +
-    `Number the questions Q1 to Q${w.n}. ${RULES} When the file is saved, just say "Your quiz is ready".` +
+    `Number the questions Q1 to Q${w.n}. The level is easy, medium, hard or stretch. The "source::" line is hidden from me until the quiz is marked. ${RULES} When the file is saved, just say "Your quiz is ready".` +
     (w.also ? `\n\nWhen the quiz is saved, do one more thing: ${w.also}` : "");
   put({ rel, trackId: w.track?.id ?? "", title: topic, want: w.n, minutes: w.minutes, mock: w.mock, stage: "writing", since: Date.now(), asked: [], answers: {}, hand: {}, at: 0, prompt }, null);
   return prompt;
@@ -148,7 +158,7 @@ const exists = (rel: string) =>
     () => false,
   );
 
-const ask = ({ name, question, marks, topic }: Quiz["questions"][number]) => ({ name, question, marks, topic });
+const ask = ({ name, question, marks, topic, level, source }: Quiz["questions"][number]) => ({ name, question, marks, topic, level, source });
 
 /** Answer a quiz whose questions are already in a file. */
 export function openQuiz(q: Quiz, trackId: string) {
@@ -250,23 +260,37 @@ const withScore = (text: string, score: string) => (/^\W*score\W*::?\W*\d/im.tes
 export async function handIn(vault: string): Promise<string | null> {
   if (!run) return null;
   const answers = { ...run.answers };
-  for (const [name, png] of Object.entries(run.hand)) answers[name] = `${answers[name]?.trim() ?? ""}\n![[${png.split("/").pop()}]]`.trim();
+  const pictures: Pictures[] = [];
+  for (const { name } of run.asked) {
+    const [png, photos] = [run.hand[name], photosOf(snapId("quiz", run.rel, name))];
+    if (png) answers[name] = `${answers[name]?.trim() ?? ""}\n![[${png.split("/").pop()}]]`.trim();
+    if (photos.length) answers[name] = `${answers[name]?.trim() ?? ""}\n${ON_PAPER}`.trim();
+    if (png || photos.length) pictures.push({ name, files: [...(png ? [png] : []), ...photos] });
+  }
   const text = await api.readText(run.rel).catch(() => `# Quiz: ${run!.title}\n`);
   await api.writeText(run.rel, withAnswers(text, run.asked, answers));
   file = parseQuiz(run.rel, await api.readText(run.rel));
-  const prompt = markPrompt(vault, run.rel, run.asked.map((q) => q.name), Object.values(run.hand), !!run.mock);
+  const prompt = markPrompt(vault, run.rel, run.asked.map((q) => q.name), pictures, !!run.mock);
   const took = run.mock && Math.round(Math.min(Date.now() - run.since, (run.minutes ?? 1e6) * 60_000) / 1000);
   put({ ...run, stage: "marking", since: Date.now(), prompt, mock: run.mock && { ...run.mock, took: run.mock.took ?? took } });
   return prompt;
 }
 
-export function markPrompt(vault: string, rel: string, names: string[], pictures: string[] = [], mock = false) {
+/** An answer worked out by hand: the pages it is on. */
+export interface Pictures {
+  name: string;
+  files: string[];
+}
+export function markPrompt(vault: string, rel: string, names: string[], pictures: Pictures[] = [], mock = false) {
   return (
     `Mark my ${mock ? "mock exam" : "quiz"}. I answered it on screen${mock ? ", without notes and against the clock" : ""}, and my answers are in ${absolute(vault, rel)}. Read that file. For ${names.join(", ")}: work out the right answer yourself, check it against my notes and sources in this Track, and compare it with what I wrote after "**My answer:**". ` +
     `Then edit the same file with your edit tool: on a new line under each of my answers write "**Mark:** " followed by the word right, partly or wrong, then one line saying why, with the correct answer if I was wrong. For example: ${mock ? `"**Mark:** partly, 6/10. The method is right, but the last sign is wrong". The marks a question is worth are on its "marks::" line; give marks for method as a real examiner would, and be as strict` : `"**Mark:** wrong, the determinant is 0 so there is no inverse"`}. ` +
     `"${NO_ANSWER}" counts as wrong: tell me the answer. ` +
-    (pictures.length ? `A picture like ![[name.png]] is my handwriting: read these first: ${pictures.map((p) => absolute(vault, p)).join(", ")}. ` : "") +
-    `Mark every question, don't change the questions or my answers, and add a last line "revise:: " with the topics I should look at again. Rhetoric shows me the marks, so just say "Marked" here.`
+    (pictures.length
+      ? `I worked ${pictures.map((p) => p.name).join(", ")} out by hand. The pictures of my work: ${pictures.map((p) => `${p.name}: ${p.files.map((f) => absolute(vault, f)).join(" and ")}`).join("; ")}. Open them first. For each of these questions ${stepRules(`"**My answer:**", below what is there already,`)}Then add the "**Mark:**" line as for the others, and give credit for the steps that are right. `
+      : "") +
+    `If a typed answer has several lines of working, say which line is the first wrong one. ` +
+    `Mark every question, don't change the questions${pictures.length ? "" : " or my answers"}, and add a last line "revise:: " with the topics I should look at again. Rhetoric shows me the marks, so just say "Marked" here.`
   );
 }
 

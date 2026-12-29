@@ -238,7 +238,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     // let Claude see what's open in the app (.rhetoric/now-viewing.md)
     if (agent.id === "claude" && !c.includes("--append-system-prompt")) c += ` --add-dir ${sq(`${vaultPath}/.rhetoric`)} --append-system-prompt ${sq(agentHint(vaultPath, wantsCoach()))}`;
     // Board steps, quizzes, checks and schedule drafts are saved without asking each time (only those places).
-    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, `${SIM_DIR}/**`, `${TUTORIAL_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md", "**/maps/*-questions.md"].map((p) => `Edit(/${vaultPath}/${p})`).concat(online ? ["WebSearch", ...ALL_SITES.map((s) => `WebFetch(domain:${s})`)] : []).join(","))}`;
+    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, `${SIM_DIR}/**`, `${TUTORIAL_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md", "**/questions/more-*.md", "**/maps/*-questions.md"].map((p) => `Edit(/${vaultPath}/${p})`).concat(online ? ["WebSearch", ...ALL_SITES.map((s) => `WebFetch(domain:${s})`)] : []).join(","))}`;
     // OpenCode reads the same notes through an extra instructions file.
     if (isOpenCode && !c.includes("OPENCODE_CONFIG_CONTENT")) {
       const cfg = sq(
@@ -346,7 +346,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     track?.sources && { label: "Ingest newest source", text: `Ingest the newest file in ${local(track.sources)}/ into the wiki, following the track's rules. Show me what you will change first.` },
     track?.wiki && { label: "Check the wiki", text: "Run a health check on this track's wiki: contradictions, orphan pages, missing links and concepts without a page. List the problems before fixing anything." },
     pageRel && { label: "Simulate this page", text: "", run: () => startSim({ track, page: true, topic: `the main idea on the page I have open (${local(pageRel)})` }) },
-    pageRel && { label: "Quiz me on this page", text: "", run: () => startQuiz({ track, n: 5, topic: stem(pageRel).replace(/\.[a-z]+$/i, ""), from: `about ${local(pageRel)}${isPdf(pageRel) ? `, on the pages around the one I have open (${vaultPath.replace(/\/$/, "")}/${NOW_FILE} says which page that is)` : ""}, with a mix of easy and hard, some of them multiple choice` }) },
+    pageRel && { label: "Quiz me on this page", text: "", run: () => startQuiz({ track, n: 5, topic: stem(pageRel).replace(/\.[a-z]+$/i, ""), from: `about ${local(pageRel)}${isPdf(pageRel) ? `, on the pages around the one I have open (${vaultPath.replace(/\/$/, "")}/${NOW_FILE} says which page that is)` : ""}, from easy to hard, each one in a different form, some of them multiple choice` }) },
     pageRel && { label: "Explain what I'm looking at", text: `Read ${vaultPath.replace(/\/$/, "")}/${NOW_FILE} to see the page I have open and anything I highlighted, then explain that part simply and point me to where it comes from.` },
     pageRel && { label: "Explain this page", text: `Explain ${local(pageRel)} simply, then point me to the source pages it comes from.` },
   ].filter(Boolean) as { label: string; text: string; run?: () => void }[];

@@ -88,6 +88,10 @@ export interface QuizQuestion {
   /** In a mock exam: what it is worth, and which topic it tests. */
   marks?: number;
   topic?: string;
+  /** easy, medium, hard or stretch. */
+  level?: string;
+  /** Where the agent found it. */
+  source?: string;
 }
 export interface Quiz {
   rel: string;
@@ -141,9 +145,11 @@ export function parseQuiz(rel: string, raw: string): Quiz {
       continue;
     }
     if (!q || !part || /^\s*([-*_])\1{2,}\s*$/.test(l)) continue; // a line between questions
-    const about = part === "question" && /^\W*(topic|marks|points)\W*::\W*(.+?)\W*$/i.exec(l);
+    const about = part === "question" && /^\W*(topic|marks|points|level|source)\W*::\s*(.+?)\s*$/i.exec(l);
     if (about) {
-      if (/topic/i.test(about[1])) q.topic = about[2].replace(/^\[\[|\]\]$/g, "");
+      if (/level/i.test(about[1])) q.level = /easy|medium|hard|stretch/i.exec(about[2])?.[0].toLowerCase();
+      else if (/source/i.test(about[1])) q.source = about[2].replace(/^\*+\s*/, "");
+      else if (/topic/i.test(about[1])) q.topic = about[2].replace(/^\W+|\W+$/g, "");
       else q.marks = Number(/\d+(\.\d+)?/.exec(about[2])?.[0]) || undefined;
       continue;
     }

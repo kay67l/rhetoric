@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowRight, Bot, Calculator, Play, Timer, X } from "lucide-react";
 import type { Track } from "../api";
 import { loadPlans, readiness, type Readiness } from "../exams";
-import { choicesOf, closeQuiz, handIn, patchRun, startQuiz, type QuizRun } from "../quizRun";
+import { choicesOf, closeQuiz, handIn, hasAnswer, patchRun, startQuiz, type QuizRun } from "../quizRun";
+import { dropPhotos, snapId, usePhotos } from "../snap";
 import type { ScheduleItem } from "../study";
 import { setViewing } from "../viewing";
 import Md from "./Md";
@@ -155,7 +156,8 @@ export default function MockExam({ run, track, vaultPath, onAsk, onDone }: { run
   const at = Math.min(run.at, run.asked.length - 1);
   const q = run.asked[at];
   const mc = choicesOf(q.question);
-  const answered = (name: string) => !!run.answers[name]?.trim() || !!run.hand[name];
+  usePhotos();
+  const answered = (name: string) => hasAnswer(run, name);
   const empty = run.asked.filter((x) => !answered(x.name)).length;
   const isLast = at === run.asked.length - 1;
   const go = (i: number) => patchRun({ at: Math.max(0, Math.min(run.asked.length - 1, i)) });
@@ -207,7 +209,7 @@ export default function MockExam({ run, track, vaultPath, onAsk, onDone }: { run
               <div className="card static mock-over">
                 <div>
                   <b>Time is up. Pens down.</b>
-                  <p>{empty ? `${empty} of ${run.asked.length} questions are empty.` : "You answered every question."} If you wrote by hand, press "Use as my answer" first.</p>
+                  <p>{empty ? `${empty} of ${run.asked.length} questions are empty.` : "You answered every question."} If you wrote on the pad, press "Use as my answer" first. You can still snap what is on paper.</p>
                 </div>
                 <button className="btn primary" disabled={sending} onClick={() => void submit()}>
                   <Bot size={14} /> Hand in for marking
@@ -267,7 +269,7 @@ export default function MockExam({ run, track, vaultPath, onAsk, onDone }: { run
                   <Bot size={14} /> Hand in for marking
                 </button>
               ) : (
-                <button className="btn danger" onClick={() => (patchRun({ stage: "ready", answers: {}, hand: {}, at: 0, since: Date.now() }), onDone())}>
+                <button className="btn danger" onClick={() => (dropPhotos(snapId("quiz", run.rel, "")), patchRun({ stage: "ready", answers: {}, hand: {}, at: 0, since: Date.now() }), onDone())}>
                   Stop the exam
                 </button>
               )}

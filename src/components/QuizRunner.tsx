@@ -3,12 +3,16 @@ import { ArrowLeft, ArrowRight, Bot, Check, CircleHelp, Loader2, PenLine, Presen
 import type { Track } from "../api";
 import { SOLVE_ON_BOARD, openBoard } from "../board";
 import { verdictOf, type Verdict } from "../mistakes";
-import { choicesOf, closeQuiz, handIn, markMyself, marksOf, mockScore, NO_ANSWER, patchRun, quizOnScreen, scoreOf, useQuizFile, useQuizRun, type QuizRun } from "../quizRun";
+import { choicesOf, closeQuiz, handIn, hasAnswer, markMyself, marksOf, mockScore, NO_ANSWER, patchRun, quizOnScreen, scoreOf, useQuizFile, useQuizRun, type QuizRun } from "../quizRun";
+import { snapId, usePhotos } from "../snap";
+import { stepsOf, typedPart } from "../steps";
 import { setViewing } from "../viewing";
 import Ink from "./Ink";
 import Debrief from "./Debrief";
 import Md from "./Md";
 import { MockReady } from "./MockExam";
+import { SnapButton, Snaps } from "./Snap";
+import Steps from "./Steps";
 
 interface Props {
   track?: Track;
@@ -85,7 +89,8 @@ function Answering({ run, track, vaultPath, onAsk, onLeave }: Props & { run: Qui
   const at = Math.min(run.at, run.asked.length - 1);
   const q = run.asked[at];
   const mc = choicesOf(q.question);
-  const answered = (name: string) => !!run.answers[name]?.trim() || !!run.hand[name];
+  usePhotos(); // a photo can arrive for any question
+  const answered = (name: string) => hasAnswer(run, name);
   const left = run.asked.filter((x) => !answered(x.name)).length;
   const isLast = at === run.asked.length - 1;
   const go = (i: number) => {
@@ -144,6 +149,7 @@ function Answering({ run, track, vaultPath, onAsk, onLeave }: Props & { run: Qui
       <div key={q.name} className="flashcard quiz-card">
         <div className="fc-label">
           Question {at + 1} of {run.asked.length}
+          {q.level && <span className={`chip level ${q.level}`}>{q.level}</span>}
         </div>
         <Md text={mc ? mc.stem : q.question} />
         <AnswerBox key={q.name} q={q} run={run} track={track} onAsk={onAsk} />
@@ -181,6 +187,7 @@ export function AnswerBox({ q, run, track, onAsk, locked }: { q: QuizRun["asked"
   const [hand, setHand] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const mc = choicesOf(q.question);
+  const paper = snapId("quiz", run.rel, q.name);
   const answer = run.answers[q.name] ?? "";
   const set = (text: string) => patchRun({ answers: { ...run.answers, [q.name]: text } });
   useEffect(() => {
@@ -204,7 +211,7 @@ export function AnswerBox({ q, run, track, onAsk, locked }: { q: QuizRun["asked"
       ) : (
         <>
           <div className="fc-sep" />
-          <textarea ref={box} className="attempt" rows={4} readOnly={locked} value={answer} onChange={(e) => set(e.target.value)} placeholder="Your answer. Maths like $x^2$ works." />
+          <textarea ref={box} className="attempt" rows={4} readOnly={locked} value={answer} onChange={(e) => set(e.target.value)} placeholder="Type your answer, or work it out on paper and snap it. Maths like $x^2$ works." />
           {/\$[^$]+\$/.test(answer) && (
             <div className="quiz-preview">
               <Md text={answer} />
@@ -212,8 +219,10 @@ export function AnswerBox({ q, run, track, onAsk, locked }: { q: QuizRun["asked"
           )}
         </>
       )}
+      <Snaps id={paper} hint />
       {!mc && (
         <div className="hand-row">
+          <SnapButton id={paper} label={`Question ${run.asked.findIndex((x) => x.name === q.name) + 1} of ${run.asked.length}`} question={q.question} />
           <button className={`btn small ${hand ? "primary" : ""}`} disabled={locked && !hand} onClick={() => setHand((h) => !h)}>
             <PenLine size={13} /> {hand ? "Hide the writing pad" : "Write it by hand"}
           </button>
@@ -241,7 +250,7 @@ export function AnswerBox({ q, run, track, onAsk, locked }: { q: QuizRun["asked"
             refreshKey={0}
             onAsk={onAsk}
             page={`${track?.rel ? `${track.rel}/` : ""}ink/quiz-${run.rel.split("/").pop()!.replace(/\.md$/i, "")}-${q.name.toLowerCase()}.ink.svg`}
-            onPng={(png) => (patchRun({ hand: { ...run.hand, [q.name]: png } }), setHand(false))}
+            onPng={(png) => (patchRun({ hand: { ...run.hand, [q.name]: track?.rel ? `${track.rel}/${png}` : png } }), setHand(false))}
             sendLabel="Use as my answer"
           />
         </div>
@@ -261,8 +270,10 @@ function Marks({ run, track, vaultPath, onAsk, onLeave, onMistakes, onOpen }: Pr
   const marking = run.stage === "marking";
   const rows = run.asked.map((q) => {
     const m = file?.questions.find((x) => x.name === q.name);
-    return { ...q, mark: m?.mark ?? "", verdict: m ? verdictOf(m.mark) : null };
+    return { ...q, mark: m?.mark ?? "", verdict: m ? verdictOf(m.mark) : null, steps: m ? stepsOf(m.mine) : null };
   });
+  const photos = usePhotos();
+  const onPaper = rows.some((r) => photos[snapId("quiz", run.rel, r.name)]);
   const marked = rows.filter((r) => r.verdict).length;
   const count = (v: Verdict) => rows.filter((r) => r.verdict === v).length;
   const sum = run.mock ? mockScore(rows) : null;
@@ -309,9 +320,19 @@ function Marks({ run, track, vaultPath, onAsk, onLeave, onMistakes, onOpen }: Pr
               {r.verdict && <span className={`qr-verdict ${r.verdict}`}>{sum ? `${marksOf(r, r.mark).got} of ${marksOf(r, r.mark).of}` : WORD[r.verdict]}</span>}
             </div>
             {sum && r.topic && <span className="saved">{r.topic}</span>}
+            {(r.level || r.source) && (
+              <div className="qr-from">
+                {r.level && <span className={`chip level ${r.level}`}>{r.level}</span>}
+                {r.verdict && r.source && <Md text={r.source} />}
+              </div>
+            )}
             <div className="qr-mine">
               <span className="fc-label">You</span>
-              {mine ? <Md text={mine} /> : <span className="saved">{run.hand[r.name] ? "Written by hand" : NO_ANSWER}</span>}
+              <div className="qr-work">
+                {mine && typedPart(mine) && <Md text={typedPart(mine)} />}
+                <Snaps id={snapId("quiz", run.rel, r.name)} locked />
+                {r.steps ? <Steps steps={r.steps} /> : !mine && !photos[snapId("quiz", run.rel, r.name)] && <span className="saved">{run.hand[r.name] ? "Written by hand" : NO_ANSWER}</span>}
+              </div>
             </div>
             {r.verdict ? (
               reason(r.mark) && (
@@ -346,6 +367,7 @@ function Marks({ run, track, vaultPath, onAsk, onLeave, onMistakes, onOpen }: Pr
           </div>
         );
       })}
+      {!marking && onPaper && <p className="saved">Your photos are thrown away when you leave this quiz. What you wrote stays in the file, as text.</p>}
       <div className="quiz-row">
         {!marking && missed > 0 && (
           <button className="btn primary" onClick={() => (closeQuiz(), onMistakes())}>

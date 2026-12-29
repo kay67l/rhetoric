@@ -4,6 +4,17 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.16.0
+
+- **Snap your answer from paper.** Work a question out on paper, then press "Snap it from paper" in a quiz, a mock exam or a question bank. Scan the code once with your phone, press the green button there, and the photo lands in the answer box on your laptop. The page doesn't save it to your phone's photos. On your laptop it is deleted when you finish the quiz.
+- **Marks on every step.** Your agent reads your working and marks each line, so you see the exact step where it went wrong, and whether the rest was right from there.
+- **Quizzes from easy to hard, with every kind of question.** A quiz starts with the basic idea and ends as hard as a tough exam question. Your agent first lists the forms a topic's questions take, so induction brings sums with Σ, products with Π, series, divisibility and inequalities, not five of the same.
+- **Questions from outside your own sources.** Choose "My sources" or "The internet too" beside the quiz buttons. With the second one, your agent also looks in free textbooks, past papers and on the internet. "Find questions for my question banks" collects 10 to 25 for one topic. Both follow the new "Find questions" skill. If you added that skill yourself, yours is used and nothing is doubled.
+- After marking, each quiz question shows how hard it was and where it came from.
+- **One Practice page for all your courses.** It shows the same flashcards, questions, quizzes and mistakes as inside each course, with the same progress. Pick the courses you want, or practise everything together.
+- Handwriting from the Ink page now reaches the agent when it marks a quiz.
+- The phone link still works after you change to another Wi-Fi or hotspot.
+
 ## 0.15.1
 
 - **OpenCode 2 works properly.** It now reads what you have open in Rhetoric, the board and the simulations, also when OpenCode already runs somewhere else on your computer. As before, it asks before it goes outside your Track's folder.

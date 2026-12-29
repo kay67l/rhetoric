@@ -673,6 +673,21 @@ fn ink_server_stop(ink: State<ink_server::InkServer>) {
     ink_server::stop(&ink)
 }
 
+/// Tell the phone's camera page which question a photo is for; nothing when none is open.
+#[tauri::command]
+fn snap_target(state: State<AppState>, ink: State<ink_server::InkServer>, target: Option<ink_server::Target>) -> Res<()> {
+    let root = state.root()?;
+    ink_server::aim(&ink, target.map(|t| (t, root)));
+    Ok(())
+}
+
+/// Throw away photos of paper answers: these ones, or old ones that no quiz needs.
+#[tauri::command]
+fn clear_snaps(state: State<AppState>, these: Option<Vec<String>>, keep: Vec<String>) -> Res<()> {
+    ink_server::clear_photos(&state.root()?, these, keep);
+    Ok(())
+}
+
 /// Write binary data (base64), e.g. a PNG of a handwritten page.
 #[tauri::command]
 fn write_base64(state: State<AppState>, rel: String, data: String) -> Res<()> {
@@ -828,6 +843,8 @@ pub fn run() {
             open_web_window,
             ink_server_start,
             ink_server_stop,
+            snap_target,
+            clear_snaps,
             write_base64,
             clear_draft,
             clear_reading,

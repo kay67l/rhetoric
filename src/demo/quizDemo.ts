@@ -1,5 +1,6 @@
 import { api } from "../api";
 import { currentQuiz } from "../quizRun";
+import { photosOf, snapId } from "../snap";
 
 /** Preview only: pretend the agent writes a quiz, then marks it. */
 const QUESTIONS = [
@@ -17,6 +18,8 @@ const WHY = [
   "only addition can be swapped, choice B. In general $AB \\ne BA$.",
   "$\\frac{1}{ad - bc}\\begin{pmatrix}d & -b\\\\ -c & a\\end{pmatrix}$, when $ad - bc \\ne 0$.",
 ];
+/** What the pretend agent reads in a photo of a paper answer. */
+const ON_PAGE = ["1. $y = 5 - 2x$ ✓", "2. $5x + 3(5 - 2x) = 13$ ✓", "3. $5x + 15 - 6x = 13$ ✓", "4. $-x = 2$ ✗ $13 - 15 = -2$, so $-x = -2$", "5. $x = -2$, $y = 9$ ✓ (follows)"];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function playDemoQuiz() {
@@ -37,12 +40,14 @@ export async function markDemoQuiz() {
   for (let i = 0; i < run.asked.length; i++) {
     await sleep(800);
     const mine = run.answers[`Q${i + 1}`] ?? "";
+    const paper = photosOf(snapId("quiz", run.rel, `Q${i + 1}`)).length > 0;
     const ok = RIGHT[i % RIGHT.length].test(mine.trim());
     const lines = (await api.readText(run.rel)).split("\n");
     const at = lines.findIndex((l) => l.trim() === `### Q${i + 1}`);
     let a = lines.findIndex((l, k) => k > at && l.startsWith("**My answer:**"));
     while (lines[a + 1]?.trim()) a++;
-    lines.splice(a + 1, 0, `**Mark:** ${run.mock ? (ok ? "right, 20/20. " : mine.trim() ? "partly, 8/20. " : "wrong, 0/20. ") : ok ? "right, " : mine.trim() ? "wrong, " : "wrong, the answer is: "}${WHY[i % WHY.length]}`);
+    if (paper) lines.splice(++a, 0, ...ON_PAGE.concat("", "**Mark:** partly, 3/5. The method is right. One sign goes wrong when 15 is moved across: $x = 2$ and $y = 1$."));
+    else lines.splice(a + 1, 0, `**Mark:** ${run.mock ? (ok ? "right, 20/20. " : mine.trim() ? "partly, 8/20. " : "wrong, 0/20. ") : ok ? "right, " : mine.trim() ? "wrong, " : "wrong, the answer is: "}${WHY[i % WHY.length]}`);
     await api.writeText(run.rel, lines.join("\n"));
   }
 }

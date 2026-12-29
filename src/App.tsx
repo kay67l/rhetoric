@@ -54,6 +54,7 @@ import { watchGuesses } from "./guess";
 import { countFor, watchBalance } from "./balance";
 import type { ScheduleItem } from "./study";
 import { beginQuiz, currentQuiz, openQuiz, useQuizRun, watchQuiz, type QuizWish } from "./quizRun";
+import { clearOldPhotos, watchPhone } from "./snap";
 import OpenFiles from "./components/OpenFiles";
 import SafeArea from "./components/SafeArea";
 import Edge, { useWidth } from "./components/Edge";
@@ -240,6 +241,7 @@ export default function App() {
       const info = await api.openVault(path);
       openPlaces(info.path);
       setVault(info);
+      clearOldPhotos(currentQuiz()?.rel ?? null);
       showView("today");
       setOpenRel(null);
       setTrackId(info.tracks[0]?.id ?? null);
@@ -426,11 +428,16 @@ export default function App() {
 
   // Quizzes: asked for from any page, answered in the Track's Practice tab.
   const onQuiz = useRef<(w: QuizWish) => void>(() => undefined);
+  const [practiceAt, setPracticeAt] = useState<PracticeIntent | null>(null);
+  useEffect(() => {
+    if (view !== "practice") setPracticeAt(null);
+  }, [view]);
   onQuiz.current = (w) => {
     if (!vault) return;
     const t = w.track ?? track;
     void beginQuiz(vault.path, { ...w, track: t }).then((prompt) => {
-      if (t) goTrack(t.id, "practice", { tab: "quiz" });
+      if (view === "practice") setPracticeAt({ tab: "quiz", n: Date.now() }); // the page for all courses shows it itself
+      else if (t) goTrack(t.id, "practice", { tab: "quiz" });
       askAgent(prompt, t);
       if ((window as unknown as { __rhetoricDemo?: boolean }).__rhetoricDemo) void import("./demo/quizDemo").then((m) => m.playDemoQuiz());
     });
@@ -504,6 +511,7 @@ export default function App() {
   // Tell the agent what's on screen (.rhetoric/now-viewing.md).
   useEffect(() => watchSelection(), []);
   useEffect(() => watchBalance(), []);
+  useEffect(() => watchPhone(), []);
   // Practice across all Tracks counts for none of them in particular.
   const counted = view === "track" || view === "page" ? (track?.rel ?? "") : "";
   useEffect(() => countFor(counted, settings.balance !== false), [counted, settings.balance]);
@@ -668,10 +676,10 @@ export default function App() {
               <div className="hero">
                 <div>
                   <h1>Practice</h1>
-                  <p>Review, flashcards, quizzes and mistakes across all your Tracks.</p>
+                  <p>One place for the practice from all your courses. It is the same practice as inside each course, with the same progress.</p>
                 </div>
               </div>
-              <PracticeTabs tracks={vault.tracks} vaultPath={vault.path} refreshKey={refreshKey} onOpen={openPage} onAsk={askAgent} onTrack={(id, intent) => goTrack(id, "practice", intent)} />
+              <PracticeTabs tracks={vault.tracks} intent={practiceAt} vaultPath={vault.path} refreshKey={refreshKey} onOpen={openPage} onAsk={askAgent} onTrack={(id, intent) => goTrack(id, "practice", intent)} />
             </div>
           )}
           {view === "schedule" && <Schedule tracks={vault.tracks} vaultPath={vault.path} refreshKey={refreshKey} onAsk={askAgent} exam={exam} onExam={openExam} onPractice={(id, intent) => goTrack(id, "practice", intent)} onOpen={openPage} />}

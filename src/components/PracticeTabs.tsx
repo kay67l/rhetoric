@@ -1,7 +1,7 @@
 import { practiceDirs } from "../practiceFiles";
-import { isMock, markPrompt, openQuiz, patchRun, startQuiz, useQuizRun } from "../quizRun";
-import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Bot, CheckCircle2, FileText, Layers, ListChecks, Mic, RotateCcw, Sparkles, Timer } from "lucide-react";
+import { hasAnswer, isMock, markPrompt, openQuiz, patchRun, startQuiz, useQuizRun } from "../quizRun";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Bot, CheckCircle2, FileText, Layers, ListChecks, Mic, RotateCcw, Sparkles } from "lucide-react";
 import { offerExplain } from "../chapter";
 import { api, inTauri, type Card, type Track } from "../api";
 import { loadBanks, realQuestions, type BankQuestion } from "../banks";
@@ -14,10 +14,11 @@ import Md from "./Md";
 import { buddySay } from "../buddy";
 import { BACKGROUND_AGENTS, buildPractice, lastBuilt, practiceAgent, practiceAgents, setPracticeAgent } from "../practiceBuilder";
 import Count from "./Count";
-import { offerMock } from "./MockExam";
 import Practice from "./Practice";
 import QuizRunner from "./QuizRunner";
-import QuestionBanks, { StatusBar } from "./QuestionBanks";
+import CourseRows from "./CourseRows";
+import QuestionBanks from "./QuestionBanks";
+import QuickQuiz from "./QuickQuiz";
 
 /** Practice inside a Track (or across all Tracks): Review, Flashcards,
  *  Quizzes and Mistakes, each its own tab. */
@@ -38,7 +39,8 @@ export interface PracticeIntent {
 const plain = (s: string) => s.replace(/\[\[([^[\],\n]+)\]\]/g, "$1");
 
 interface MistakesProps {
-  tracks: Track[];
+  tracks: Track[]; // all of them
+  scope: Track[]; // the ones on screen
   track?: Track;
   refreshKey: number;
   onOpen: (r: string) => void;
@@ -47,19 +49,18 @@ interface MistakesProps {
   onCards: (ids: string[]) => void;
 }
 
-function Mistakes({ tracks, track, refreshKey, onOpen, onAsk, onRedo, onCards }: MistakesProps) {
+function Mistakes({ tracks, scope, track, refreshKey, onOpen, onAsk, onRedo, onCards }: MistakesProps) {
   const [cards, setCards] = useState<MissedCard[] | null>(null);
   const [all, setAll] = useState<Mistake[]>([]);
   const [mr, setMr] = useState<MistakeReviews>({});
   const [showDone, setShowDone] = useState(false);
   const [more, setMore] = useState(false);
   const load = useCallback(async () => {
-    const scope = track ? [track] : tracks;
     const [c, m, r] = await Promise.all([loadMissedCards(scope), loadMistakes(scope, tracks), loadMistakeReviews()]);
     setAll(m);
     setMr(r);
     setCards(c);
-  }, [tracks, track]);
+  }, [tracks, scope]);
   useEffect(() => void load(), [load, refreshKey]);
   if (!cards) return null;
 
@@ -400,11 +401,16 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
   const [launch, setLaunch] = useState<{ match: (q: BankQuestion) => boolean; n: number; all?: boolean; shuffle?: boolean } | null>(null);
   const [cardStart, setCardStart] = useState(0);
   const [cardPick, setCardPick] = useState<{ ids: string[]; n: number } | null>(null);
-  const scope = track ? [track] : tracks;
+  // Across all courses, a few of them can be picked out. The cards, questions and marks are the courses' own.
+  const [picked, setPicked] = useState<string[]>([]);
+  const scope = useMemo(() => {
+    const some = tracks.filter((t) => picked.includes(t.id));
+    return track ? [track] : some.length ? some : tracks;
+  }, [track, tracks, picked]);
   const run = useQuizRun();
   const [quizOpen, setQuizOpen] = useState(true); // a quiz in progress shows itself unless paused
   useEffect(() => setQuizOpen(true), [run?.rel, run?.stage]);
-  const quizTrack = run && scope.find((t) => t.id === run.trackId);
+  const quizTrack = run && (track ? [track] : tracks).find((t) => t.id === run.trackId);
   const resume = run && quizTrack && (
     <div className="card static quiz-resume">
       <ListChecks size={18} />
@@ -416,7 +422,7 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
             : run.stage === "ready"
               ? "Ready to start."
             : run.stage === "answering"
-              ? `${run.asked.filter((q) => run.answers[q.name]?.trim() || run.hand[q.name]).length} of ${run.asked.length} answered.`
+              ? `${run.asked.filter((q) => hasAnswer(run, q.name)).length} of ${run.asked.length} answered.`
               : run.stage === "marking"
                 ? "The agent is marking your answers."
                 : "Marked."}
@@ -448,14 +454,7 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
             : i.bank
               ? (q: BankQuestion) => (q.bank.endsWith(i.bank!) || q.bank.endsWith(`${i.bank}.md`)) && q.status !== "mastered"
               : () => true;
-      if (track) setLaunch({ match, n: Date.now(), shuffle: !!i.shuffle });
-      else if (tracks.length) {
-        // across Tracks: open the first Track that has matching questions
-        void Promise.all(tracks.map(async (t) => [t, (await loadBanks(t)).flatMap(realQuestions).some(match)] as const)).then((r) => {
-          const hit = r.find(([, ok]) => ok)?.[0];
-          if (hit) onTrack?.(hit.id, i);
-        });
-      }
+      setLaunch({ match, n: Date.now(), shuffle: !!i.shuffle });
     }
   };
 
@@ -471,8 +470,22 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
     ["mistakes", "Mistakes", <AlertTriangle size={14} key="m" />],
   ];
 
+  const pick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const inQuiz = tab === "quiz" && !!quizTrack && quizOpen;
   return (
     <div>
+      {!track && tracks.length > 1 && !inQuiz && (
+        <div className="chips course-pick" role="group" aria-label="Courses">
+          <button className={`chip topic-chip ${picked.length ? "" : "on"}`} onClick={() => setPicked([])}>
+            All courses
+          </button>
+          {tracks.map((t) => (
+            <button key={t.id} className={`chip topic-chip ${picked.includes(t.id) ? "on" : ""}`} aria-pressed={picked.includes(t.id)} onClick={() => pick(t.id)}>
+              <span className="dot" style={{ background: t.colour }} /> {t.name}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="tabs sub">
         {tabs.map(([k, l, icon]) => (
           <button key={k} className={tab === k ? "on" : ""} onClick={() => go({ tab: k })}>
@@ -481,45 +494,38 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
         ))}
       </div>
       {tab === "review" && <Review tracks={scope} allTracks={tracks} only={track} refreshKey={refreshKey} onGo={go} onAsk={onAsk} />}
+      {tab === "review" && !track && <CourseRows tracks={tracks} all={tracks} refreshKey={refreshKey} picked={picked} onPick={(id) => setPicked(picked.length === 1 && picked[0] === id ? [] : [id])} onOpen={(id) => onTrack?.(id)} />}
       {tab === "cards" && (
         <Practice tracks={scope} embedded refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} onTrack={(id) => onTrack?.(id)} topic={topic} onClearTopic={() => setTopic(null)} autoStart={cardStart} pick={cardPick} onMistakes={() => go({ tab: "mistakes" })} />
       )}
       {tab === "quiz" &&
         (quizTrack && quizOpen ? (
           <QuizRunner track={quizTrack} vaultPath={vaultPath} onAsk={onAsk} onOpen={onOpen} onLeave={() => setQuizOpen(false)} onMistakes={() => go({ tab: "mistakes" })} />
-        ) : track ? (
-          <>
-            {resume}
-            <QuestionBanks track={track} refreshKey={refreshKey} onOpen={onOpen} onAsk={(p) => onAsk(p, track)} launch={launch} bankFilter={bank ?? topic} onClearFilter={() => (setBank(null), setTopic(null))} />
-            <div className="card static add-box" style={{ marginTop: 14 }}>
-              <h3>
-                <Sparkles size={16} /> Quick quiz from the agent
-              </h3>
-              <p>
-                The agent writes a short quiz from your notes{topic ? ` on ${topic}` : ""}. You answer it here, one question at a time, and the agent marks every answer. What you get wrong goes to Mistakes.
-              </p>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {[5, 10].map((n) => (
-                  <button key={n} className="btn small" onClick={() => startQuiz({ track, n, topic })}>
-                    <Bot size={13} /> {n} questions
-                  </button>
-                ))}
-                <button className="btn small" onClick={() => offerMock({ track })} title="A paper made from your past papers, against the clock, with your notes and the agent closed">
-                  <Timer size={13} /> Mock exam
-                </button>
-              </div>
-            </div>
-            <SavedQuizzes track={track} vaultPath={vaultPath} refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} />
-          </>
         ) : (
           <>
             {resume}
-            <BankSummary tracks={tracks} refreshKey={refreshKey} onTrack={(id) => onTrack?.(id, { tab: "quiz" })} />
+            <QuestionBanks
+              key={track?.id ?? "all"}
+              track={track}
+              tracks={scope}
+              refreshKey={refreshKey}
+              onOpen={onOpen}
+              onAsk={onAsk}
+              onTrack={(id) => onTrack?.(id, { tab: "quiz" })}
+              launch={launch}
+              bankFilter={bank ?? topic}
+              onClearFilter={() => (setBank(null), setTopic(null))}
+            />
+            <div style={{ marginTop: 14 }}>
+              <QuickQuiz track={track} tracks={scope} topic={topic} vaultPath={vaultPath} onAsk={onAsk} />
+            </div>
+            <SavedQuizzes tracks={scope} many={!track} vaultPath={vaultPath} refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} />
           </>
         ))}
       {tab === "mistakes" && (
         <Mistakes
           tracks={tracks}
+          scope={scope}
           track={track}
           refreshKey={refreshKey}
           onOpen={onOpen}
@@ -541,10 +547,10 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
             if (m.from === "quiz" || !t) return fresh();
             void loadBanks(t).then((b) => {
               if (!b.flatMap(realQuestions).some(inBank)) fresh();
-              else if (track) {
+              else {
                 setTab("quiz");
                 setLaunch({ match: inBank, n: Date.now() });
-              } else onTrack?.(t.id, { tab: "mistakes" });
+              }
             });
           }}
         />
@@ -553,55 +559,26 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
   );
 }
 
-function BankSummary({ tracks, refreshKey, onTrack }: { tracks: Track[]; refreshKey: number; onTrack: (id: string) => void }) {
-  const [qs, setQs] = useState<Record<string, BankQuestion[]>>({});
-  useEffect(() => {
-    Promise.all(tracks.map(async (t) => [t.id, (await loadBanks(t)).flatMap(realQuestions)] as const)).then((e) => setQs(Object.fromEntries(e)));
-  }, [tracks, refreshKey]);
-  const withQs = tracks.filter((t) => qs[t.id]?.length);
-  return (
-    <div className="list">
-      {withQs.length === 0 && <div className="empty">No question banks found yet.</div>}
-      {withQs.map((t) => {
-        const list = qs[t.id];
-        const open = list.filter((q) => q.status === "unsolved" || q.status === "review" || q.status === "attempted").length;
-        return (
-          <div key={t.id} className="list-row" style={{ cursor: "default" }}>
-            <span className="dot" style={{ background: t.colour }} />
-            <span style={{ fontWeight: 600 }}>{t.name}</span>
-            <div className="spacer" />
-            <StatusBar qs={list} />
-            <span className="meta" style={{ marginLeft: 0, minWidth: 150, textAlign: "right" }}>
-              {list.length} questions · {open} open
-            </span>
-            <button className="btn small" onClick={() => onTrack(t.id)}>
-              Practise
-            </button>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /** Quizzes the agent saved in <track>/questions/quizzes, newest first, with their scores. */
-function SavedQuizzes({ track, vaultPath, refreshKey, onOpen, onAsk }: { track: Track; vaultPath: string; refreshKey: number; onOpen: (rel: string) => void; onAsk: (p: string, t?: Track) => void }) {
-  const [items, setItems] = useState<Quiz[] | null>(null);
+function SavedQuizzes({ tracks, many, vaultPath, refreshKey, onOpen, onAsk }: { tracks: Track[]; /** Say which course each one is from. */ many: boolean; vaultPath: string; refreshKey: number; onOpen: (rel: string) => void; onAsk: (p: string, t?: Track) => void }) {
+  const [items, setItems] = useState<{ q: Quiz; track: Track }[] | null>(null);
+  const [more, setMore] = useState(false);
   useEffect(() => {
     let alive = true;
-    void loadQuizzes(track).then((q) => alive && setItems(q));
+    void Promise.all(tracks.map(async (track) => (await loadQuizzes(track)).map((q) => ({ q, track })))).then((all) => alive && setItems(all.flat().sort((a, b) => b.q.date.localeCompare(a.q.date) || b.q.rel.localeCompare(a.q.rel))));
     return () => {
       alive = false;
     };
-  }, [track, refreshKey]);
+  }, [tracks, refreshKey]);
+  const shown = many && !more ? items?.slice(0, 12) : items;
   return (
     <div style={{ marginTop: 14 }}>
       <div className="section-title">Saved quizzes</div>
       {!items?.length ? (
-        <p className="saved">No saved quizzes yet. Every quiz is saved in {practiceDirs(track).quizzes}/ with your answers and score.</p>
+        <p className="saved">No saved quizzes yet. Every quiz is saved in {many ? "its course" : `${practiceDirs(tracks[0]).quizzes}/`} with your answers and score.</p>
       ) : (
         <div className="list">
-          {items.map((q) => {
+          {shown!.map(({ q, track }) => {
             const unmarked = q.questions.filter((x) => x.mine && !x.verdict).length;
             const fresh = q.questions.length > 0 && q.questions.every((x) => !x.mine && !x.verdict);
             const right = q.questions.filter((x) => x.verdict === "right").length;
@@ -610,7 +587,14 @@ function SavedQuizzes({ track, vaultPath, refreshKey, onOpen, onAsk }: { track: 
             return (
               <div key={q.rel} className="list-row" onClick={() => (q.questions.length ? openQuiz(q, track.id) : onOpen(q.rel))}>
                 <span className="saved" style={{ fontFamily: "var(--mono)", minWidth: 86 }}>{q.date}</span>
-                <span style={{ flex: 1 }}>{q.title}</span>
+                <span style={{ flex: 1 }}>
+                  {q.title}
+                  {many && (
+                    <small className="sq-course">
+                      <span className="dot" style={{ background: track.colour }} /> {track.name}
+                    </small>
+                  )}
+                </span>
                 {unmarked > 0 && <span className="chip">{unmarked} not marked</span>}
                 {wrong > 0 && <span className="chip">{wrong} in Mistakes</span>}
                 {(q.score || right + wrong > 0) && <span className="badge">{q.score ?? `${right}/${right + wrong}`}</span>}
@@ -640,6 +624,11 @@ function SavedQuizzes({ track, vaultPath, refreshKey, onOpen, onAsk }: { track: 
               </div>
             );
           })}
+          {items.length > shown!.length && (
+            <button className="btn small ghost" style={{ margin: 8 }} onClick={() => setMore(true)}>
+              Show {items.length - shown!.length} more
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -16,6 +16,18 @@ const files = new Map<string, string>(Object.entries(packed.files as Record<stri
 const dirs = new Set<string>(packed.dirs as string[]);
 const mtimes = new Map<string, number>();
 const pics = new Map<string, string>(); // written pictures, as base64
+let target: { id: string } | null = null; // the question a phone would take a photo for
+/** Preview only: what a phone does. `snap()` opens its camera page, `snap(jpeg)` sends a photo (base64). */
+(window as unknown as { __rhetoricPhone: object }).__rhetoricPhone = {
+  now: () => target,
+  snap: async (jpeg?: string) => {
+    await emit("ink://phone", { type: "camera" });
+    if (!jpeg || !target) return;
+    const rel = `.rhetoric/snaps/${Date.now()}.jpg`;
+    pics.set(rel, jpeg);
+    await emit("ink://phone", { type: "photo", id: target.id, rel });
+  },
+};
 // Sample agent skills and a learning path, so those tabs have something to show.
 files.set(
   "sem-1/math-140-algebra/questions/quizzes/2026-12-20-matrices.md",
@@ -380,6 +392,12 @@ export function installDemoBackend() {
         }
         case "clear_reading":
           return null;
+        case "snap_target":
+          target = a.target;
+          return null;
+        case "clear_snaps":
+          (a.these ?? []).forEach((r: string) => pics.delete(r));
+          return null;
         case "clear_draft":
           files.delete(".rhetoric/schedule-draft.json");
           return null;
@@ -411,6 +429,7 @@ export function installDemoBackend() {
         case "update_install":
           throw "cancelled";
         case "ink_server_start":
+          if (new URLSearchParams(location.search).has("phone")) return "http://192.168.1.20:8765/?t=preview";
           throw new Error("The phone link needs the desktop app (it runs a small server on your laptop's Wi-Fi).");
         case "open_timer_window":
         case "open_web_window":

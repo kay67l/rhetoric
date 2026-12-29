@@ -1,3 +1,5 @@
+import findQuestions from "./skills/find-questions.md?raw";
+
 /** Learning skills that ship with Rhetoric. Each one is a Claude Code style
  *  SKILL.md that tells the agent how to work with the student, following the
  *  vault's SCHEMA.md rules (student attempts first, banks are student-owned,
@@ -104,8 +106,16 @@ Make me feel that I could have found the idea myself. I should see it move first
 End with two or three questions that need the idea in a new situation, not the same numbers again. Tell me honestly that watching is not enough: I only know it when I have done some myself.`,
 };
 
+/** Also given out as a file, so it is kept as one. A copy in the reader's library has the same
+ *  folder name and always wins, so it never shows up twice. */
+export const FIND_QUESTIONS: SkillTemplate = (() => {
+  const [, head, body] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(findQuestions)!;
+  return { folder: "find-questions", name: "find-questions", description: /^description:\s*(.*)$/m.exec(head)![1], body };
+})();
+
 export const SKILL_TEMPLATES: SkillTemplate[] = [
   LIKE_3B1B,
+  FIND_QUESTIONS,
   {
     folder: "teach-like-the-best",
     name: "teach-like-the-best",

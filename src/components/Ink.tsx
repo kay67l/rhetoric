@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import QRCode from "qrcode";
-import { Bot, Eraser, FilePlus2, Highlighter, Pen, Redo2, Smartphone, Trash2, Undo2, X } from "lucide-react";
+import { Bot, Eraser, FilePlus2, Highlighter, Pen, Redo2, Smartphone, Trash2, Undo2 } from "lucide-react";
+import PhoneLink from "./PhoneLink";
 import { api, type Entry, type Track } from "../api";
 import { buddySay } from "../buddy";
-import { isWindows } from "../platform";
 import { useBlackboardTheme } from "../boardFace";
 import chalkUrl from "../assets/chalk.png";
 
@@ -133,8 +132,7 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, 
   const [width, setWidth] = useState(2.2);
   const [bg, setBg] = useState<Bg>("lines");
   const [offY, setOffY] = useState(0);
-  const [phone, setPhone] = useState<{ url: string; qr: string } | null>(null);
-  const [phoneErr, setPhoneErr] = useState("");
+  const [phone, setPhone] = useState(false);
   const [phoneLinked, setPhoneLinked] = useState(false);
   const [saved, setSaved] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -338,7 +336,7 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, 
   useEffect(() => {
     const un = listen<{ type: string; stroke?: Stroke; url?: string }>("ink://phone", (e) => {
       const ev = e.payload;
-      if (ev.type === "server") return; // server started; no phone yet
+      if (!["hello", "live", "stroke", "undo", "clear"].includes(ev.type)) return; // the camera page, or no phone yet
       setPhoneLinked((was) => {
         if (!was) buddySay("Phone linked. Write on it and I'll copy it here.", "wow");
         return true;
@@ -363,17 +361,6 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, 
     });
     return () => void un.then((f) => f());
   }, [draw]);
-
-  const linkPhone = async () => {
-    setPhoneErr("");
-    try {
-      const url = await api.inkServerStart();
-      setPhone({ url, qr: await QRCode.toDataURL(url, { margin: 1, width: 240 }) });
-    } catch (e) {
-      setPhoneErr(String((e as Error).message ?? e));
-      setPhone({ url: "", qr: "" });
-    }
-  };
 
   const sendToAgent = async () => {
     if (!rel) return;
@@ -466,7 +453,7 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, 
         )}
         <div className="spacer" />
         <span className="saved">{saved}</span>
-        <button className={`btn small ${phoneLinked ? "primary" : ""}`} onClick={linkPhone} title="Write on your phone and see it here">
+        <button className={`btn small ${phoneLinked ? "primary" : ""}`} onClick={() => setPhone(true)} title="Write on your phone and see it here">
           <Smartphone size={13} /> {phoneLinked ? "Phone linked" : "Use my phone"}
         </button>
         <button className="btn small primary" disabled={!strokes.length} onClick={() => void sendToAgent()}>
@@ -499,37 +486,7 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, 
           </div>
         </div>
       </div>
-      {phone && (
-        <div className="overlay" onMouseDown={() => setPhone(null)}>
-          <div className="dialog phone-dialog" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="row-between" style={{ margin: 0 }}>
-              <h2 style={{ margin: 0 }}>Write on your phone</h2>
-              <button className="icon-btn" onClick={() => setPhone(null)}>
-                <X size={16} />
-              </button>
-            </div>
-            {phoneErr ? (
-              <div className="error">{phoneErr}</div>
-            ) : (
-              <>
-                <p className="saved">Phone and laptop must be on the same Wi-Fi. Scan this with your phone's camera; what you write there appears on this page live.</p>
-                <img src={phone.qr} alt="QR code" className="qr" />
-                <code className="install" style={{ alignSelf: "center" }}>
-                  {phone.url}
-                </code>
-                <p className="saved" style={{ fontSize: 12 }}>
-                  The link only works while Rhetoric is open.{" "}
-                  {isWindows ? (
-                    <>If Windows asks whether Rhetoric may use the network, allow it on private networks.</>
-                  ) : (
-                    <>If the phone can't connect, Fedora's firewall may be blocking it: <code>sudo firewall-cmd --add-port=8765-8784/tcp</code></>
-                  )}
-                </p>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {phone && <PhoneLink title="Write on your phone" text="Phone and laptop must be on the same Wi-Fi. Scan this with your phone's camera; what you write there appears on this page live. The link only works while Rhetoric is open." onClose={() => setPhone(false)} />}
     </div>
   );
 }

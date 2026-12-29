@@ -51,7 +51,7 @@ export const DEFAULT_AGENTS: AgentDef[] = [
     id: "opencode",
     label: "OpenCode",
     command: "opencode",
-    note: "Open-source agent with free models: no account and no key needed (/models shows them, version 2 or newer). Install: " + (isWindows ? "npm install -g @opencode/cli --allow-scripts=@opencode/cli (in PowerShell; needs Node.js)" : "curl -fsSL https://opencode.ai/v2/install | bash"),
+    note: "Open-source agent with free models: no account and no key needed (/models shows them, version 2 or newer). Install: " + (isWindows ? 'npm.cmd install -g "@opencode/cli" "--allow-scripts=@opencode/cli" (in PowerShell; needs Node.js)' : "curl -fsSL https://opencode.ai/v2/install | bash"),
   },
   {
     id: "shell",

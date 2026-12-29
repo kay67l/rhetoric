@@ -111,7 +111,7 @@ export function quizAgain(d: Pick<TopicDue, "track" | "step" | "missed">) {
     n: 4,
     topic: d.step.title,
     from:
-      `on "${d.step.title}", a topic I finished a while ago, to see what I still know. Cover its main ideas, not one corner of it, made only from my notes, sources and past questions in this Track.${notes}` +
+      `on "${d.step.title}", a topic I finished a while ago, to see what I still know. Cover its main ideas, not one corner of it, from easy to hard, made only from my notes, sources and past questions in this Track.${notes}` +
       (d.missed.length ? ` Last time I missed these, so ask about the same ideas again with other numbers and words: ${d.missed.map((m) => `"${m}"`).join("; ")}` : ""),
   });
 }

@@ -4,6 +4,10 @@ import { Bot, ChevronLeft, ChevronRight, Eye, FileText, Flag, PenLine, Save, Pre
 import { api, type Track } from "../api";
 import { buddySay } from "../buddy";
 import Ink from "./Ink";
+import { photosOf, snapId, usePhotos } from "../snap";
+import { ON_PAPER, stepRules, stepsOf } from "../steps";
+import { SnapButton, Snaps } from "./Snap";
+import Steps from "./Steps";
 import { countStatuses, loadBanks, realQuestions, STATUS_COLOUR, STATUSES, updateQuestion, type Bank, type BankQuestion, type Status } from "../banks";
 import { begun, keepShuffle, keyOf, savedShuffle, shuffle, topicOf, type Shuffled } from "../shuffle";
 import { today } from "../study";
@@ -11,10 +15,14 @@ import Md from "./Md";
 import { setViewing } from "../viewing";
 
 interface Props {
-  track: Track;
+  /** One course; without it, the questions of all these courses together. */
+  track?: Track;
+  tracks: Track[];
   refreshKey: number;
   onOpen: (rel: string) => void;
-  onAsk: (prompt: string) => void;
+  onAsk: (prompt: string, track?: Track) => void;
+  /** Go to a course's own page. */
+  onTrack?: (id: string) => void;
   /** Start a session on these questions straight away (from Mistakes, Review or the Path). */
   launch?: { match: (q: BankQuestion) => boolean; n: number; all?: boolean; shuffle?: boolean } | null;
   /** Only show banks whose file or title matches. */
@@ -36,11 +44,14 @@ export function StatusBar({ qs }: { qs: BankQuestion[] }) {
 
 const local = (t: Track, rel: string) => (t.rel ? rel.slice(t.rel.length + 1) : rel);
 
-/** Practise the "### Q" question banks in a Track's questions/ folder. */
-export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch, bankFilter, onClearFilter }: Props) {
+/** Practise the "### Q" question banks in the questions/ folder of a Track, or of several at once.
+ *  Either way the answers go into the same files, so nothing is counted twice. */
+export default function QuestionBanks({ track: only, tracks, refreshKey, onOpen, onAsk: askIn, onTrack, launch, bankFilter, onClearFilter }: Props) {
+  const place = only?.id ?? "all";
+  const courseOf = useCallback((rel: string) => only ?? [...tracks].sort((a, b) => b.rel.length - a.rel.length).find((t) => !t.rel || rel.startsWith(`${t.rel}/`)), [only, tracks]);
   const [banks, setBanks] = useState<Bank[] | null>(null);
   const [session, setSession] = useState<{ keys: string[]; i: number } | null>(null);
-  const [mix, setMixed] = useState<Shuffled | null>(() => savedShuffle(track.id)); // the shuffled session, also while it is left
+  const [mix, setMixed] = useState<Shuffled | null>(() => savedShuffle(place)); // the shuffled session, also while it is left
   const [setup, setSetup] = useState<{ on: string[]; n: number } | null>(null);
   const [summing, setSumming] = useState(false);
   const [attempt, setAttempt] = useState("");
@@ -49,7 +60,7 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
   const [saved, setSaved] = useState("");
   const [hand, setHand] = useState(false);
 
-  const reload = useCallback(() => loadBanks(track).then(setBanks), [track]);
+  const reload = useCallback(() => Promise.all(tracks.map(loadBanks)).then((b) => setBanks([...new Map(b.flat().map((x) => [x.rel, x])).values()])), [tracks]);
   useEffect(() => {
     void reload();
   }, [reload, refreshKey]);
@@ -57,11 +68,13 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
   const setMix = (s: Shuffled | null) => {
     latest.current = s;
     setMixed(s);
-    keepShuffle(track.id, s);
+    keepShuffle(place, s);
   };
   const latest = useRef(mix);
   const all = useMemo(() => (banks ?? []).flatMap(realQuestions), [banks]);
   const current = session ? all.find((q) => keyOf(q) === session.keys[session.i]) : undefined;
+  const track = (current && courseOf(current.bank)) ?? only ?? tracks[0]; // the course of the question on screen
+  const onAsk = (p: string) => askIn(p, track);
 
   useEffect(() => {
     // Shuffled questions start with an empty answer; what was written before is kept under the new one.
@@ -72,6 +85,19 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
     setSaved("");
     setHand(false);
   }, [current?.bank, current?.heading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The agent wrote in the file (the steps of a photo, say): show that, unless something else was typed meanwhile.
+  const inFile = current?.parts.Attempt ?? "";
+  const before = useRef({ key: "", text: "" });
+  useEffect(() => {
+    const key = current ? keyOf(current) : "";
+    const was = before.current;
+    before.current = { key, text: inFile };
+    if (was.key === key && was.text !== inFile) setAttempt((a) => (a.trim() === was.text.trim() || !a.trim() ? inFile : a));
+  }, [current, inFile]);
+  const paper = current ? snapId("bank", current.bank, current.heading) : "";
+  const photos = usePhotos()[paper]?.rels ?? [];
+  const steps = current && inFile !== earlier?.text ? stepsOf(inFile.split("*Earlier attempt")[0]) : null;
 
   // The agent can see which question is on screen.
   useEffect(() => {
@@ -132,8 +158,25 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
     setSaved("Attempt saved to the question bank.");
   };
 
+  /** Working on paper: the agent copies it into the file step by step, so the photo can go. */
+  const checkPhotos = async () => {
+    if (!current) return;
+    const files = await Promise.all(photosOf(paper).map((p) => api.absPath(p)));
+    const typed = attempt.trim() === inFile.trim() ? "" : attempt.trim();
+    const fields: Record<string, string> = { "last-attempt": today() };
+    if (current.status === "unsolved") fields.status = "attempted";
+    await write(current, { attempt: whole(`${typed}\n\n${ON_PAPER}`), fields });
+    reveal();
+    buddySay("Sent your paper to the agent.", "think");
+    onAsk(
+      `Practice session: I worked ${current.heading} in ${local(track, current.bank)} out on paper. The photos of my work: ${files.join(" and ")}. Open them first. In the bank file, for this question, ${stepRules(`"**Attempt:**", below "${ON_PAPER}",`)}` +
+        `Then tell me here what I got right and wrong, follow SCHEMA.md to update the question's status, error-type and last-attempt fields, and add any mistake to the vault's questions/error-log.md. Do not show me the full solution unless my attempt is correct or I ask.${ABOUT_METHOD}`,
+    );
+  };
+
   const check = async () => {
     if (!current) return;
+    if (photos.length) return checkPhotos();
     if (attempt.trim() && whole(attempt).trim() !== (current.parts.Attempt ?? "").trim()) await saveAttempt();
     reveal();
     onAsk(
@@ -155,8 +198,8 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
     reveal();
     buddySay("Sent your handwriting to the agent.", "think");
     onAsk(
-      `Practice session: my working for ${current.heading} in ${local(track, current.bank)} is handwritten in the image ${png} (it is also linked under Attempt). Read the image carefully and write out what I wrote in clean form first, then check it step by step following SCHEMA.md. ` +
-        `Tell me what I got right and wrong, then update the question's status, error-type and last-attempt fields, and add any mistake to the vault's questions/error-log.md. Do not show me the full solution unless my attempt is correct or I ask.${ABOUT_METHOD}`,
+      `Practice session: my working for ${current.heading} in ${local(track, current.bank)} is handwritten in the image ${png} (it is also linked under Attempt). Open it first. In the bank file, for this question, ${stepRules('"**Attempt:**", below the picture,')}` +
+        `Follow SCHEMA.md. Tell me what I got right and wrong, then update the question's status, error-type and last-attempt fields, and add any mistake to the vault's questions/error-log.md. Do not show me the full solution unless my attempt is correct or I ask.${ABOUT_METHOD}`,
     );
   };
 
@@ -168,6 +211,7 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
         banks={banks}
         mix={mix}
         colour={track.colour}
+        nameOf={only ? undefined : (rel) => courseOf(rel)?.name}
         onQuestion={(i) => {
           setSumming(false);
           goTo(i);
@@ -214,6 +258,7 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
                 <Tag size={11} /> Show the topic
               </button>
             )}
+            {!only && <span className="chip">{track.name}</span>}
             {current.checkpoint && (
               <span className="chip">
                 <Flag size={11} /> checkpoint
@@ -241,11 +286,14 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
           <div className="fc-sep" />
           <div className="fc-label">Your attempt</div>
           <textarea className="attempt" value={attempt} onChange={(e) => setAttempt(e.target.value)} placeholder={shuffled ? "Which method does this question need? Write that first, then work it out. Maths like $V = IR$ works." : "Work it out here first. Maths like $V = IR$ works."} rows={6} />
+          {steps && <Steps steps={steps} />}
+          <Snaps id={paper} hint />
           <div className="hand-row">
+            <SnapButton id={paper} label={hidden ? `Question ${session.i + 1}` : current.heading} question={current.parts.Question} />
             <button className={`btn small ${hand ? "primary" : ""}`} onClick={() => setHand((h) => !h)}>
               <PenLine size={13} /> {hand ? "Hide the writing pad" : "Write it by hand"}
             </button>
-            <span className="saved">Pen, graphics tablet, mouse or your phone. The agent reads your handwriting.</span>
+            <span className="saved">The agent reads your handwriting.</span>
           </div>
           {hand && (
             <div className="hand-pad">
@@ -289,7 +337,7 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
           <button className="btn" onClick={() => void saveAttempt()} disabled={!attempt.trim()}>
             <Save size={14} /> Save attempt
           </button>
-          <button className="btn primary" onClick={() => void check()} disabled={!attempt.trim()}>
+          <button className="btn primary" onClick={() => void check()} disabled={!attempt.trim() && !photos.length}>
             <Bot size={14} /> Check with the agent
           </button>
           <button className="btn" disabled={!current.parts.Solution || !attempt.trim()} onClick={() => (setShowSolution(true), reveal())} title={attempt.trim() ? "" : "Write an attempt first"}>
@@ -328,19 +376,26 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
   if (!banks.length)
     return (
       <div className="empty" style={{ padding: 20 }}>
-        No question banks yet. They live in this Track's <code>questions/</code> folder as <code>### Q1</code> blocks.
+        {only ? (
+          <>
+            No question banks yet. They live in this Track's <code>questions/</code> folder as <code>### Q1</code> blocks.
+          </>
+        ) : (
+          "No question banks yet. Every course has its own; they all come together here."
+        )}
       </div>
     );
   const c = countStatuses(all);
   const mixable = banks.filter((b) => realQuestions(b).length);
   const inSetup = mixable.filter((b) => setup?.on.includes(b.rel)).reduce((n, b) => n + realQuestions(b).length, 0);
   const fl = bankFilter?.toLowerCase();
+  const courses = tracks.map((t) => ({ t, banks: banks.filter((b) => courseOf(b.rel)?.id === t.id) })).filter((c) => c.banks.length);
   const shownBanks = fl ? banks.filter((b) => b.rel.toLowerCase().includes(fl) || b.title.toLowerCase().includes(fl)) : banks;
 
   return (
     <div>
       <div className="skills-head">
-        <h3 style={{ margin: 0 }}>Question banks</h3>
+        <h3 style={{ margin: 0 }}>{only || tracks.length === 1 ? "Question banks" : "Questions from all these courses"}</h3>
         <span className="saved">
           {all.length} questions · {c.unsolved} unsolved · {c.attempted} attempted · {c.review} to review · {c.mastered} mastered
         </span>
@@ -380,9 +435,25 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
           <h3>
             <Shuffle size={16} /> Shuffled practice
           </h3>
-          <p>Questions from these topics come mixed, and you aren't told which topic each one is from. Working out the method is part of it, as in an exam.</p>
+          <p>Questions from these {only ? "topics" : "courses"} come mixed, and you aren't told which topic each one is from. Working out the method is part of it, as in an exam.</p>
           <div className="topic-picks">
-            {mixable.map((b) => (
+            {!only &&
+              courses.map(({ t, banks: bs }) => {
+                const rels = bs.filter((b) => mixable.includes(b)).map((b) => b.rel);
+                const on = rels.filter((r) => setup.on.includes(r)).length;
+                return (
+                  <label key={t.id} className="topic-pick">
+                    <input
+                      type="checkbox"
+                      checked={on > 0}
+                      ref={(el) => void (el && (el.indeterminate = on > 0 && on < rels.length))}
+                      onChange={() => setSetup({ ...setup, on: [...setup.on.filter((r) => !rels.includes(r)), ...(on === rels.length ? [] : rels)] })}
+                    />
+                    {t.name} <small>{bs.reduce((n, b) => n + realQuestions(b).length, 0)}</small>
+                  </label>
+                );
+              })}
+            {only && mixable.map((b) => (
               <label key={b.rel} className="topic-pick">
                 <input
                   type="checkbox"
@@ -419,7 +490,28 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
         </p>
       )}
       <div className="list" style={{ marginTop: 10 }}>
-        {shownBanks.map((b) => {
+        {!only &&
+          courses.map(({ t, banks: bs }) => {
+            const qs = bs.flatMap(realQuestions);
+            const open = qs.filter((q) => q.status !== "mastered" && q.status !== "solved").length;
+            return (
+              <div key={t.id} className="list-row" style={{ cursor: "default" }}>
+                <span className="dot" style={{ background: t.colour }} />
+                <button className="link-btn" onClick={() => onTrack?.(t.id)} title="Go to this course">
+                  {t.name}
+                </button>
+                <div className="spacer" />
+                <StatusBar qs={qs} />
+                <span className="meta" style={{ marginLeft: 0, minWidth: 130, textAlign: "right" }}>
+                  {qs.length ? `${qs.length} questions, ${open} open` : "no questions yet"}
+                </span>
+                <button className="btn small" disabled={!qs.length} onClick={() => start(qs)}>
+                  Practise
+                </button>
+              </div>
+            );
+          })}
+        {only && shownBanks.map((b) => {
           const qs = realQuestions(b);
           const m = qs.filter((q) => q.status === "mastered").length;
           return (
@@ -448,7 +540,7 @@ export default function QuestionBanks({ track, refreshKey, onOpen, onAsk, launch
 }
 
 /** After a shuffled session: which topic each question was from, and how it went. */
-function ShuffleSummary({ banks, mix, colour, onQuestion, onAgain, onDone }: { banks: Bank[]; mix: Shuffled; colour: string; onQuestion: (i: number) => void; onAgain: () => void; onDone: () => void }) {
+function ShuffleSummary({ banks, mix, colour, nameOf, onQuestion, onAgain, onDone }: { banks: Bank[]; mix: Shuffled; colour: string; /** The course, when there are several. */ nameOf?: (rel: string) => string | undefined; onQuestion: (i: number) => void; onAgain: () => void; onDone: () => void }) {
   const rows = banks.map((b) => ({ b, qs: mix.keys.flatMap((k, i) => realQuestions(b).filter((q) => keyOf(q) === k).map((q) => ({ q, i }))) })).filter((r) => r.qs.length);
   return (
     <div className="qb-session">
@@ -461,7 +553,9 @@ function ShuffleSummary({ banks, mix, colour, onQuestion, onAgain, onDone }: { b
         <div className="shuffle-rows">
           {rows.map(({ b, qs }) => (
             <div key={b.rel}>
-              <b>{topicOf(b)}</b>
+              <b>
+                {topicOf(b)} {nameOf && <small>{nameOf(b.rel)}</small>}
+              </b>
               {qs.map(({ q, i }) => (
                 <button key={i} className="chip" onClick={() => onQuestion(i)} title={q.parts.Question.slice(0, 160)}>
                   <i className="dot" style={{ background: mix.tried.includes(keyOf(q)) ? STATUS_COLOUR[q.status] : "var(--faint)" }} /> {i + 1}: {mix.tried.includes(keyOf(q)) ? q.status : "not tried"}
