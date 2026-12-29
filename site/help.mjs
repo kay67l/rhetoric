@@ -2,7 +2,7 @@
 
 /** When the free models and OpenCode's screens were last looked at. Check both again before changing it. */
 const CHECKED = "29 December 2026";
-const NPM = 'npm install -g "@opencode/cli" "--allow-scripts=@opencode/cli"';
+const NPM = 'npm.cmd install -g "@opencode/cli" "--allow-scripts=@opencode/cli"';
 
 const cmd = (text) => `<div class="cmd"><pre><code>${text}</code></pre><button type="button" class="copy">Copy</button></div>`;
 const COPY = `<script>
@@ -97,15 +97,14 @@ export function agentPage({ page }) {
     body: `<main class="band paper first help">
 <h1>Set up a free AI agent</h1>
 <p class="lead">The agent is the AI that reads your notes and answers you. It's a separate program, so Rhetoric can't answer questions until you install one. These steps set up <b>OpenCode</b> with a free model. You don't need an account, a key or a bank card.</p>
-<p class="jump"><a href="#windows">Windows</a><a href="#linux">Linux</a><a href="#models">Which free model?</a><a href="#problems">Something went wrong</a></p>
+<p class="jump"><a href="#windows">Windows</a><a href="#linux">Linux</a><a href="#models">Which free model?</a><a href="#others">Claude Code or Antigravity</a><a href="#problems">Something went wrong</a></p>
 
 <section id="windows"><h2 class="os">On Windows</h2>
 <ol class="walk">
 ${step(1, "Install Node.js", `<p>OpenCode is installed with Node.js, a free program.</p><ul><li>Open <a href="https://nodejs.org/en/download">nodejs.org/en/download</a>.</li><li>Press <b>Windows Installer (.msi)</b> and open the file.</li><li>Press <b>Next</b> until it finishes. Leave every option as it is.</li></ul>`)}
 ${step(2, "Open PowerShell", `<p>Press the <b>Start</b> button, type <b>powershell</b>, and open <b>Windows PowerShell</b>. A window opens where you can type.</p><p>If it was already open, close it and open it again, so that it can find Node.js.</p>`)}
-${step(3, "Let it run installed commands", `<p>Copy this line, paste it into PowerShell with <b>Ctrl+V</b>, and press <b>Enter</b>. If it asks a question, type <b>Y</b> and press <b>Enter</b>.</p>${cmd("Set-ExecutionPolicy -Scope CurrentUser RemoteSigned")}<p class="small">Windows blocks commands like OpenCode until you do this. It changes the setting for your account only. Scripts downloaded from the internet still need a signature.</p>`)}
-${step(4, "Install OpenCode", `<p>Paste this line and press <b>Enter</b>. It can take a few minutes.</p>${cmd(NPM)}<p>Then check that it worked:</p>${cmd("opencode --version")}<p>You should see <b>opencode v2</b> and some more numbers.</p>`)}
-${useIt(5)}
+${step(3, "Install OpenCode", `<p>Copy this line, paste it into PowerShell with <b>Ctrl+V</b>, and press <b>Enter</b>. It can take a few minutes.</p>${cmd(NPM)}<p>Then check that it worked:</p>${cmd("opencode.cmd --version")}<p>You should see <b>opencode v2</b> and some more numbers.</p>`)}
+${useIt(4)}
 </ol></section>
 
 <section id="linux"><h2 class="os">On Linux</h2>
@@ -120,17 +119,23 @@ ${useIt(2)}
 <tr><td><b>If that one is busy or gone</b></td><td>Hy4.1 flash Free</td><td>The same promise about your notes, and it can take in a lot of text at once.</td></tr>
 <tr><td><b>Only for notes you don't mind sharing</b></td><td>Big Pickle, Iceman, Flint, Nemotron</td><td>What you send may be kept or logged, and used to improve them.</td></tr>
 </tbody></table></div>
+<p>The first two can also look at pictures. Big Pickle can't.</p>
 <p>Free models have a daily limit, and OpenCode doesn't say how big it is. They are also offered for a limited time, so names come and go. This list was checked on ${CHECKED}. <a href="https://opencode.ai/docs/zen">OpenCode's own list</a> is always current.</p></section>
 
 <section id="problems"><h2>If something goes wrong</h2>
 <h3>"npm is not recognized"</h3><p>PowerShell was open before Node.js was installed. Close it, open it again and repeat the step. If it still says so, install Node.js again.</p>
 <h3>"opencode is not recognized", or Rhetoric says it can't find it</h3><p>Close PowerShell and Rhetoric, open them again, and try once more. If it still fails, restart the computer.</p>
-<h3>"Running scripts is disabled on this system"</h3><p>Do the step called <a href="#windows">Let it run installed commands</a>, then try again.</p>
+<h3>"Running scripts is disabled on this system"</h3><p>In PowerShell, use the lines on this page exactly as they are, with <b>.cmd</b> in them. If you see this inside Rhetoric, you have version 0.15.0 or older: <a href="../windows/">get the newest version</a>.</p>
 <h3>"postinstall script was not run"</h3><p>Part of the install was skipped. Paste the whole install line again, including the part that starts with <b>--allow-scripts</b>.</p>
-<h3>The version starts with 1, or it says free models aren't supported</h3><p>You have the old OpenCode, which no longer gets free models. Remove it with this line, then install it again with the step above:</p>${cmd("npm uninstall -g opencode-ai")}
+<h3>The version starts with 1, or it says free models aren't supported</h3><p>You have the old OpenCode, which no longer gets free models. Remove it with this line, then install it again with the step above:</p>${cmd("npm.cmd uninstall -g opencode-ai")}<p class="small">On Linux, leave out <b>.cmd</b>.</p>
 <h3>"Free usage exceeded", or a limit was reached</h3><p>Type <b>/models</b> and choose another free model, or carry on tomorrow. You don't have to pay.</p>
 <h3>Something else</h3><p>Copy the message into any AI chat and ask what it means, or <a href="https://github.com/kay67l/rhetoric/issues">tell us about it</a>.</p>
-<p>Do you already pay for Claude, or prefer Google's agent? <a href="../guide/#set-up-an-agent">The guide lists the other agents</a>.</p></section>
+</section>
+
+<section id="others"><h2>Using Claude Code or Antigravity instead</h2>
+<p><b>Claude Code</b> needs a Claude Pro plan or higher. In Rhetoric, open <b>Settings</b> and look under <b>Agents</b> for the line that installs it.</p>
+<p><b>Antigravity CLI</b> is Google's agent and needs a Google account. Follow Google's own steps to install it.</p>
+<p>Then close Rhetoric and open it again, choose the agent in the agent window, press <b>Start</b> and sign in.</p></section>
 </main>
 ${COPY}`,
   });
