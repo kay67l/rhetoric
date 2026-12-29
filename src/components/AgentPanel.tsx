@@ -219,7 +219,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     // let Claude see what's open in the app (.rhetoric/now-viewing.md)
     if (agent.id === "claude" && !c.includes("--append-system-prompt")) c += ` --add-dir ${sq(`${vaultPath}/.rhetoric`)} --append-system-prompt ${sq(agentHint(vaultPath, wantsCoach()))}`;
     // Board steps, quizzes, checks and schedule drafts are saved without asking each time (only those places).
-    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, `${SIM_DIR}/**`, `${TUTORIAL_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md"].map((p) => `Edit(/${vaultPath}/${p})`).concat(online ? ["WebSearch", ...ALL_SITES.map((s) => `WebFetch(domain:${s})`)] : []).join(","))}`;
+    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, `${SIM_DIR}/**`, `${TUTORIAL_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md", "**/maps/*-questions.md"].map((p) => `Edit(/${vaultPath}/${p})`).concat(online ? ["WebSearch", ...ALL_SITES.map((s) => `WebFetch(domain:${s})`)] : []).join(","))}`;
     // OpenCode reads the same notes through an extra instructions file.
     if (isOpenCode && !c.includes("OPENCODE_CONFIG_CONTENT")) {
       const cfg = sq(

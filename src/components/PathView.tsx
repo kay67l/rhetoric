@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Bot, CheckCheck, CheckCircle2, Circle, CircleDot, FileText, GraduationCap, Layers, ListChecks, Map as MapIcon, Mic, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CheckCheck, CheckCircle2, Circle, CircleDot, FileText, GraduationCap, Layers, ListChecks, Map as MapIcon, Mic, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, Wand2, X, Waypoints } from "lucide-react";
 import type { PracticeIntent } from "./PracticeTabs";
 import { api, type Entry, type Track } from "../api";
 import { offerCheck, offerExplain, type Studied } from "../chapter";
+import { offerMap } from "../maps";
 import type { Level } from "../exams";
 import { BLOCK, askPrompt, draftFromRoadmap, parsePath, pathFile, pathRel, writeBack, type Step, type StepStatus } from "../path";
 import Md from "./Md";
@@ -540,6 +541,9 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
               </button>
               <button onClick={() => offerExplain(studied(selected))} title="Teach it to your agent from memory, by voice or by typing. It marks what you left out">
                 <Mic size={16} /> Explain it back
+              </button>
+              <button onClick={() => offerMap(studied(selected))} title="Draw how the ideas of this topic hang together. Your agent asks about the weak links">
+                <Waypoints size={16} /> Draw a map
               </button>
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

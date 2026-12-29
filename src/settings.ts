@@ -23,6 +23,8 @@ export interface Settings {
   checkin?: boolean;
   /** Look for new versions when online; on unless turned off. Installing always asks. */
   updates?: boolean;
+  /** Meditate before Rhetoric opens. Not there: never asked yet, so it is offered. */
+  meditate?: "always" | "daily" | "never";
   /** Animations; on unless turned off. */
   motion?: boolean;
 }

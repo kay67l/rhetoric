@@ -1,7 +1,7 @@
 import Logo from "./Logo";
 import { useEffect, useState } from "react";
 import { newLabCount } from "./LabSuggestions";
-import { Bot, CalendarDays, ChevronDown, ChevronRight, FlaskConical, FolderCog, FolderOpen, Plus, GraduationCap, PenLine, Layers, Network, Search, Settings as Cog, Sun, Wrench } from "lucide-react";
+import { Bot, CalendarDays, ChevronDown, ChevronRight, FlaskConical, Flower2, FolderCog, FolderOpen, Plus, GraduationCap, PenLine, Layers, Network, Search, Settings as Cog, Sun, Wrench } from "lucide-react";
 import type { Track, VaultInfo } from "../api";
 import { groupLabel, groupTracks } from "./Today";
 import { TimerNavButton } from "./FocusTimer";
@@ -67,6 +67,9 @@ export default function Sidebar(p: Props) {
         <Bot size={16} /> Agent <span className="kbd">Ctrl J</span>
       </button>
       <TimerNavButton />
+      <button className={`nav-item ${p.view === "meditate" ? "active" : ""}`} onClick={() => p.onView("meditate")}>
+        <Flower2 size={16} /> Meditate
+      </button>
 
       <div className="nav-section">
         Tracks

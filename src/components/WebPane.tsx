@@ -21,7 +21,10 @@ export default function WebPane({ label, url, hidden }: { label: string; url: st
     let made = false;
     const place = () => {
       const r = rect();
-      if (r.w < 2 || r.h < 2) return void api.embedHide();
+      if (r.w < 2 || r.h < 2 || document.querySelector(".calm")) {
+        made = false; // put it back afterwards
+        return void api.embedHide();
+      }
       if (!made) {
         made = true;
         void api.embedWeb(label, url, r).catch(() => (made = false));
@@ -31,12 +34,14 @@ export default function WebPane({ label, url, hidden }: { label: string; url: st
     const ro = new ResizeObserver(place);
     ro.observe(el);
     window.addEventListener("resize", place);
+    window.addEventListener("rhetoric-uncovered", place);
     // panels slide and scroll: re-check position for a moment after mount
     const t = window.setInterval(place, 400);
     window.setTimeout(() => window.clearInterval(t), 3000);
     return () => {
       ro.disconnect();
       window.removeEventListener("resize", place);
+      window.removeEventListener("rhetoric-uncovered", place);
       window.clearInterval(t);
       void api.embedHide();
     };

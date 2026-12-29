@@ -22,8 +22,8 @@ export default function OpenFiles({ files, current, tracks, onOpen, onClose }: {
           onAuxClick={(e) => e.button === 1 && onClose(rel)}
         >
           <span className="dot" style={{ background: trackOf(tracks, rel)?.colour }} />
-          <span className="open-name">{stem(rel).replace(/\.[a-z0-9]{1,5}$/i, "")}</span>
-          {!["md", "markdown", ""].includes(extOf(rel)) && <small>{extOf(rel)}</small>}
+          <span className="open-name">{stem(rel).replace(/\.[a-z0-9]{1,6}$/i, "")}</span>
+          {!["md", "markdown", ""].includes(extOf(rel)) && <small>{extOf(rel) === "canvas" ? "map" : extOf(rel)}</small>}
           <button className="icon-btn" title="Close (or click with the middle button)" onClick={(e) => (e.stopPropagation(), onClose(rel))}>
             <X size={12} />
           </button>

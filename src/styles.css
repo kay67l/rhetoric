@@ -1440,7 +1440,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 /* Simulations: the live window beside the agent */
 .stage-tabs button { padding: 4px 9px; font-size: 12.5px; }
 .agent-board .stage-tabs { flex: none; }
-.sim-stage .stage-tabs button { color: var(--text); }
+.agent-board.sim-stage .stage-tabs button:not(.on) { color: var(--text); }
 .sim-stage { position: relative; background: var(--panel); color: var(--text); min-width: 0; }
 .sim-stage .board-head { border-bottom-color: var(--line); gap: 6px; }
 .sim-stage .board-head .icon-btn { color: var(--text); flex: none; }

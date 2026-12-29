@@ -11,7 +11,7 @@ export default function UpdateCard() {
   // Never on top of the check-in or a quiz.
   useEffect(() => {
     if (u.stage === "none") return;
-    const look = () => setClear(!document.querySelector(".checkin, .quiz, #splash"));
+    const look = () => setClear(!document.querySelector(".checkin, .calm, .quiz, #splash"));
     look();
     const id = window.setInterval(look, 1000);
     return () => window.clearInterval(id);

@@ -8,6 +8,8 @@ import "@fontsource-variable/caveat";
 import "@fontsource/caveat-brush";
 import "./styles.css";
 import "./motion.css";
+import "./calm.css";
+import "./map.css";
 import App from "./App";
 import { installMotion } from "./motion";
 import { installRest } from "./rest";

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { Track } from "../api";
 import { buddySay } from "../buddy";
 import { dueSummary, loadPlan } from "../reviewPlan";
+import { whenArrived } from "../splash";
 import { today } from "../study";
 
 /** Once a day (when the app opens, then checked hourly), say what is due for review. */
@@ -28,10 +29,12 @@ export default function ReviewReminder({ tracks, onOpenReview }: { tracks: Track
         }
       }
     };
-    const first = window.setTimeout(() => void check(), 6000); // after Bit's greeting
+    let first = 0;
+    const off = whenArrived(() => (first = window.setTimeout(() => void check(), 6000))); // after Bit's greeting
     const id = window.setInterval(() => void check(), 3600_000);
     return () => {
       alive = false;
+      off();
       window.clearTimeout(first);
       window.clearInterval(id);
     };

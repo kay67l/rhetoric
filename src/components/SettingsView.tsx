@@ -1,4 +1,5 @@
 import { openCheckIn } from "./CheckIn";
+import { AskWhen } from "./Meditation";
 import type { Settings, Theme } from "../settings";
 import { DEFAULT_AGENTS } from "../settings";
 import { useEffect, useRef, useState } from "react";
@@ -139,6 +140,12 @@ export default function SettingsView({ settings, vaultPath, onChange }: { settin
           </button>
         </span>
       </label>
+
+      <div className="section-title">Meditate before Rhetoric opens</div>
+      <AskWhen settings={settings} onChange={onChange} />
+      <p className="saved" style={{ marginTop: 8 }}>
+        You choose how long. The app stays shut until the time is up.
+      </p>
 
       <div className="section-title">Appearance</div>
       <div className="segmented">

@@ -6,6 +6,7 @@ import FileTree from "./FileTree";
 import Skills from "./Skills";
 import PracticeTabs, { type PracticeIntent } from "./PracticeTabs";
 import MindGraph from "./MindGraph";
+import Maps from "./Maps";
 import PathView from "./PathView";
 import GeminiMenu from "./GeminiMenu";
 import Ink from "./Ink";
@@ -37,7 +38,7 @@ function ago(ms: number) {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-export type Tab = "overview" | "ink" | "path" | "skills" | "practice" | "mind" | "files";
+export type Tab = "maps" | "overview" | "ink" | "path" | "skills" | "practice" | "mind" | "files";
 
 const lastFolder = new Map<string, string>();
 
@@ -139,6 +140,9 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
         <button className={tab === "path" ? "on" : ""} onClick={() => setTab("path")}>
           Path
         </button>
+        <button className={tab === "maps" ? "on" : ""} onClick={() => setTab("maps")} title="Maps you draw yourself of how the ideas hang together">
+          Maps
+        </button>
         <button className={tab === "ink" ? "on" : ""} onClick={() => setTab("ink")}>
           Ink
         </button>
@@ -157,6 +161,7 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
       </div>
 
       {tab === "ink" && <Ink key={track.id} track={track} refreshKey={refreshKey} onAsk={onAsk} />}
+      {tab === "maps" && <Maps tracks={tracks} track={track} refreshKey={refreshKey} onOpen={onOpen} />}
       {tab === "path" && <PathView
           key={track.id}
           track={track}
@@ -177,7 +182,7 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
           <MindGraph tracks={tracks} current={track} refreshKey={refreshKey} onOpen={onOpen} />
         </div>
       )}
-      {tab === "ink" || tab === "path" || tab === "skills" || tab === "practice" || tab === "mind" ? null : tab === "overview" ? (
+      {tab === "maps" || tab === "ink" || tab === "path" || tab === "skills" || tab === "practice" || tab === "mind" ? null : tab === "overview" ? (
         <>
           <div className="grid">
             {track.index && (

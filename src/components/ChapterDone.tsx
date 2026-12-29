@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bot, Mic, X } from "lucide-react";
+import { Bot, Mic, Waypoints, X } from "lucide-react";
+import { offerMap } from "../maps";
 import { api, isOffice } from "../api";
 import { cardsRequest, markAsked, markFinished, offerExplain, savePages, sourceOf, type Studied } from "../chapter";
 import { usePdf } from "../pdfDocs";
@@ -121,6 +122,19 @@ export default function ChapterDone({ studied, onAsk, onClose }: { studied: Stud
             }}
           >
             <Mic size={15} /> Explain it aloud
+          </button>
+          <button
+            type="button"
+            className="btn"
+            title="From memory: the ideas of this chapter, and arrows between them"
+            disabled={!good || busy}
+            onClick={() => {
+              finished();
+              offerMap(now());
+              onClose();
+            }}
+          >
+            <Waypoints size={15} /> Draw a map
           </button>
           <button className="btn primary" autoFocus={!!title} disabled={!good || busy || (!cards && !quiz)}>
             <Bot size={15} /> {busy ? "Reading the pages…" : "Make them"}

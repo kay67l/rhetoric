@@ -43,8 +43,12 @@ import { followSection, openPlaces } from "./place";
 import { pdfsChanged } from "./pdfDocs";
 import { buddySay } from "./buddy";
 import { watchDraft } from "./planner";
-import { endSplash, playSplash } from "./splash";
+import { endSplash, holdArrival, playSplash } from "./splash";
 import CheckIn from "./components/CheckIn";
+import Maps from "./components/Maps";
+import { mapFor, mapName, isMap } from "./maps";
+import Meditation, { MeditatePage } from "./components/Meditation";
+import { asksNow } from "./meditate";
 import { parseQuiz, type Quiz } from "./mistakes";
 import { watchGuesses } from "./guess";
 import type { ScheduleItem } from "./study";
@@ -64,9 +68,9 @@ import Buddy from "./components/Buddy";
 
 const SimStage = lazy(() => import("./components/SimStage"));
 
-type View = "ink" | "skills" | "today" | "track" | "page" | "settings" | "practice" | "schedule" | "mind" | "toolkit" | "labs" | "tracks";
+type View = "meditate" | "ink" | "skills" | "today" | "track" | "page" | "settings" | "practice" | "schedule" | "mind" | "toolkit" | "labs" | "tracks";
 
-const TITLES: Record<string, string> = { ink: "Ink", skills: "Skills", today: "Today", settings: "Settings", practice: "Practice", schedule: "Schedule", mind: "Mind", toolkit: "Toolkit", labs: "Labs", tracks: "Choose Tracks" };
+const TITLES: Record<string, string> = { meditate: "Meditate", ink: "Ink", skills: "Skills", today: "Today", settings: "Settings", practice: "Practice", schedule: "Schedule", mind: "Mind", toolkit: "Toolkit", labs: "Labs", tracks: "Choose Tracks" };
 
 function useTheme(theme: Settings["theme"], look: Look) {
   const [pic, setPic] = useState<string | null>(null);
@@ -108,6 +112,21 @@ const openFilesKey = (vault: string) => `rhetoric.open:${vault}`;
 
 export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
+  // Quiet minutes: before the app opens (then it stays shut until they are over), or from the Meditate tab.
+  const [calm, setCalmState] = useState<{ locked: boolean; minutes?: number } | null>(() => {
+    const ask = asksNow(loadSettings());
+    holdArrival(ask);
+    return ask ? { locked: true } : null;
+  });
+  const setCalm = useCallback((c: { locked: boolean; minutes?: number } | null) => {
+    setCalmState(c);
+    if (!c) holdArrival(false);
+  }, []);
+  useEffect(() => {
+    const f = (e: Event) => setCalm({ locked: false, minutes: (e as CustomEvent<number>).detail });
+    window.addEventListener("rhetoric-meditate", f);
+    return () => window.removeEventListener("rhetoric-meditate", f);
+  }, [setCalm]);
   const [vault, setVault] = useState<VaultInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -195,8 +214,8 @@ export default function App() {
   const [practiceIntent, setPracticeIntent] = useState<PracticeIntent | null>(null);
 
   const look = settings.look ?? DEFAULT_LOOK;
-  const [mindMode, setMindModeState] = useState<"brain" | "graph">(() => (localStorage.getItem("rhetoric.mindMode") === "graph" ? "graph" : "brain"));
-  const setMindMode = (m: "brain" | "graph") => {
+  const [mindMode, setMindModeState] = useState<"brain" | "graph" | "maps">(() => (["graph", "maps"] as const).find((m) => m === localStorage.getItem("rhetoric.mindMode")) ?? "brain");
+  const setMindMode = (m: "brain" | "graph" | "maps") => {
     localStorage.setItem("rhetoric.mindMode", m);
     setMindModeState(m);
   };
@@ -356,6 +375,7 @@ export default function App() {
     setAgentOpen(true);
     if (demo && /^(Mark my|Write me a|Build me a|Change the) (quiz|mock exam|live simulation)/.test(raw)) return; // the preview has no agent to send it to
     if (demo && raw.includes(TUTORIAL_DIR)) return;
+    if (demo && raw.startsWith("Question my map")) return void import("./demo/mapDemo").then((m) => m.playDemoMap(raw));
     setInject((p) => ({ text, n: (p?.n ?? 0) + 1 }));
   };
 
@@ -427,12 +447,18 @@ export default function App() {
     window.addEventListener("rhetoric-guess", c);
     const mock = (e: Event) => setMocking((e as CustomEvent<MockWish>).detail);
     window.addEventListener("rhetoric-mock", mock);
+    const map = (e: Event) => {
+      const s = (e as CustomEvent<Studied>).detail;
+      void mapFor({ ...s, track: s.track ?? where.current }).then((rel) => openNow.current(rel));
+    };
+    window.addEventListener("rhetoric-map", map);
     const stop = watchGuesses();
     return () => {
       window.removeEventListener("rhetoric-chapter", a);
       window.removeEventListener("rhetoric-explain", b);
       window.removeEventListener("rhetoric-guess", c);
       window.removeEventListener("rhetoric-mock", mock);
+      window.removeEventListener("rhetoric-map", map);
       stop();
     };
   }, []);
@@ -508,8 +534,10 @@ export default function App() {
   const [started, setStarted] = useState(false); // we know whether there is a vault to open
   useEffect(() => playSplash(), []);
   useEffect(() => {
-    if (vault || error || (started && !busy)) endSplash();
-  }, [vault, error, started, busy]);
+    if (!vault && !error && (!started || busy)) return;
+    if (!vault) setCalm(null); // nothing to open yet: choosing a folder comes first
+    endSplash();
+  }, [vault, error, started, busy, setCalm]);
   useEffect(() => {
     document.documentElement.toggleAttribute("data-still", settings.motion === false);
   }, [settings.motion]);
@@ -539,7 +567,7 @@ export default function App() {
           {parts.slice(0, -1).map((p, i) => (
             <span key={i}>{p} /</span>
           ))}
-          <b>{stem(openRel)}</b>
+          <b>{isMap(openRel) ? mapName(openRel) : stem(openRel)}</b>
         </>
       );
     }
@@ -547,7 +575,23 @@ export default function App() {
   })();
 
   return (
-    <div className={`app ${navOpen ? "nav-open" : ""} ${board ? "board-mode" : ""} ${stage === "sim" && noPage ? "no-page" : ""}`}>
+    <>
+    {calm && (
+      <Meditation
+        key={calm.locked ? "first" : "tab"}
+        {...calm}
+        firstTime={calm.locked && !settings.meditate}
+        onNever={() => {
+          setSettings({ ...settings, meditate: "never" });
+          setCalm(null);
+        }}
+        onDone={() => {
+          if (calm.locked && !settings.meditate) setSettings({ ...settings, meditate: "always" });
+          setCalm(null);
+        }}
+      />
+    )}
+    <div inert={!!calm} className={`app ${navOpen ? "nav-open" : ""} ${board ? "board-mode" : ""} ${stage === "sim" && noPage ? "no-page" : ""}`}>
       <CheckIn tracks={vault.tracks} name={settings.name} daily={settings.checkin !== false} onName={(name) => setSettings({ ...settings, name })} onPlanned={() => setView("today")} />
       <ReviewReminder tracks={vault.tracks} onOpenReview={() => setView("practice")} />
       {bgPic && <div className="app-bg" style={{ backgroundImage: `url("${bgPic}")`, filter: look.bgBlur ? `blur(${look.bgBlur}px)` : undefined }} />}
@@ -627,7 +671,7 @@ export default function App() {
           )}
           {view === "schedule" && <Schedule tracks={vault.tracks} vaultPath={vault.path} refreshKey={refreshKey} onAsk={askAgent} exam={exam} onExam={openExam} onPractice={(id, intent) => goTrack(id, "practice", intent)} onOpen={openPage} />}
           {view === "mind" && (
-            <div className={`graph-page ${mindMode === "graph" ? "flat" : ""}`}>
+            <div className={`graph-page ${mindMode === "brain" ? "" : "flat"}`}>
               <div className="segmented mind-mode">
                 <button className={mindMode === "brain" ? "on" : ""} onClick={() => setMindMode("brain")}>
                   Brain
@@ -635,8 +679,15 @@ export default function App() {
                 <button className={mindMode === "graph" ? "on" : ""} onClick={() => setMindMode("graph")}>
                   Graph
                 </button>
+                <button className={mindMode === "maps" ? "on" : ""} onClick={() => setMindMode("maps")} title="Maps you drew yourself">
+                  My maps
+                </button>
               </div>
-              {mindMode === "brain" ? (
+              {mindMode === "maps" ? (
+                <div className="page-wrap maps-page">
+                  <Maps tracks={vault.tracks} refreshKey={refreshKey} onOpen={openPage} />
+                </div>
+              ) : mindMode === "brain" ? (
                 <MindBrain tracks={vault.tracks} refreshKey={refreshKey} onOpen={openPage} />
               ) : (
                 <MindGraph tracks={vault.tracks} focusRel={openRel ?? undefined} refreshKey={refreshKey} onOpen={openPage} />
@@ -701,6 +752,7 @@ export default function App() {
               onHistory={() => setPastOf({ rel: openRel })}
             />
           )}
+          {view === "meditate" && <MeditatePage settings={settings} onChange={setSettings} />}
           {view === "settings" && <SettingsView settings={settings} vaultPath={vault.path} onChange={setSettings} />}
           </SafeArea>
         </div>
@@ -865,5 +917,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </>
   );
 }

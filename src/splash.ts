@@ -44,14 +44,29 @@ function leave() {
   window.setTimeout(() => {
     document.documentElement.classList.remove("splashing");
     s.remove();
-    window.dispatchEvent(new Event("rhetoric-arrived"));
+    gone = true;
+    arrive();
   }, FLIGHT);
   window.setTimeout(() => document.documentElement.classList.remove("arriving"), 1400);
 }
 
-/** Run once the start-up logo is gone (at once if there is none). */
+let gone = false;
+let held = false; // the meditation comes first
+let there = false;
+function arrive() {
+  if (held || !gone || there) return;
+  there = true;
+  window.dispatchEvent(new Event("rhetoric-arrived"));
+}
+/** Keep the check-in, Bit and the rest waiting until this is let go. */
+export function holdArrival(on: boolean) {
+  held = on;
+  arrive();
+}
+
+/** Run once the start-up logo is gone (at once if there is none), and the meditation is over. */
 export function whenArrived(f: () => void) {
-  if (!el()) {
+  if (!el() && !held) {
     f();
     return () => undefined;
   }

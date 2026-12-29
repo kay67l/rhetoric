@@ -5,6 +5,8 @@ import { api, isMarkdown, type FileRef, type Track } from "../api";
 import MarkdownEditor from "./MarkdownEditor";
 import Preview from "./Preview";
 import FileView from "./FileView";
+import MapEditor from "./MapEditor";
+import { isMap } from "../maps";
 import { GUESSES } from "../guess";
 import { followNote } from "../place";
 import { askedFor, cardsRequest, EXPLAINED, LEFT_OUT, offerExplain } from "../chapter";
@@ -161,6 +163,7 @@ export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onS
     </div>
   );
 
+  if (isMap(rel)) return <MapEditor rel={rel} track={track} onAsk={onAsk} />;
   if (!md) {
     return (
       <div ref={readRef} onMouseUp={onMouseUp} style={{ height: "100%" }}>

@@ -40,6 +40,30 @@ files.set(
     { id: "final", title: "Past papers: full revision", group: "Exam", after: ["binom", "pf", "lin", "cx"], status: "todo" },
   ]),
 );
+// A map somebody drew, with the questions the agent asked about it.
+{
+  const idea = (id: string, text: string, x: number, y: number, color?: string) => ({ id, type: "text", text, x, y, width: 150, height: 58, ...(color ? { color } : {}) });
+  const arrow = (id: string, fromNode: string, toNode: string, label?: string) => ({ id, fromNode, toNode, ...(label ? { label } : {}) });
+  files.set(
+    `${M}/maps/systems-of-equations.canvas`,
+    JSON.stringify({
+      nodes: [
+        { id: "g1", type: "group", x: -470, y: -150, width: 330, height: 300, label: "Ways to solve", color: "4" },
+        { id: "g2", type: "group", x: 330, y: -170, width: 270, height: 350, label: "What can come out", color: "5" },
+        idea("sys", "# System of equations", 10, -30, "3"),
+        idea("elim", "Row reduction", -430, -110),
+        idea("inv", "Inverse matrix", -330, 60),
+        idea("det", "Determinant", -40, 190),
+        idea("one", "One solution", 380, -120),
+        idea("none", "No solution", 400, -10),
+        idea("many", "Endlessly many", 380, 100),
+      ],
+      edges: [arrow("a1", "elim", "sys", "solves"), arrow("a2", "inv", "sys", "solves"), arrow("a3", "det", "inv", "must not be 0"), arrow("a4", "sys", "one", "lines cross"), arrow("a5", "sys", "none", "lines never meet"), arrow("a6", "sys", "many")],
+      rhetoric: { title: "Systems of equations" },
+    }),
+  );
+  dirs.add(`${M}/maps`);
+}
 // ?empty: start as a brand-new empty folder (used for the how-to video).
 const EMPTY = typeof location !== "undefined" && new URLSearchParams(location.search).has("empty");
 if (EMPTY) {

@@ -4,6 +4,14 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.14.0
+
+- **Meditate before you study.** When Rhetoric opens, it asks how long you want to sit still: 2, 5, 10, 15 or 20 minutes, or your own number. The app stays shut until the time is up. A circle to breathe with and a soft bell help, and you can turn both off.
+- **A Meditate tab** for when you want it later in the day, with your last seven days. There, or in Settings, you choose when Rhetoric asks: every time it opens, once a day, or never.
+- **Build your own map.** Close the book and draw how a topic hangs together: a few words for each idea, arrows that say what causes what, a box round what belongs together, and the main idea large. Then press "Question my map", and your agent asks about the weak arrows, the ideas that stand alone and what is missing. It never gives the answer and never draws for you, because the drawing is how you learn it.
+- Start a map from the new Maps tab of a Track, from a topic on the Path, when you finish a chapter, or under Mind. Maps are Obsidian canvas files, so they open there too, and canvases you made in Obsidian open here.
+- The Board button beside a simulation can be read again in the Terminal theme.
+
 ## 0.13.1
 
 - **Simulations do what their words say.** Rhetoric now plays every simulation once out of sight and checks each step: when the words say that something moves, turns or stretches, it has to. Arrows, points and shapes that stood still while the space around them moved are now carried along. This also puts right simulations in tutorials you already have. What Rhetoric can't mend itself goes back to your agent, with the step and the reason.
