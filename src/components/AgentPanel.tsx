@@ -9,7 +9,7 @@ import Ink from "./Ink";
 import Edge from "./Edge";
 import { chatCommand, groupChats, loadChats, saveChats, splitName, uuid, type Chat } from "../chats";
 import { api, isPdf, stem, type Track } from "../api";
-import type { AgentDef } from "../settings";
+import { AGENT_HELP, type AgentDef } from "../settings";
 import { agentReady, pasteToAgent } from "../agentSend";
 import { COACH_OFF, COACH_ON, setCoach, wantsCoach } from "../coach";
 import { NOW_FILE, agentHint } from "../viewing";
@@ -18,9 +18,11 @@ import { SIM_DIR, startSim, writeHowTo } from "../sims";
 import { ALL_SITES, goesOutside } from "../outside";
 import { TUTORIAL_DIR } from "../tutorial";
 import { isWindows, shq } from "../platform";
+import { openLink } from "./Skills";
 import { DRAFT_FILE } from "../planner";
 import { startQuiz, useQuizRun } from "../quizRun";
 
+const OLD_OK = "rhetoric.opencode1"; // they know, and stay with version 1
 const NOTES_FILE = ".rhetoric/agent-notes.md";
 
 interface Session {
@@ -30,7 +32,10 @@ interface Session {
   running: boolean;
   started: boolean;
   lastOutput: number;
+  startedAt: number;
   left: boolean; // the agent quit and a plain shell is showing
+  failed: boolean; // it quit right after it was started: not installed, or not working
+  version: number | null; // of OpenCode
   coach: boolean; // this conversation is in coach mode
 }
 
@@ -75,10 +80,14 @@ function getSession(id: string): Session {
     term.onData((d) => {
       if (sessions.get(id)?.running) void api.ptyWrite(id, d);
     });
-    const made: Session = { term, fit, el, running: false, started: false, lastOutput: 0, left: false, coach: false };
+    const made: Session = { term, fit, el, running: false, started: false, lastOutput: 0, startedAt: 0, left: false, failed: false, version: null, coach: false };
     // printed by the shell when the agent quits (see pty.rs)
     term.parser.registerOscHandler(777, (d) => {
-      if (d === "rhetoric-agent-left") made.left = true;
+      if (d === "rhetoric-agent-left") {
+        made.left = true;
+        made.failed = Date.now() - made.startedAt < 6000;
+        if (made.failed) window.dispatchEvent(new Event("rhetoric-agent-failed"));
+      }
       return true;
     });
     s = made;
@@ -149,6 +158,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   };
   const [chatId, setChatIdState] = useState<string | null>(() => localStorage.getItem(`rhetoric.chat.${scopeKey}`));
   const [picker, setPicker] = useState(false);
+  const [oldOk, setOldOk] = useState(() => localStorage.getItem(OLD_OK) === "1");
   const [mode, setModeState] = useState<Mode>(savedMode);
   useEffect(() => {
     const f = () => setModeState(savedMode());
@@ -185,6 +195,11 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   const curtain = quiz?.mock && (quiz.stage === "writing" || quiz.stage === "ready") && session.started && peek !== quiz.rel;
 
   useEffect(() => ensureListeners(() => force((n) => n + 1)), []);
+  useEffect(() => {
+    const f = () => force((n) => n + 1);
+    window.addEventListener("rhetoric-agent-failed", f);
+    return () => window.removeEventListener("rhetoric-agent-failed", f);
+  }, []);
 
   // Show this Track's terminal and keep it sized to the panel.
   useEffect(() => {
@@ -211,10 +226,14 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
   const shared = !!track?.rel && [track.wiki, track.schema, track.log].some((r) => r && !r.startsWith(`${track.rel}/`));
   const isOpenCode = agent.id === "opencode" || /(^|[\s/\\])opencode(\.exe)?(\s|$)/.test(agent.command ?? "");
   const readsNotes = agent.id === "claude" || agent.id === "antigravity" || isOpenCode; // from the moment they start
-  const command = (online: boolean) => {
+  const command = (online: boolean, version: number | null) => {
     if (!agent.command) return null;
     const sq = shq;
     let c = agent.command;
+    const second = isOpenCode && (version ?? 0) > 1;
+    // OpenCode 2 shares one server between all its windows. A server that already runs never hears what is
+    // said below, so it gets one of its own; its chats and sign-ins stay the same.
+    if (second && !/--(standalone|server)\b/.test(c)) c += " --standalone";
     if (shared && agent.id === "claude" && !c.includes("--add-dir")) c += ` --add-dir ${sq(vaultPath)}`;
     // let Claude see what's open in the app (.rhetoric/now-viewing.md)
     if (agent.id === "claude" && !c.includes("--append-system-prompt")) c += ` --add-dir ${sq(`${vaultPath}/.rhetoric`)} --append-system-prompt ${sq(agentHint(vaultPath, wantsCoach()))}`;
@@ -226,7 +245,8 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
         JSON.stringify({
           instructions: [`${vaultPath}/${NOTES_FILE}`],
           // the board and "what is open" live beside the Track folder: no permission question for them
-          permission: { external_directory: { [`${vaultPath}/.rhetoric/**`]: "allow", [`${vaultPath}/.claude/skills/**`]: "allow" }, ...(online ? { webfetch: "allow", websearch: "allow" } : {}) },
+          // (and version 2 asks before it goes anywhere else, as version 1 did)
+          permission: { external_directory: { ...(second ? { "*": "ask" } : {}), [`${vaultPath}/.rhetoric/**`]: "allow", [`${vaultPath}/.claude/skills/**`]: "allow" }, ...(online ? { webfetch: "allow", websearch: "allow" } : {}) },
         }),
       );
       c = isWindows ? `$env:OPENCODE_CONFIG_CONTENT=${cfg}; ${c}` : `OPENCODE_CONFIG_CONTENT=${cfg} ${c}`;
@@ -245,12 +265,13 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
       const has = await api.readText(rel).catch(() => null);
       if (has === null) await api.writeText(rel, `# Agent notes\n\nRead ${vaultPath}/${NOTES_FILE} first: it says what the user has open in the Rhetoric app and how to use its live whiteboard and simulations.\n`).catch(() => undefined);
     }
+    session.version = isOpenCode ? await api.agentVersion(agent.command).catch(() => null) : null;
     session.term.reset();
-    session.left = false;
-    const at = Date.now();
+    session.left = session.failed = false;
+    const at = (session.startedAt = Date.now());
     session.fit.fit();
     // tutorials may look online for what the course leaves out, unless the user has switched that off
-    const base = command(await goesOutside().catch(() => false));
+    const base = command(await goesOutside().catch(() => false), session.version);
     await api.ptySpawn(sid, cwd, base === null ? null : chatCommand(base, agent.id, chat), session.term.cols, session.term.rows);
     if (chat) void updateChats(chats.map((c) => (c.id === chat.id ? { ...c, used: agent.id === "claude" || c.used, last: Date.now() } : c)));
     session.running = true;
@@ -435,6 +456,19 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
             </button>
           </div>
         )}
+        {mode === "agent" && agent.command && session.started && (session.failed || (session.version === 1 && !oldOk)) && (
+          <div className="coach-line">
+            <span>{session.failed ? `${agent.label} didn't start.` : "This is OpenCode 1. Its free models have stopped: they need version 2."}</span>
+            <button className="linkish" onClick={() => openLink(AGENT_HELP)}>
+              {session.failed ? "How to set it up" : "How to update"}
+            </button>
+            {!session.failed && (
+              <button className="linkish" onClick={() => (localStorage.setItem(OLD_OK, "1"), setOldOk(true))}>
+                It works for me
+              </button>
+            )}
+          </div>
+        )}
         {mode === "agent" && agent.command && <VoiceBar vaultPath={vaultPath} onSay={send} />}
       </div>
       {mode === "ink" && (
@@ -513,7 +547,14 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
                 </>
               )}
             </div>
-            <p>It runs in this Track's folder, so it can read every source, wiki page and note here. {agent.note}</p>
+            <p>
+              It runs in this Track's folder, so it can read every source, wiki page and note here. {agent.note}{" "}
+              {agent.command && (
+                <button className="linkish" onClick={() => openLink(AGENT_HELP)}>
+                  Not installed yet? Step by step
+                </button>
+              )}
+            </p>
             <button className="btn primary" onClick={start}>
               <Play size={15} /> {chat?.used && agent.id === "claude" ? "Resume chat" : `Start ${agent.label}`}
             </button>

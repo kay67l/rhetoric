@@ -4,6 +4,14 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.15.1
+
+- **OpenCode 2 works properly.** It now reads what you have open in Rhetoric, the board and the simulations, also when OpenCode already runs somewhere else on your computer. As before, it asks before it goes outside your Track's folder.
+- **Safer practice in the background.** When you let OpenCode 2 make practice from your new notes, it may read and write notes and nothing else. Until now it could also run commands, because version 2 ignored the rules written for version 1.
+- **Agents start on Windows** without changing a Windows setting first.
+- **Free models without an account.** The install steps in Settings are the ones for OpenCode 2, and lead to a page that takes you through them. OpenCode 1 no longer gets free models: Rhetoric tells you when you have that one.
+- When an agent doesn't start, Rhetoric shows where to find help.
+
 ## 0.15.0
 
 - **Read in passes.** A long chapter is easier in four short rounds: skim it, find the main ideas, read it properly, then go back only for the gaps. Press "Read in passes" above a PDF. A small panel beside the book says what to do now and for about how long, keeps what you write, and waits for you when you stop.

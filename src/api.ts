@@ -145,6 +145,8 @@ export const api = {
   embedHide: () => invoke<void>("embed_hide"),
   embedReload: (label: string, url: string) => invoke<void>("embed_reload", { label, url }),
   embedInsertText: (label: string, text: string) => invoke<boolean>("embed_insert_text", { label, text }),
+  /** The major version of an agent's program; null when it is not installed. */
+  agentVersion: (command: string) => invoke<number | null>("agent_version", { command }),
   agentHeadless: (cwd: string, prompt: string, tag: string, agent?: string, command?: string) => invoke<void>("agent_headless", { cwd, prompt, tag, agent, command }),
   inkServerStart: () => invoke<string>("ink_server_start"),
   inkServerStop: () => invoke<void>("ink_server_stop"),

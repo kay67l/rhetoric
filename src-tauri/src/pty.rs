@@ -58,7 +58,9 @@ fn user_shell() -> String {
 #[cfg(windows)]
 fn shell_command(command: Option<&str>) -> CommandBuilder {
     let mut cmd = CommandBuilder::new("powershell.exe");
-    cmd.args(["-NoLogo", "-NoExit"]);
+    // npm starts its programs through small scripts, which Windows refuses to run unless told otherwise.
+    // This holds for this one window only; a rule set by the computer's owner still wins.
+    cmd.args(["-NoLogo", "-NoExit", "-ExecutionPolicy", "RemoteSigned"]);
     if let Some(c) = command {
         cmd.args(["-Command", &format!("{c}; Write-Host -NoNewline \"$([char]27)]777;rhetoric-agent-left$([char]7)\"")]);
     }
@@ -80,10 +82,7 @@ fn shell_command(command: Option<&str>) -> CommandBuilder {
             cmd.arg("-l");
         }
     }
-    if let Ok(home) = std::env::var("HOME") {
-        let path = std::env::var("PATH").unwrap_or_default();
-        cmd.env("PATH", format!("{home}/.local/bin:{home}/.npm-global/bin:{path}"));
-    }
+    cmd.env("PATH", crate::agents::path());
     cmd
 }
 

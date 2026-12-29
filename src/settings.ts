@@ -31,6 +31,9 @@ export interface Settings {
   motion?: boolean;
 }
 
+/** On the website: how to install an agent and choose a free model. */
+export const AGENT_HELP = "https://kay67l.github.io/rhetoric/agent/";
+
 export const DEFAULT_AGENTS: AgentDef[] = [
   {
     id: "claude",
@@ -48,7 +51,7 @@ export const DEFAULT_AGENTS: AgentDef[] = [
     id: "opencode",
     label: "OpenCode",
     command: "opencode",
-    note: "Open-source agent that works with many models, including free ones through OpenRouter (set your key inside OpenCode with /connect; Rhetoric never stores it). Install: " + (isWindows ? "npm i -g opencode-ai" : "curl -fsSL https://opencode.ai/install | bash"),
+    note: "Open-source agent with free models: no account and no key needed (/models shows them, version 2 or newer). Install: " + (isWindows ? "npm install -g @opencode/cli --allow-scripts=@opencode/cli (in PowerShell; needs Node.js)" : "curl -fsSL https://opencode.ai/v2/install | bash"),
   },
   {
     id: "shell",
@@ -72,7 +75,8 @@ export function loadSettings(): Settings {
       s.theme = "terminal";
     }
     // add agents that newer versions ship (e.g. OpenCode in 0.5.0) without touching edited ones
-    const agents = s.agents?.length ? [...s.agents] : [...DEFAULT_AGENTS];
+    // notes are ours, not the user's: always the newest words
+    const agents = (s.agents?.length ? s.agents : DEFAULT_AGENTS).map((a) => ({ ...a, note: DEFAULT_AGENTS.find((d) => d.id === a.id)?.note ?? a.note }));
     for (const d of DEFAULT_AGENTS) if (!agents.some((a) => a.id === d.id)) agents.splice(Math.max(0, agents.length - (agents[agents.length - 1]?.id === "shell" ? 1 : 0)), 0, d);
     return { ...base, ...s, agents };
   } catch {

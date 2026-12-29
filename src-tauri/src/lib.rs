@@ -1,3 +1,4 @@
+mod agents;
 mod board;
 mod sims;
 mod tutorials;
@@ -630,7 +631,7 @@ fn embed_insert_text(app: AppHandle, label: String, text: String) -> Res<bool> {
     Ok(true)
 }
 
-/// Run Claude Code once, without a window, in a Track folder (daily auto-practice).
+/// Run an agent once, without a window, in a Track folder (practice from new notes).
 /// It may read, and write/edit files; no shell. Emits "auto-practice://done" with the result.
 #[tauri::command]
 fn agent_headless(app: AppHandle, state: State<AppState>, cwd: String, prompt: String, tag: String, agent: Option<String>, command: Option<String>) -> Res<()> {
@@ -644,39 +645,21 @@ fn agent_headless(app: AppHandle, state: State<AppState>, cwd: String, prompt: S
     // cmd.exe re-reads the line, so keep characters it treats specially out of the prompt.
     #[cfg(windows)]
     let prompt = prompt.replace('"', "'").replace(['<', '>'], "").replace(['&', '|', '^', '%', '\n'], " ");
-    // Each CLI's one-shot mode, allowed to edit files in the Track but not to run commands.
-    let (args, envs): (Vec<String>, Vec<(&str, &str)>) = match kind.as_str() {
-        "opencode" => (
-            vec!["run".into(), prompt.clone()],
-            vec![("OPENCODE_PERMISSION", r#"{"edit":"allow","read":"allow","bash":"deny","webfetch":"deny","external_directory":"deny"}"#)],
-        ),
-        // agy -p runs in auto mode: edits inside the workspace are applied, other tools are refused.
-        "antigravity" => (vec!["-p".into(), prompt.clone()], vec![]),
-        "claude" => (
-            ["-p", &prompt, "--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Glob,Grep", "--output-format", "text"].iter().map(|s| s.to_string()).collect(),
-            vec![],
-        ),
-        other => return Err(format!("{other} has no background mode")),
-    };
     std::thread::spawn(move || {
-        #[cfg(windows)]
-        let out = {
-            use std::os::windows::process::CommandExt;
-            std::process::Command::new("cmd").arg("/C").arg(&program).args(&args).envs(envs.iter().cloned()).current_dir(&dir).creation_flags(0x08000000).output()
-        };
-        #[cfg(not(windows))]
-        let out = {
-            let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/bash".into());
-            let quoted: Vec<String> = args.iter().map(|a| format!("'{}'", a.replace('\'', "'\\''"))).collect();
-            std::process::Command::new(shell).args(["-l", "-c", &format!("{program} {}", quoted.join(" "))]).envs(envs.iter().cloned()).current_dir(&dir).output()
-        };
+        let out = agents::job(&kind, &prompt, &program).and_then(|j| agents::command(&program, &j.args).envs(j.envs).current_dir(&dir).output().map_err(err));
         let (ok, text) = match out {
             Ok(o) => (o.status.success(), String::from_utf8_lossy(if o.status.success() { &o.stdout } else { &o.stderr }).chars().rev().take(1500).collect::<String>().chars().rev().collect()),
-            Err(e) => (false, e.to_string()),
+            Err(e) => (false, e),
         };
         let _ = app.emit("auto-practice://done", serde_json::json!({ "tag": tag, "ok": ok, "text": text }));
     });
     Ok(())
+}
+
+/// The major version of an agent's program, or nothing when it is not installed.
+#[tauri::command]
+async fn agent_version(command: String) -> Option<u32> {
+    tauri::async_runtime::spawn_blocking(move || agents::version(command.trim())).await.ok().flatten()
 }
 
 /// Start the phone writing-pad link; returns the URL to put in a QR code.
@@ -858,6 +841,7 @@ pub fn run() {
             embed_reload,
             embed_insert_text,
             agent_headless,
+            agent_version,
             read_external,
             create_note,
             search,

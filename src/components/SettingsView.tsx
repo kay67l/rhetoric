@@ -1,7 +1,8 @@
 import { openCheckIn } from "./CheckIn";
 import { AskWhen } from "./Meditation";
 import type { Settings, Theme } from "../settings";
-import { DEFAULT_AGENTS } from "../settings";
+import { openLink } from "./Skills";
+import { AGENT_HELP, DEFAULT_AGENTS } from "../settings";
 import { useEffect, useRef, useState } from "react";
 import { followThemeFace } from "../boardFace";
 import { appVersion, lookForUpdate } from "../updates";
@@ -171,7 +172,10 @@ export default function SettingsView({ settings, vaultPath, onChange }: { settin
 
       <div className="section-title">Agents</div>
       <p className="saved" style={{ marginTop: -4 }}>
-        Each agent runs as a command in the Track's folder and signs in with your own account. No API keys are stored by Rhetoric.
+        Each agent runs as a command in the Track's folder and signs in with your own account. No API keys are stored by Rhetoric.{" "}
+        <button className="linkish" onClick={() => openLink(AGENT_HELP)}>
+          How to set one up, step by step
+        </button>
       </p>
       <div className="list">
         {settings.agents.map((a, i) => (

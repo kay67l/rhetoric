@@ -417,6 +417,8 @@ export function installDemoBackend() {
           throw new Error("Needs the desktop app");
         case "prepare_agent":
           return [];
+        case "agent_version":
+          return null;
         case "pty_spawn":
           setTimeout(() => void emit("pty://data", { id: a.id, data: NOTE }), 50);
           return null;
