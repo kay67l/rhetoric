@@ -24,20 +24,22 @@ If your folder already has courses in it, Rhetoric finds them. If it picks the w
 Open the Track and press **Add books & PDFs**. The files are copied into its sources folder. The agent reads them and is told never to edit them.
 
 ### Set up an agent
-The agent is the AI that answers your questions. It is a separate program that you install once and sign in to with your own account. Rhetoric never asks for a password or key.
+The agent is the AI that answers your questions. It is a separate program that you install once. Rhetoric never asks for a password or key.
+
+**New to this?** Follow [Set up a free AI agent](../agent/). It takes you through installing OpenCode on Windows or Linux and choosing a good free model, one step at a time.
 
 | Agent | What you need |
 | --- | --- |
+| OpenCode | Nothing: it has free models that need no account |
 | Claude Code | A Claude Pro plan or higher |
 | Antigravity CLI | A Google account |
-| OpenCode | An account with a model provider. Some, such as OpenRouter, have free models |
 
-**Settings**, under **Agents**, shows how to install Claude Code and OpenCode on your computer. For Antigravity CLI, follow Google's own steps. In the same place you can pick your default agent.
+For Claude Code, **Settings**, under **Agents**, shows how to install it. For Antigravity CLI, follow Google's own steps. In the same place you can pick your default agent.
 
 ## The agent
 
 ### Ask a question
-Press **Ctrl+J**, or **Ask the agent** on a Track. Choose the agent, press **Start**, and type your question at the bottom. The first time, it asks you to sign in. It works inside that Track's folder, so it can read all of that course's files.
+Press **Ctrl+J**, or **Ask the agent** on a Track. Choose the agent, press **Start**, and type your question at the bottom. The first time, Claude Code and Antigravity CLI ask you to sign in. It works inside that Track's folder, so it can read all of that course's files.
 
 The buttons at the bottom of the panel ask common questions for you:
 

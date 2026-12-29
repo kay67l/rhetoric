@@ -115,3 +115,49 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 
   .toc { position: static; max-height: none; columns: 2; gap: 24px; margin-bottom: 24px; }
   .toc a { break-inside: avoid; padding-block: 8px; }
 }
+
+/* What people run into: the Windows warning and the agent */
+.start { background: var(--yellow); color: var(--ink); padding-block: clamp(28px, 3.5vw, 48px); }
+.start h2 { font: 700 clamp(38px, 4.4vw, 56px)/1 var(--hand); margin-bottom: 20px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.two a, .onward { display: grid; gap: 6px; padding: 20px 22px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); border-radius: 8px; text-decoration: none; }
+.two b, .onward b { font-size: 20px; line-height: 1.25; }
+.two em { font-style: normal; font-weight: 700; color: var(--blue); text-decoration: underline; text-underline-offset: 3px; align-self: end; }
+.two a:hover, .onward:hover { box-shadow: 4px 4px 0 var(--ink); }
+.need a { color: inherit; font-weight: 700; }
+.help > * { max-width: 1000px; margin-inline: max(0px, calc((100% - 1240px) / 2)) auto; }
+.help .lead { font-size: 18px; max-width: 70ch; }
+.help .lead a { font-weight: 700; }
+.note { padding: 14px 18px; background: var(--yellow); border-radius: 8px; }
+.jump { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.jump a { padding-block: 10px; font-weight: 700; }
+.walk { list-style: none; padding: 0; }
+.help .walk { margin-block: 8px 20px; }
+.step { padding-block: 24px; border-top: 1px solid var(--rule); }
+.step.pictured { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 40px; align-items: center; }
+.step h2 { display: flex; gap: 12px; align-items: center; margin: 0 0 8px; font-size: 22px; }
+.n { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--paper); font: 700 17px var(--mono); }
+.step p, .step ul { margin-block: 8px; }
+.help section > h2 { font: 700 clamp(36px, 4vw, 50px)/1 var(--hand); margin: 48px 0 12px; }
+.help h3 { font-size: 19px; margin: 26px 0 4px; }
+.cmd { position: relative; margin-block: 10px; }
+.cmd pre { margin: 0; padding-right: 96px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.copy { position: absolute; top: 7px; right: 7px; min-height: 34px; padding: 0 14px; border: 1px solid #4a5662; border-radius: 5px; background: #1a212b; color: var(--night-ink); font: 600 14px system-ui, sans-serif; cursor: pointer; }
+.copy:hover { border-color: var(--mint); }
+.win { padding: 22px 24px; background: #0a5ea8; color: #fff; font: 14px/1.5 "Segoe UI", system-ui, sans-serif; box-shadow: 0 14px 34px #1f2a4438; }
+.win > b { font-size: 21px; font-weight: 600; }
+.win p { overflow-wrap: anywhere; }
+.win .link { text-decoration: underline; }
+.win .row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 34px; }
+.win .btn { padding: 5px 20px; border: 1px solid #fff; }
+.win .hit { outline: 3px solid var(--yellow); outline-offset: 4px; }
+.term { padding: 16px 18px; background: var(--night); color: var(--night-ink); border-radius: 8px; font: 14px/1.9 var(--mono); }
+.term > div { padding-inline: 8px; }
+.term .line { display: flex; justify-content: space-between; }
+.term .dim, .term .line span { opacity: .65; }
+.term .hit { background: var(--yellow); color: var(--ink); font-weight: 700; }
+.onward { margin-block: 28px; background: var(--yellow); }
+@media (max-width: 760px) { .step.pictured { grid-template-columns: minmax(0, 1fr); } }
+.paper .onward { color: var(--ink); }
+.help pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.hero .heads { margin-top: 14px; padding: 10px 14px; border-left: 3px solid var(--yellow); background: #ffd24d1a; font-size: 16px; }

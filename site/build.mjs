@@ -8,6 +8,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { marked } from "marked";
+import { agentPage, windowsPage } from "./help.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, "..", "_site");
@@ -72,7 +73,7 @@ function earlier(published) {
 }
 
 function page({ title, about, root, here: at, body }) {
-  const nav = [["guide/", "How to use it"], ["downloads/", "Downloads"], ["changes/", "What changed"]];
+  const nav = [["agent/", "Set up the agent"], ["guide/", "How to use it"], ["downloads/", "Downloads"], ["changes/", "What changed"]];
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -132,19 +133,21 @@ ${video("../")}
   });
 }
 
-const fileButton = (f, cls = "") => `<a class="get ${cls}" data-os="${f.os.toLowerCase()}" href="${esc(f.url)}"><b>${f.id === "windows" ? "Windows" : f.id === "fedora" ? "Fedora" : "Other Linux"}</b><span>${f.what.replace(/ \(.+/, "")}, ${size(f.size)}</span></a>`;
+/** The Windows installer is downloaded from a page that shows the warning Windows gives and how to get past it. */
+const link = (f, version, root) => (f.id === "windows" ? `${root}windows/?get=${version}` : esc(f.url));
+const fileButton = (f, version, root) => `<a class="get" data-os="${f.os.toLowerCase()}" href="${link(f, version, root)}"><b>${f.id === "windows" ? "Windows" : f.id === "fedora" ? "Fedora" : "Other Linux"}</b><span>${f.what.replace(/ \(.+/, "")}, ${size(f.size)}</span></a>`;
 
 const INSTALL = {
-  windows: () => `<h3>Windows</h3><ol><li>Open the installer you downloaded.</li><li>Windows may say it protected your PC, because Rhetoric isn't signed with a paid certificate yet. Choose <b>More info</b>, then <b>Run anyway</b>.</li><li>Open Rhetoric from the Start menu.</li></ol>`,
+  windows: (f, root) => `<h3>Windows</h3><ol><li>Open the installer you downloaded.</li><li>Windows will say it protected your PC. Press <b>More info</b>, then <b>Run anyway</b>.</li><li>Open Rhetoric from the Start menu.</li></ol><p><a href="${root}windows/">See the steps with pictures</a></p>`,
   fedora: (f) => `<h3>Fedora</h3><p>In a terminal:</p><pre><code>sudo dnf install ~/Downloads/${esc(f.name)}</code></pre><p>If it warns that the package is not signed, you can go on. Then open Rhetoric from the app menu.</p>`,
   appimage: (f) => `<h3>Other Linux</h3><p>Nothing to install. Make the file runnable, then open it:</p><pre><code>chmod +x ~/Downloads/${esc(f.name)}\n~/Downloads/${esc(f.name)}</code></pre>`,
 };
-const install = (v) => `<div class="steps">${v.files.filter((f) => INSTALL[f.id]).map((f) => `<section>${INSTALL[f.id](f)}</section>`).join("")}</div>`;
+const install = (v, root) => `<div class="steps">${v.files.filter((f) => INSTALL[f.id]).map((f) => `<section>${INSTALL[f.id](f, root)}</section>`).join("")}</div><p>Then <a href="${root}agent/">set up a free AI agent</a>, so that Rhetoric can answer your questions.</p>`;
 
 const table = (versions, root) => `<div class="scroll"><table class="versions">
 <thead><tr><th>Version</th><th>Released</th><th>Download</th><th></th></tr></thead>
 <tbody>${versions
-  .map((v) => `<tr><th scope="row"><a href="${root}downloads/${v.version}/">${v.version}</a></th><td>${day(v.date)}</td><td class="files">${v.files.filter((f) => f.id !== "msi").map((f) => `<a href="${esc(f.url)}">${f.id === "windows" ? "Windows" : f.id === "fedora" ? "Fedora" : "AppImage"}</a>`).join("")}</td><td><a href="${root}downloads/${v.version}/">What's new</a></td></tr>`)
+  .map((v) => `<tr><th scope="row"><a href="${root}downloads/${v.version}/">${v.version}</a></th><td>${day(v.date)}</td><td class="files">${v.files.filter((f) => f.id !== "msi").map((f) => `<a href="${link(f, v.version, root)}">${f.id === "windows" ? "Windows" : f.id === "fedora" ? "Fedora" : "AppImage"}</a>`).join("")}</td><td><a href="${root}downloads/${v.version}/">What's new</a></td></tr>`)
   .join("")}</tbody></table></div>`;
 
 function home(versions) {
@@ -160,10 +163,17 @@ function home(versions) {
   <div class="say">
     <h1>Study from your own notes, with an agent that has read them</h1>
     <p>Rhetoric opens your Obsidian vault or any folder of Markdown. Every course gets its own AI agent that can read all of its notes, books and past questions.</p>
-    ${v ? `<div class="gets">${main.map((f) => fileButton(f)).join("")}</div><p class="small">Version ${v.version}, ${day(v.date)}. <a href="downloads/">All versions</a></p>` : `<p class="soon">The first public version is being built. Downloads for Windows and Linux will appear here.</p>`}
+    ${v ? `<div class="gets">${main.map((f) => fileButton(f, v.version, "./")).join("")}</div><p class="small">Version ${v.version}, ${day(v.date)}. <a href="downloads/">All versions</a></p><p class="heads">Before you start: <a href="windows/">Windows shows a warning</a> you need to click past, and <a href="agent/">the AI agent is a separate, free install</a>.</p>` : `<p class="soon">The first public version is being built. Downloads for Windows and Linux will appear here.</p>`}
   </div>
   <img class="shot" src="assets/board.webp" width="1980" height="1230" alt="A page of algebra notes on the left, a whiteboard with the worked solution and a graph in the middle, and the agent's terminal on the right">
 </section>
+${v?.files.some((f) => f.id === "windows") ? `<section class="band start">
+  <h2>Two things you'll run into</h2>
+  <div class="two">
+    <a href="windows/"><b>Windows will warn you</b><span>A blue window says "Windows protected your PC". The way past it is hidden behind <i>More info</i>.</span><em>See what to press</em></a>
+    <a href="agent/"><b>The AI agent is a separate install</b><span>Rhetoric can't answer questions until you add one. OpenCode is free and needs no account.</span><em>Set it up, step by step</em></a>
+  </div>
+</section>` : ""}
 <section class="band paper">
   <h2>What it does with your notes</h2>
   <div class="tour">
@@ -181,7 +191,7 @@ function home(versions) {
   <h2>What you need</h2>
   <ul>
     <li>A 64-bit computer with Windows or Linux.</li>
-    <li>For the agent: Claude Code (needs a paid Claude plan), Google's Antigravity CLI, or OpenCode. You sign in to it with your own account.</li>
+    <li>For the agent: <a href="agent/">OpenCode with a free model</a>, Claude Code (needs a paid Claude plan), or Google's Antigravity CLI.</li>
     <li>Everything else works without an agent, including notes, search, practice and the calculator.</li>
   </ul>
 </section>
@@ -202,7 +212,7 @@ const downloads = (versions, old) =>
     here: "downloads/",
     body: `<main class="band paper first">
 <h1>Downloads</h1>
-${versions.length ? `<p>The newest version is <b>${versions[0].version}</b>. Pick an older one only if the newest gives you trouble.</p>${table(versions, "../")}<h2>How to install</h2>${install(versions[0])}` : `<p class="soon">The first public version is being built. Come back soon.</p>`}
+${versions.length ? `<p>The newest version is <b>${versions[0].version}</b>. Pick an older one only if the newest gives you trouble.</p>${table(versions, "../")}<h2>How to install</h2>${install(versions[0], "../")}` : `<p class="soon">The first public version is being built. Come back soon.</p>`}
 ${old.length ? `<h2>Before the public release</h2><p>${old.map((o) => o.version).join(", ")} were test versions and have no download. You can still read <a href="../changes/">what changed in them</a>.</p>` : ""}
 </main>`,
   });
@@ -228,12 +238,12 @@ const release = (v, newest) =>
 <h1>Rhetoric ${v.version}</h1>
 <p>Released ${day(v.date)}. ${v === newest ? "This is the newest version." : `<a href="../${newest.version}/">Version ${newest.version}</a> is newer.`}</p>
 <div class="scroll"><table class="list"><thead><tr><th>File</th><th>For</th><th>Size</th></tr></thead><tbody>${v.files
-      .map((f) => `<tr><td><a href="${esc(f.url)}">${f.os}: ${f.what}</a></td><td>${f.who}</td><td>${size(f.size)}</td></tr>`)
+      .map((f) => `<tr><td><a href="${link(f, v.version, "../../")}">${f.os}: ${f.what}</a></td><td>${f.who}</td><td>${size(f.size)}</td></tr>`)
       .join("")}</tbody></table></div>
 <h2>What's new</h2>
 <div class="notes">${marked.parse(v.notes)}</div>
 <h2>How to install</h2>
-${install(v)}
+${install(v, "../../")}
 ${v.files.some((f) => f.sha) ? `<details><summary>Check your download (SHA-256)</summary><pre><code>${v.files.filter((f) => f.sha).map((f) => `${esc(f.sha)}  ${esc(f.name)}`).join("\n")}</code></pre></details>` : ""}
 <p><a href="${source}/tree/v${v.version}">Source code for ${v.version}</a></p>
 </main>`,
@@ -251,6 +261,9 @@ cpSync(join(here, "style.css"), join(out, "style.css"));
 write("index.html", home(versions));
 write("downloads/index.html", downloads(versions, old));
 write("guide/index.html", guide());
+write("agent/index.html", agentPage({ page }));
+const windows = windowsPage({ page, esc, versions });
+if (windows) write("windows/index.html", windows);
 write("changes/index.html", changes(versions, old));
 for (const v of versions) write(`downloads/${v.version}/index.html`, release(v, versions[0]));
 console.log(`Built _site with ${versions.length} published version(s)`);
