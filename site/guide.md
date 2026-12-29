@@ -171,6 +171,16 @@ When you reach the end of a chapter in a PDF, Rhetoric offers a five-question qu
 ### Explain it aloud
 Say everything you know about a topic without looking at the book. Open a Track, then **Practice**, and press **Explain a topic aloud**. Type the topic and start talking. Pauses are fine, and you can type instead. Then press **What did I leave out?** The agent compares it with your book and tells you what was missing. It can turn that into flashcards.
 
+### Draw a map from memory
+Close the book and draw how a topic hangs together. Open a Track, then **Maps**, type the topic and press **New map**.
+
+- Type an idea at the bottom and press Enter. You can also double-click an empty spot.
+- Click an idea, then drag from the dot on its edge to another idea to draw an arrow. Write on the arrow what it means, such as "causes" or "needs". Drop it on an empty spot to start a new idea there.
+- **Group** draws a box round ideas that belong together. The star makes the main idea large, and an arrow can be made thick when it matters most.
+- **Question my map** has the agent ask about weak arrows, ideas that stand alone and what is missing. Tick a question when you have thought it through. The agent doesn't draw or give the answer, because the drawing is how you learn it.
+
+You can also start one with **Draw a map** on a topic of the [Path](#path), when you finish a chapter, or under **Mind**. Maps are Obsidian canvas files in the Track's maps folder, so they open there too, and canvases you made in Obsidian open here.
+
 ### Review on a schedule
 - **Review** shows what is due today and this week.
 - **Flashcards** come back just before you would forget them. Cards you keep missing come back more often until you know them. To make one yourself, write `Q:` on one line of a note and `A:` on the next. **Back** and **Next**, or the left and right arrow keys, move between cards. Go back to change an answer if you pressed the wrong one.
@@ -243,6 +253,13 @@ Press **Explain it back** to teach the topic to your agent, by voice or by typin
 
 ### Finished topics come back
 A topic you mark as done returns as a short quiz after 2 days, then after 7, 21, 60 and 120 days while you still know it. If a quiz goes badly, it comes back sooner. You get at most two a day for each Track. They are at the top of the Path and in **Practice**, under **Review**. Nothing starts until you press it.
+
+### Meditate first
+When Rhetoric opens, it asks how long you want to sit still: 2, 5, 10, 15 or 20 minutes, or your own number. Press **Start**, and the app stays shut until the time is up. **Change the time** lets you pick a shorter one. A circle to breathe with and a soft bell help, and you can switch both off.
+
+The first time, **Not for me, open Rhetoric without it** turns it off. You can change this under **Meditate** in the sidebar, or in **Settings**: ask **Every time**, **Once a day** or **Never**.
+
+**Meditate** also starts one whenever you like, and shows your last seven days. There, **End now** stops it early.
 
 ### Focus timer
 **Focus timer** in the sidebar runs 25 minutes of work and then a 5 minute break. It stays on every screen. In **Toolkit** you can change the times, turn the sound off, or pop it out so it stays on top of other programs.
