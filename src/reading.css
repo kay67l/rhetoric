@@ -1,0 +1,48 @@
+/* Reading a chapter in passes, and sorting what is met on the way */
+.guess-card.reading { width: min(420px, calc(100% - 32px)); }
+.reading > * { flex-shrink: 0; }
+.reading textarea, .reading input:not([type="number"]) { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+.reading textarea { resize: vertical; margin-top: 6px; }
+.pass-ask { display: block; line-height: 1.45; color: var(--muted); }
+.pass-ask textarea { color: var(--text); }
+.pass-time { flex: none; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.pass-time i { font-style: normal; color: var(--faint); }
+.pass-time.over { color: var(--warn); }
+.pass-list { margin: 0; padding: 0; list-style: none; counter-reset: pass; display: grid; gap: 1px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.pass-list li { counter-increment: pass; display: flex; align-items: baseline; gap: 9px; padding: 7px 12px; }
+.pass-list li + li { border-top: 1px solid var(--line); }
+.pass-list li::before { content: counter(pass); color: var(--accent); font-weight: 650; }
+.pass-list b { flex: 1; font-weight: 550; }
+.pass-list small { color: var(--muted); }
+
+.kind { --k: var(--muted); display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--k) 45%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--k) 9%, transparent); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.kind svg { color: var(--k); }
+.kind:hover, .kind:focus-visible { background: color-mix(in srgb, var(--k) 22%, transparent); border-color: var(--k); }
+.k-do { --k: #3fae78; } .k-like { --k: #9a72e0; } .k-idea { --k: #d9a21b; } .k-proof { --k: #3b9fc4; } .k-detail { --k: #8b93a1; }
+.sorter { display: flex; flex-direction: column; gap: 8px; }
+.kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.kind-hint { min-height: 2.9em; line-height: 1.45; }
+.reading > .sorted { flex-shrink: 1; }
+.sorted { margin: 0; padding: 0; list-style: none; min-height: 74px; max-height: 220px; overflow: auto; border-top: 1px solid var(--line); }
+.sorted li { display: flex; align-items: flex-start; gap: 9px; padding: 8px 2px; border-bottom: 1px solid var(--line); line-height: 1.45; }
+.sorted li:last-child { border-bottom: 0; }
+.sorted li > .kind { flex: none; padding: 5px; margin-top: -2px; }
+.sorted li > .btn, .sorted li > .icon-btn { flex: none; margin-top: -2px; }
+.sorted-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sorted .done .sorted-text { color: var(--muted); }
+.sorted-text .linkish { font-size: 12.5px; white-space: nowrap; }
+.sorted-text small { display: block; color: var(--muted); }
+.sorted-more { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 7px; }
+
+/* Theory against practice */
+.balance { display: flex; flex-direction: column; gap: 9px; margin: 14px 0 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.balance-head { display: flex; align-items: center; gap: 9px; min-height: 28px; }
+.balance-head svg { color: var(--accent); }
+.balance-head .spacer { flex: 1; }
+.balance p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.balance-bar { position: relative; height: 12px; border-radius: 7px; background: color-mix(in srgb, var(--muted) 30%, var(--panel)); }
+.balance-bar i { display: block; height: 100%; min-width: 4px; border-radius: 7px; background: var(--track, var(--accent)); }
+.balance-bar em { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 2px; background: var(--text); }
+.balance-key { display: flex; justify-content: space-between; font-size: 13px; font-variant-numeric: tabular-nums; }
+.balance-key .p { font-weight: 600; }
+.balance-key .t { color: var(--muted); }

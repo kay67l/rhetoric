@@ -1384,7 +1384,7 @@ code.install { font-size: 12px; background: var(--code-bg); padding: 3px 7px; bo
 
 /* A finished chapter */
 .doc-dock { position: sticky; bottom: 14px; left: 0; z-index: 4; width: var(--seen, 100%); height: 0; }
-.chapter-offer { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; width: max-content; max-width: calc(100% - 28px); box-sizing: border-box; padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); font-size: 13.5px; }
+.chapter-offer { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; width: max-content; max-width: calc(100% - 144px); box-sizing: border-box; padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); font-size: 13.5px; }
 .chapter-offer b { overflow-wrap: anywhere; }
 .chapter-dialog { width: min(460px, 94vw); }
 .chapter-pages { display: flex; align-items: center; gap: 8px; font-size: 14px; }

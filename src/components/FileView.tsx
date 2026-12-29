@@ -2,14 +2,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import DOMPurify from "dompurify";
-import { CheckCheck, CircleHelp, ExternalLink, LockKeyhole, Minus, Plus, X } from "lucide-react";
+import { CheckCheck, CircleHelp, ExternalLink, ListOrdered, LockKeyhole, Minus, Plus, Shapes, X } from "lucide-react";
 import { setViewing } from "../viewing";
 import { pdfProblem, usePdf, type Locked } from "../pdfDocs";
 import { showPdf, type PdfPages } from "../pdfPages";
 import { followDocument, keepPlace, placeIn } from "../place";
-import { chapterAhead, chapterAt, chaptersOf, justBegun, justFinished, markAsked, markGuessed, markSeen, offerCheck, readIn, type Chapter } from "../chapter";
+import { chapterAhead, chapterAt, nameOf, chaptersOf, justBegun, justFinished, markAsked, markGuessed, markSeen, offerCheck, readIn, type Chapter } from "../chapter";
 import { offerGuess, useGuess } from "../guess";
 import GuessPanel from "./GuessFirst";
+import { beginReading, patchReading, useReading } from "../reading";
+import ReadingPanel, { StartPasses } from "./ReadingPanel";
 import { api, extOf, isCode, isImage, isMedia, isOffice, isPdf, type Track } from "../api";
 
 const savedZoom = () => Number(localStorage.getItem("rhetoric.pdfzoom")) || 1.25;
@@ -36,6 +38,9 @@ function PdfView({ doc, rel, name, track, onAsk, onOpen }: { doc: PDFDocumentPro
   const [ended, setEnded] = useState<Chapter | null>(null);
   const [begins, setBegins] = useState<Chapter | null>(null);
   const guess = useGuess(rel);
+  const reading = useReading(rel);
+  const [passes, setPasses] = useState<Chapter | null>(null); // about to begin
+  const goTo = (n: number) => view.current?.go(n);
   useEffect(() => {
     let alive = true;
     chaptersOf(doc, rel).then((c) => alive && setChapters(c), () => undefined);
@@ -64,6 +69,36 @@ function PdfView({ doc, rel, name, track, onAsk, onOpen }: { doc: PDFDocumentPro
     }, 5000);
     return () => window.clearTimeout(t);
   }, [chapters, page, rel]);
+  // A panel beside the book: move the pages over as far as there is room, so that it covers no words.
+  const beside = guess ? !guess.folded : !!passes || (!!reading && !reading.folded);
+  useLayoutEffect(() => {
+    const el = host.current!;
+    if (!beside) return;
+    const scroller = el.closest<HTMLElement>(".content")!;
+    const fit = () => {
+      const free = scroller.clientWidth - (el.querySelector<HTMLElement>(".pdf-page")?.offsetWidth ?? Infinity) - 24;
+      el.style.paddingRight = free > 24 ? `${Math.min(448, free)}px` : "";
+    };
+    fit();
+    const look = new ResizeObserver(fit);
+    look.observe(scroller);
+    look.observe(el);
+    return () => {
+      look.disconnect();
+      el.style.paddingRight = "";
+    };
+  }, [beside, zoom]);
+
+  const readInPasses = (c: Chapter) => {
+    setBegins(null);
+    if (reading?.pass != null) patchReading(rel, { folded: false });
+    else setPasses(c);
+  };
+  const sort = () => {
+    if (reading) return patchReading(rel, { folded: false, ...(reading.pass === null ? {} : { pass: 2 }) });
+    const c = chapterAt(chapters, page, rel);
+    void beginReading({ track, title: c.title || nameOf(rel), rel, from: c.from, to: c.to, pages }, null);
+  };
   const check = (c: Chapter) => {
     setEnded(null);
     offerCheck({ title: c.title, rel, from: c.from, to: c.to, pages });
@@ -141,6 +176,16 @@ function PdfView({ doc, rel, name, track, onAsk, onOpen }: { doc: PDFDocumentPro
           Page {page} of {pages}
         </span>
         {!guess && (
+          <button className="btn small ghost chapter-btn" onClick={() => readInPasses(chapterAhead(chapters, page, pages))} title="Read in passes: skim it first, then the main ideas, then properly, then only the gaps">
+            <ListOrdered size={14} /> <span>Read in passes</span>
+          </button>
+        )}
+        {!guess && (
+          <button className="btn small ghost chapter-btn" onClick={sort} title="Sort what you read: is it something to do, to compare, to connect, or only to look up? You see what to do with each">
+            <Shapes size={14} /> <span>Sort</span>
+          </button>
+        )}
+        {!guess && (
           <button className="btn small ghost chapter-btn" onClick={() => askFirst(chapterAhead(chapters, page, pages))} title="Before you read a chapter: guess the answers to a few questions, then look for them while you read">
             <CircleHelp size={14} /> <span>Guess first</span>
           </button>
@@ -162,7 +207,9 @@ function PdfView({ doc, rel, name, track, onAsk, onOpen }: { doc: PDFDocumentPro
       <div className="pdf-pages" ref={host} />
       <div className="doc-dock">
         {guess && <GuessPanel g={guess} page={page} track={track} onAsk={onAsk} onOpen={onOpen} onGo={(n) => view.current?.go(n)} />}
-        {ended && !guess && (
+        {passes && !guess && <StartPasses studied={{ track, title: passes.title, rel, from: passes.from, to: passes.to, pages }} onClose={() => setPasses(null)} onGo={goTo} />}
+        {reading && !guess && !passes && <ReadingPanel key={reading.rel} r={reading} page={page} track={track} onAsk={onAsk} onOpen={onOpen} onGo={goTo} />}
+        {ended && !guess && !passes && (!reading || reading.folded) && (
           <div className="chapter-offer" role="status">
             <span>
               You reached the end of <b>{ended.title}</b>.
@@ -183,13 +230,16 @@ function PdfView({ doc, rel, name, track, onAsk, onOpen }: { doc: PDFDocumentPro
             </button>
           </div>
         )}
-        {begins && !ended && !guess && (
+        {begins && !ended && !guess && !passes && !reading && (
           <div className="chapter-offer" role="status">
             <span>
-              <b>{begins.title}</b> starts here. Guess a few answers before you read it?
+              <b>{begins.title}</b> starts here. Guess a few answers before you read it, or just skim it first?
             </span>
             <button className="btn small primary" onClick={() => askFirst(begins)}>
               Guess first
+            </button>
+            <button className="btn small" onClick={() => (markGuessed(rel, begins), readInPasses(begins))}>
+              Skim it
             </button>
             <button
               className="icon-btn"

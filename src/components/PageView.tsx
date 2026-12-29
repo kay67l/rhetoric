@@ -132,6 +132,14 @@ export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onS
     setAsk({ x: r.left + r.width / 2, y: r.top - 6, text: t });
   };
 
+  // The two buttons go when the marked words do.
+  useEffect(() => {
+    if (!ask) return;
+    const f = () => !window.getSelection()?.toString().trim() && setAsk(null);
+    document.addEventListener("selectionchange", f);
+    return () => document.removeEventListener("selectionchange", f);
+  }, [ask]);
+
   const askAbout = (kind: "explain" | "simpler") => {
     if (!ask) return;
     const passage = ask.text.replace(/\s+/g, " ").slice(0, 1200);
@@ -185,7 +193,7 @@ export default function PageView({ rel, track, mode, changed, onOpen, onAsk, onS
 
   return (
     <div className="page-layout" style={{ ["--track" as string]: track?.colour }}>
-      <div className="page-main">
+      <div className="page-main" data-mode={mode}>
         {explained && (
           <div className="outside-note explained-bar">
             {LEFT_OUT.test(text) ? (

@@ -11,6 +11,10 @@ export interface ReviewState {
   last?: string;
   /** The day it was last answered "Again"; empty once it was right on a later day. */
   missed?: string;
+  /** Missed this many times in a row. */
+  wrong?: number;
+  /** Rests: this file holds a harder question that needs it, and stands for it. */
+  rest?: string;
 }
 
 export type Reviews = Record<string, ReviewState>;
@@ -33,7 +37,7 @@ export const loadReviews = () => readJson<Reviews>(REVIEWS, {});
 export const saveReviews = (r: Reviews) => writeJson(REVIEWS, r);
 
 /** New cards are due today; reviewed cards when their date comes. */
-export const isDue = (c: Card, r: Reviews, day = today()) => !r[c.id] || r[c.id].due <= day;
+export const isDue = (c: Card, r: Reviews, day = today()) => !r[c.id] || (r[c.id].due <= day && !r[c.id].rest);
 export const isNew = (c: Card, r: Reviews) => !r[c.id];
 
 /** A card missed twice or more comes back in small steps of days, until it was
@@ -50,8 +54,10 @@ export function grade(prev: ReviewState | undefined, g: Grade, day = today()): R
     s.lapses += 1;
     s.interval = 0; // see it again today
     s.missed = day;
+    s.wrong = (s.wrong ?? 0) + 1;
   } else {
     s.reps += 1;
+    s.wrong = 0;
     if (s.lapses && (s.missed ?? s.last ?? "") < day) s.missed = "";
     if (s.reps === 1) s.interval = g === "easy" ? 3 : 1;
     else if (s.reps === 2) s.interval = g === "hard" ? 3 : 6;

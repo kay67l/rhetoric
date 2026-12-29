@@ -238,6 +238,35 @@ export async function mapFor(s: Studied): Promise<string> {
   if (!there) await api.writeText(rel, writeMap({ ...emptyMap(), about: { title: s.title.trim(), rel: s.rel, from: s.from, to: s.to, pages: s.pages, notes: s.notes } }));
   return rel;
 }
+/** The nearest place to this point where the words don't cover an idea. */
+export function freeSpot(m: ConceptMap, idea: Pick<Idea, "text" | "main">, cx: number, cy: number) {
+  const s = sizeOf(idea);
+  const taken = m.ideas.map(boxOf);
+  const clear = (x: number, y: number) => taken.every((b) => x + s.w + 26 < b.x || x > b.x + b.w + 26 || y + s.h + 22 < b.y || y > b.y + b.h + 22);
+  for (let i = 0; i < 400; i++) {
+    const turn = i * 2.4; // round and round, further out each time
+    const far = 24 * Math.sqrt(i);
+    const [x, y] = [cx - s.w / 2 + Math.cos(turn) * far * 1.7, cy - s.h / 2 + Math.sin(turn) * far];
+    if (clear(x, y)) return { x: Math.round(x), y: Math.round(y) };
+  }
+  return { x: Math.round(cx), y: Math.round(cy) };
+}
+
+/** Put ideas on the map about this, unless they are there. Where they belong, and to what, is up to the reader. */
+export async function addToMap(s: Studied, ideas: string[]): Promise<string> {
+  const rel = await mapFor(s);
+  const m = readMap(await api.readText(rel));
+  const same = (a: string) => a.toLowerCase().replace(/\s+/g, " ").trim();
+  for (const text of ideas) {
+    if (!text.trim() || m.ideas.some((i) => same(i.text) === same(text))) continue;
+    const all = m.ideas.map(boxOf);
+    const [cx, cy] = all.length ? [all.reduce((n, b) => n + b.x + b.w / 2, 0) / all.length, all.reduce((n, b) => n + b.y + b.h / 2, 0) / all.length] : [0, 0];
+    m.ideas.push({ id: newId(), text: text.trim(), ...freeSpot(m, { text: text.trim() }, cx, cy) });
+  }
+  await api.writeText(rel, writeMap(m));
+  return rel;
+}
+
 /** From any page: open the map about this. */
 export const offerMap = (s: Studied) => window.dispatchEvent(new CustomEvent<Studied>("rhetoric-map", { detail: s }));
 

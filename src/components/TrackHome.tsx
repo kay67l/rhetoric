@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Archive, Upload, Folder, MessageCircleQuestion, BookOpen, Bot, FilePlus2, FileText, Library, ListChecks, Pencil, ScrollText, Settings2, Trash2 } from "lucide-react";
+import { Archive, Upload, Folder, MessageCircleQuestion, Shapes, Waypoints, BookOpen, Bot, FilePlus2, FileText, Library, ListChecks, Pencil, ScrollText, Settings2, Trash2 } from "lucide-react";
 import { api, prefixOf, type Entry, type FileRef, type Track } from "../api";
+import Balance from "./Balance";
 import FileTree from "./FileTree";
 import Skills from "./Skills";
 import PracticeTabs, { type PracticeIntent } from "./PracticeTabs";
@@ -76,6 +77,8 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
     raw: { icon: Library, help: "Raw sources. Never edited by the agent." },
     "past-questions": { icon: Archive, help: "Past papers and their worked solutions. Never edited by the agent." },
     questions: { icon: ListChecks, help: "Your question banks. You attempt first." },
+    maps: { icon: Waypoints, help: "How a topic hangs together, drawn by you." },
+    reading: { icon: Shapes, help: "What you sorted and wrote while reading, by chapter." },
     queries: { icon: MessageCircleQuestion, help: "Answers to questions you asked the agent, kept as pages." },
     concepts: { icon: BookOpen, help: "Concept pages your agent keeps linked." },
     wiki: { icon: BookOpen, help: "Pages your agent writes and keeps linked." },
@@ -216,6 +219,8 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
               </button>
             )}
           </div>
+
+          <Balance rel={track.rel} refreshKey={refreshKey} onPractice={() => setTab("practice")} />
 
           {courseFiles.length > 0 && (
             <>

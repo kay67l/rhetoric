@@ -25,6 +25,8 @@ export interface Settings {
   updates?: boolean;
   /** Meditate before Rhetoric opens. Not there: never asked yet, so it is offered. */
   meditate?: "always" | "daily" | "never";
+  /** Count the time spent on theory and on practice; on unless turned off. */
+  balance?: boolean;
   /** Animations; on unless turned off. */
   motion?: boolean;
 }

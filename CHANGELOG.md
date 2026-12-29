@@ -4,6 +4,16 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.15.0
+
+- **Read in passes.** A long chapter is easier in four short rounds: skim it, find the main ideas, read it properly, then go back only for the gaps. Press "Read in passes" above a PDF. A small panel beside the book says what to do now and for about how long, keeps what you write, and waits for you when you stop.
+- **Sort what you read.** Mark a few words in the book, or type them, and say what they are: steps, a comparison, an idea, evidence or a detail. Each kind has its own next step: practise it, test it, put it on your map or make a card. Your agent can check your sorting, with questions. It doesn't sort for you.
+- **Easy cards become a harder question.** When you know a few flashcards by heart, Rhetoric offers to put them together into one question about how they affect each other. Your agent writes it, or you do. The easy cards rest behind it, and come back if you miss it.
+- **Stubborn cards get repaired.** Miss a card three times in a row and Rhetoric stops showing it over and over. Take five minutes: what is it like, what does it belong with, how would you say it? Your agent can ask you about it. The card comes back tomorrow with your own words on it. A card you don't need can go.
+- **Practice against theory.** Today and each Track show how long you read and how long you practised in the last seven days. For a skill, about five hours of practice for each hour of theory is a good guide. The numbers stay in your vault, and you can turn this off in Settings.
+- The start of a chapter offers "Skim it" beside "Guess first", and Bit no longer covers these buttons in a small window.
+- The "Ask the agent" buttons over marked words go away when the words are no longer marked.
+
 ## 0.14.0
 
 - **Meditate before you study.** When Rhetoric opens, it asks how long you want to sit still: 2, 5, 10, 15 or 20 minutes, or your own number. The app stays shut until the time is up. A circle to breathe with and a soft bell help, and you can turn both off.

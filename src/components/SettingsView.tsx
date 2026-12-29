@@ -147,6 +147,12 @@ export default function SettingsView({ settings, vaultPath, onChange }: { settin
         You choose how long. The app stays shut until the time is up.
       </p>
 
+      <div className="section-title">Theory and practice</div>
+      <label className="set-check">
+        <input type="checkbox" checked={settings.balance !== false} onChange={(e) => onChange({ ...settings, balance: e.target.checked })} />
+        <span>Count how long I read and how long I practise. Today and each Track then show the last seven days. The numbers stay in your vault.</span>
+      </label>
+
       <div className="section-title">Appearance</div>
       <div className="segmented">
         {(["terminal", "board", "blackboard", "system", "light", "dark"] as Theme[]).map((t) => (

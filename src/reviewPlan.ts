@@ -48,7 +48,7 @@ export async function loadPlan(tracks: Track[]): Promise<PlanItem[]> {
   ]);
   for (const c of cards) {
     const r = reviews[c.id];
-    if (r) items.push({ kind: "card", due: r.due, label: c.question.slice(0, 80), track: trackFor(c.rel) });
+    if (r && !r.rest) items.push({ kind: "card", due: r.due, label: c.question.slice(0, 80), track: trackFor(c.rel) });
   }
   for (const { t, qs } of banks)
     for (const q of qs) {

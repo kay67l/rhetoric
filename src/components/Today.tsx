@@ -7,6 +7,7 @@ import { greeting } from "../greet";
 import { useDraft } from "../planner";
 import { loadPlans, wantsPlan, type ExamPlan } from "../exams";
 import { openCheckIn } from "./CheckIn";
+import Balance from "./Balance";
 import Count from "./Count";
 import PlanDraft from "./PlanDraft";
 
@@ -202,6 +203,8 @@ export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, 
           })}
         </div>
       </div>
+
+      <Balance refreshKey={refreshKey} onPractice={onPractice} />
 
       {groupTracks(vault.tracks).map(([g, list]) => (
         <div key={g}>

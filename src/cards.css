@@ -1,0 +1,57 @@
+/* Easy cards that become one harder question, and stubborn ones that need repair */
+.care-rows { display: flex; flex-direction: column; margin: 0 0 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.care-row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; }
+.care-row + .care-row { border-top: 1px solid var(--line); }
+.care-row > svg { flex: none; color: var(--accent); }
+.care-row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.45; }
+.care-row small { color: var(--muted); font-size: 12.5px; }
+.care-row .btn { flex: none; }
+
+.dialog.harder { width: min(600px, 94vw); max-height: 88vh; overflow: auto; }
+.dialog.harder p { margin: 0; line-height: 1.55; }
+.harder-from { display: flex; align-items: center; gap: 9px; font-size: 13.5px; color: var(--muted); }
+.harder-from select { flex: 1; min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; text-transform: capitalize; }
+.harder-cards { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; flex: none; }
+.harder-cards .chapter-pick { align-items: flex-start; }
+.harder-cards .chapter-pick input { margin-top: 3px; }
+.harder-cards .prose { padding: 0; margin: 0; max-width: none; min-width: 0; font-size: 14px; line-height: 1.5; }
+.harder-cards .prose p { margin: 0; }
+.harder textarea, .repair textarea { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; font-size: 14.5px; line-height: 1.5; resize: vertical; }
+.harder-few { margin-right: auto; align-self: center; }
+
+.repair { display: flex; flex-direction: column; gap: 14px; }
+.repair-head { display: flex; gap: 12px; align-items: flex-start; }
+.repair-head > svg { flex: none; margin-top: 5px; color: var(--accent); }
+.repair-head > div { flex: 1; min-width: 0; }
+.repair-head h2 { margin: 0 0 4px; }
+.repair-head p { margin: 0; line-height: 1.55; color: var(--muted); }
+.repair-clock { flex: none; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.repair-card { padding: 15px 18px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; background: var(--panel); }
+.repair-card .fc-sep { margin: 10px 0; }
+.repair-card .prose { padding: 0; margin: 0; max-width: none; }
+.repair-card .prose p { margin: 0; }
+.repair-help { display: flex; flex-wrap: wrap; gap: 8px; }
+.repair-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 2px; }
+.repair-end .spacer { flex: 1; }
+
+.my-link { margin-top: 16px; padding: 10px 14px 11px; border-left: 3px solid var(--track, var(--accent)); border-radius: 0 9px 9px 0; background: color-mix(in srgb, var(--track, var(--accent)) 8%, transparent); }
+.my-link .fc-label { margin-bottom: 4px; }
+.my-link > div { display: flex; gap: 10px; font-size: 14.5px; line-height: 1.5; }
+.my-link > div > b { flex: none; width: 92px; font-weight: 600; color: var(--muted); }
+.my-link .prose { flex: 1; min-width: 0; font-size: inherit; line-height: inherit; }
+.my-link .prose p { margin: 0; }
+.fc-covers { margin-top: 16px; font-size: 14px; }
+.fc-covers summary { display: flex; align-items: center; gap: 7px; cursor: pointer; color: var(--muted); list-style: none; }
+.fc-covers summary::-webkit-details-marker { display: none; }
+.fc-covers > div { padding: 9px 0 9px 21px; border-bottom: 1px solid var(--line); }
+.fc-covers > div:last-child { border-bottom: 0; }
+.fc-covers .prose { font-size: 14px; line-height: 1.5; }
+.fc-covers .prose + .prose { color: var(--muted); }
+.fc-covers .prose p { margin: 0; }
+@media (max-width: 620px) {
+  .my-link > div { flex-direction: column; gap: 0; margin-top: 5px; }
+  .care-row { flex-wrap: wrap; }
+  .care-row > span { flex-basis: calc(100% - 40px); }
+  .care-row .btn { margin-left: 29px; }
+}
+body:has(.repair) .bit-bubble { display: none; }

@@ -51,6 +51,7 @@ import Meditation, { MeditatePage } from "./components/Meditation";
 import { asksNow } from "./meditate";
 import { parseQuiz, type Quiz } from "./mistakes";
 import { watchGuesses } from "./guess";
+import { countFor, watchBalance } from "./balance";
 import type { ScheduleItem } from "./study";
 import { beginQuiz, currentQuiz, openQuiz, useQuizRun, watchQuiz, type QuizWish } from "./quizRun";
 import OpenFiles from "./components/OpenFiles";
@@ -502,6 +503,10 @@ export default function App() {
 
   // Tell the agent what's on screen (.rhetoric/now-viewing.md).
   useEffect(() => watchSelection(), []);
+  useEffect(() => watchBalance(), []);
+  // Practice across all Tracks counts for none of them in particular.
+  const counted = view === "track" || view === "page" ? (track?.rel ?? "") : "";
+  useEffect(() => countFor(counted, settings.balance !== false), [counted, settings.balance]);
   useEffect(() => setViewing({ rel: view === "page" ? openRel : null }), [view, openRel]);
 
   // Keyboard shortcuts.

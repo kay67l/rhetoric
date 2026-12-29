@@ -8,6 +8,7 @@ import {
   boxOf,
   colorOf,
   forgetSizes,
+  freeSpot,
   inside,
   mapHtml,
   mapPrompt,
@@ -221,16 +222,7 @@ export default function MapEditor({ rel, track, onAsk }: { rel: string; track?: 
   const free = (text: string, main = false) => {
     const r = board.current!.getBoundingClientRect();
     const c = at({ clientX: r.left + r.width / 2, clientY: r.top + r.height * 0.45 });
-    const s = sizeOf({ text, main });
-    const taken = now.current!.ideas.map(boxOf);
-    const clear = (x: number, y: number) => taken.every((b) => x + s.w + 26 < b.x || x > b.x + b.w + 26 || y + s.h + 22 < b.y || y > b.y + b.h + 22);
-    for (let i = 0; i < 400; i++) {
-      const turn = i * 2.4; // round and round, further out each time
-      const far = 24 * Math.sqrt(i);
-      const [x, y] = [c.x - s.w / 2 + Math.cos(turn) * far * 1.7, c.y - s.h / 2 + Math.sin(turn) * far];
-      if (clear(x, y)) return { x: Math.round(x), y: Math.round(y) };
-    }
-    return { x: c.x, y: c.y };
+    return freeSpot(now.current!, { text, main }, c.x, c.y);
   };
   const add = (text: string) => {
     if (!text.trim() || !now.current) return;

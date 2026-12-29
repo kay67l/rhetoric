@@ -10,6 +10,8 @@ import "./styles.css";
 import "./motion.css";
 import "./calm.css";
 import "./map.css";
+import "./cards.css";
+import "./reading.css";
 import App from "./App";
 import { installMotion } from "./motion";
 import { installRest } from "./rest";
