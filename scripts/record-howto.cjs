@@ -41,6 +41,26 @@ const CHAPTERS = [
     await d.cap("Add your books, slides and PDFs", "The agent reads them and is told never to edit them", "Then add your books, slides and PDFs. The agent can read them, and it's told never to change them.");
     await d.click(d.button("Add books"), 1500);
   }],
+  ["Meditate first", "?meditate", async (d) => {
+    await d.cap("Rhetoric opens with a quiet moment", "Choose how long", "Before you study, Rhetoric gives you a quiet moment. Choose how long, from two minutes up to twenty, or type your own number.");
+    await d.click(d.page.locator(".calm-minutes button").first(), 700);
+    await d.point(d.page.locator(".calm-with button").first(), 500);
+    await d.point(d.page.locator(".calm-with button").last(), 500);
+    await d.hush();
+    await d.click(d.page.locator(".calm-go"), 900);
+    await d.cap("Breathe with the circle", "The app stays shut until the time is up", "Breathe with the circle. The app stays shut until the time is up, and a soft bell tells you when.");
+    await d.wait(6500);
+    await d.cap("Not for you? Skip it", "", "If it's not for you, you can skip it the first time.");
+    await d.click(d.button("Change the time"), 900);
+    await d.click(d.button("Not for me"), 1500);
+    await d.hush();
+    await d.high(true);
+    await d.cap("Meditate is always in the sidebar", "Every time, once a day, or never", "You'll always find it under Meditate. There you choose if Rhetoric asks every time, once a day, or never, and you see your last seven days.");
+    await d.nav("Meditate");
+    await d.wait(700);
+    await d.click(d.button("Once a day"), 900);
+    await d.point(d.page.locator(".calm-week"), 1200);
+  }],
   ["Reading, editing and search", "", async (d) => {
     await d.cap("Click a note to read it", "Maths, links and tables show properly", "Click any note to read it. Maths, links and tables all show properly.");
     await d.track("Algebra");
@@ -322,6 +342,77 @@ const CHAPTERS = [
     await d.click(d.page.locator(".doc-bar button", { hasText: "Finished a chapter" }), 2500);
     await d.point(d.button("Make them"), 1500);
   }],
+  ["Read in passes, and sort what you read", "", async (d) => {
+    await d.book("sem-1/math-140-algebra/sources");
+    await d.cap("A long chapter is easier in four short rounds", "", "A long chapter is easier in four short rounds. Open the book, and press Read in passes.");
+    await d.track("Algebra");
+    await d.click(d.button(/^\s*All files/), 900);
+    const file = d.page.getByText("Linear algebra", { exact: false }).last();
+    if (!(await file.isVisible())) await d.click(d.page.locator(".main, .content").getByText("sources").last(), 700);
+    await d.click(file, 2000);
+    await d.click(d.page.locator(".doc-bar button", { hasText: "Read in passes" }), 1500);
+    await d.hush();
+    await d.high(true);
+    await d.click(d.button("Just skim it"), 700);
+    await d.cap("Skim, main ideas, read, then the gaps", "The panel says what to do, and for how long", "First, only skim it. The panel tells you what to do, and for about how long. Write one line about what it's about.");
+    await d.click(d.page.locator(".pass-ask textarea"), 200);
+    await d.type("Arrows, and what you can do with them");
+    await d.hush();
+    await d.click(d.button("Next: main ideas"), 600);
+    await d.cap("Then write down the main ideas", "Put them on a map if you like", "Next, write down the main ideas. You can put them on a map, and draw how they hang together.");
+    await d.click(d.page.locator(".pass-ask textarea"), 200);
+    for (const t of ["Vector", "Scaling", "Length"]) { await d.type(t); await d.page.keyboard.press("Enter"); }
+    await d.point(d.button("Draw how they hang together"), 700);
+    await d.hush();
+    await d.click(d.button("Next: read"), 700);
+    await d.cap("While you read, sort what you find", "Steps, a comparison, an idea, evidence or a detail", "Now read it properly, and sort what you find. Mark some words in the book, or type them. Then say what they are: steps, a comparison, an idea, evidence, or a detail.");
+    await d.click(d.page.locator(".sorter input"), 200);
+    await d.type("Add two vectors part by part");
+    await d.click(d.page.locator(".kinds .k-do"), 900);
+    await d.click(d.page.locator(".sorter input"), 200);
+    await d.type("The sign of a dot product");
+    await d.click(d.page.locator(".kinds .k-detail"), 700);
+    await d.click(d.page.locator(".sorter input"), 200);
+    await d.type("Two vectors reach every point");
+    await d.click(d.page.locator(".kinds .k-idea"), 700);
+    await d.cap("Each kind has its own next step", "Practise it, test it, map it, or make a card", "Each kind has its own next step. Practise the steps, test the comparison, put the idea on your map, or make a card. Your agent can check your sorting, with questions.");
+    await d.point(d.button("Practise it"), 900);
+    await d.point(d.button("Make a card"), 900);
+    await d.point(d.button("Check my sorting"), 900);
+    await d.hush();
+    await d.click(d.button("Next: gaps"), 700);
+    await d.cap("Last, go back only for the gaps", "Stop after any round and go on later", "Last, write down what you couldn't say, and go back only for that. You can stop after any round, and it waits for you.");
+    await d.click(d.page.locator(".pass-ask textarea"), 200);
+    await d.type("Why a right angle gives zero");
+    await d.point(d.button("Quiz me on it"), 1200);
+  }],
+  ["Maps: draw a topic from memory", "", async (d) => {
+    await d.track("Algebra");
+    await d.cap("Close the book, and draw what you know", "Open a Track, then Maps", "Here's a strong way to learn. Close the book, and draw how a topic hangs together. Open a Track, then Maps, and name your map.");
+    await d.click(d.page.locator(".tabs button", { hasText: "Maps" }), 900);
+    await d.click(d.page.locator(".maps-new input"), 200);
+    await d.type("Determinants");
+    await d.click(d.button("New map"), 1000);
+    await d.high(true);
+    await d.cap("Type an idea, then press Enter", "Drag an idea to move it", "Type an idea, and press Enter. Drag the ideas to where they belong.");
+    for (const t of ["Determinant", "Area", "Inverse"]) { await d.click(d.page.locator(".map-bar input"), 100); await d.type(t); await d.page.keyboard.press("Enter"); await d.wait(300); }
+    await d.place("Determinant", 0.25, 0.4);
+    await d.place("Area", 0.7, 0.3);
+    await d.place("Inverse", 0.7, 0.65);
+    await d.cap("Drag from the edge to draw an arrow", "Then write what the arrow means", "To draw an arrow, drag from the edge of one idea to another. Then write what it means, such as causes, or needs.");
+    await d.arrow("Determinant", "Area", "says how much it grows");
+    await d.arrow("Inverse", "Determinant", "needs it not to be 0");
+    await d.hush();
+    await d.track("Algebra");
+    await d.cap("Group ideas, and make the main one large", "This is a finished sample", "This is a finished one. You can draw a box around ideas that belong together, and make the main idea large.");
+    if (!(await d.page.locator(".maps-card").first().isVisible())) await d.click(d.page.locator(".tabs button", { hasText: "Maps" }), 700);
+    await d.click(d.page.locator(".maps-card", { hasText: "Systems of equations" }), 1500);
+    await d.point(d.page.locator(".map-bar button", { hasText: "Group" }), 700);
+    await d.cap("Question my map finds the weak places", "The agent asks. It never draws for you.", "Then press Question my map. Your agent asks about weak arrows, and about what's missing. It never draws the map for you, because drawing it is how you learn.");
+    await d.click(d.page.locator(".map-ask"), 4500);
+    await d.click(d.page.locator(".map-asks li .linkish"), 1500);
+    await d.click(d.page.locator(".map-tick"), 1500);
+  }],
   ["Practice", "", async (d) => {
     await d.nav("Practice");
     await d.cap("Practice shows what is due today and this week", "", "Practice shows what is due today, and for the rest of the week.");
@@ -352,6 +443,47 @@ const CHAPTERS = [
     await d.click(d.page.locator(".explain-text"), 200);
     await d.type("The determinant of a two by two matrix is ad minus bc. If it is zero there is no inverse.");
     await d.point(d.button("What did I leave out?"), 1200);
+  }],
+  ["Easy cards and stubborn cards", "", async (d) => {
+    // Three cards that are easy by now, and one that was missed twice in a row.
+    await d.app(async (_, call) => {
+      const now = new Date();
+      const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+      const rel = "sem-1/math-140-algebra/questions/flashcards/limits.md";
+      const cards = [["When does a limit exist?", "When the left and the right limit are the same."], ["What does a limit tell you?", "The value a function comes close to."], ["When is a function continuous at $a$?", "When the limit at $a$ equals $f(a)$."], ["What is a derivative?", "The slope of the curve at one point."]];
+      await call("write_text", { rel, content: `# Limits\n\n${cards.map(([q, a]) => `Q: ${q}\nA: ${a}`).join("\n\n")}\n` });
+      const state = (o) => ({ due: "2099-01-01", interval: 6, ease: 2.5, reps: 3, lapses: 0, last: "2026-12-01", ...o });
+      const all = Object.fromEntries((await call("cards", { dirs: [""] })).map((c) => [c.id, state({ reps: 1 })]));
+      cards.forEach(([q], i) => (all[`${rel}#${q}`] = i < 3 ? state() : state({ due: day, reps: 0, lapses: 2, wrong: 2, interval: 0 })));
+      await call("write_text", { rel: ".rhetoric/reviews.json", content: JSON.stringify(all) });
+    });
+    await d.track("Algebra");
+    await d.click(d.page.locator(".tabs button", { hasText: "Practice" }), 600);
+    await d.click(d.button(/^\s*Flashcards/), 700);
+    await d.cap("Easy cards become one harder question", "It asks how they affect each other", "When you know some cards by heart, they teach you little. Rhetoric offers to put them together into one harder question, about how they affect each other.");
+    await d.click(d.button("Make it harder"), 1800);
+    await d.point(d.page.locator(".harder-cards label"), 700);
+    await d.cap("Your agent writes it, or you do", "Miss it, and the easy cards come back", "Your agent can write it, or you can write it yourself. The easy cards rest behind it, and come back if you miss it.");
+    await d.point(d.button("Ask my agent"), 700);
+    await d.click(d.button("Write it myself"), 1200);
+    await d.hush();
+    await d.click(d.page.locator('.harder button[title="Close"]'), 500);
+    await d.cap("Some cards just don't stick", "", "Some cards just don't stick. Watch what happens when you miss one three times in a row.");
+    await d.click(d.button(/Review all/), 900);
+    await d.page.keyboard.press("Space");
+    await d.wait(1200);
+    await d.hush();
+    await d.page.keyboard.press("1");
+    await d.wait(900);
+    await d.high(true);
+    await d.cap("Stop, and repair the card", "Five minutes on the idea, not another turn", "Rhetoric stops showing it, and asks you to repair it. What is it like? What does it belong with? How would you say it yourself?");
+    await d.click(d.page.locator("#repair-0"), 200);
+    await d.type("Like the speed of a car at one moment");
+    await d.point(d.page.locator(".repair-help button"), 700);
+    await d.hush();
+    await d.cap("It comes back tomorrow, with your words on it", "Or delete a card you don't need", "The card comes back tomorrow, with your own words on it. And if you don't need a card, you can delete it.");
+    await d.point(d.button("I don't need this card"), 700);
+    await d.click(d.button("Keep it with the card"), 1500);
   }],
   ["Quizzes", "", async (d) => {
     await d.track("Algebra");
@@ -393,6 +525,17 @@ const CHAPTERS = [
   }],
   ["Today, Schedule and the timer", "", async (d) => {
     await d.cap("Today shows your plan, your exams and what to practise", "", "Today is your first screen. It shows your plan, how long until each exam, and what to practise.");
+    await d.app(async (_, call) => {
+      const now = new Date();
+      const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+      await call("write_text", { rel: ".rhetoric/time.json", content: JSON.stringify({ [day]: { "sem-1/math-140-algebra": [95, 40] } }) });
+    });
+    await d.nav("Schedule");
+    await d.nav("Today");
+    await d.cap("Practice against theory", "About five hours of practice for each hour of theory", "It also shows how long you read, and how long you practised, in the last seven days. For a skill, about five hours of practice for each hour of theory is a good guide.");
+    await d.point(d.page.locator(".balance"), 1500);
+    await d.hush();
+    await d.page.locator(".main, .content").first().evaluate((e) => e.scrollTo(0, 0)).catch(() => {});
     await d.cap("Once a day, Rhetoric asks how much energy you have", "Plan my day opens it at any time", "Once a day, Rhetoric asks how much energy you have. You can also press Plan my day.");
     await d.click(d.button("Plan my day"), 1200);
     await d.cap("Low, Steady or Good", "Or press Not today", "Choose low, steady, or good, and it suggests a few sessions that fit. Or press Not today.");
@@ -600,6 +743,18 @@ function director(page, name, misses, voice, spoken) {
     turn: async (l) => { const r = await l.boundingBox(); await d.drag(r.x + r.width * 0.35, r.y + r.height * 0.3, r.x + r.width * 0.55, r.y + r.height * 0.34); },
     /** Move a slider up and down, so that the picture follows. */
     slide: (l) => attempt(l, async () => { const r = await l.first().boundingBox(); const y = r.y + r.height / 2; for (const [a, b] of [[0.75, 0.3], [0.3, 0.9]]) { await d.drag(r.x + r.width * a, y, r.x + r.width * b, y); await wait(500); } }),
+    /** On a map: put an idea somewhere, given as parts of the board, and draw an arrow with words on it. */
+    place: (t, fx, fy) => attempt(page.locator(".map-world .map-idea", { hasText: t }), async (x, y) => { const b = await page.locator(".map-board").boundingBox(); await d.drag(x, y, b.x + b.width * fx, b.y + b.height * fy); await wait(300); }),
+    arrow: (a, b, words) => attempt(page.locator(".map-world .map-idea", { hasText: a }), async (x, y) => {
+      await page.mouse.move(x, y);
+      const from = await page.locator(".map-world .map-idea", { hasText: a }).first().locator(".map-handle.top").boundingBox();
+      const to = await page.locator(".map-world .map-idea", { hasText: b }).first().boundingBox();
+      await d.drag(from.x + from.width / 2, from.y + from.height / 2, to.x + to.width / 2, to.y + to.height / 2);
+      await wait(300);
+      await d.type(words);
+      await page.keyboard.press("Enter");
+      await wait(500);
+    }),
     draw: async (strokes) => {
       const r = await page.locator(".ink-canvas").boundingBox();
       for (const s of strokes) {
@@ -764,7 +919,8 @@ async function record(browser, port, i, misses, voice) {
   let t = 0;
   for (const [i, p] of parts.entries()) {
     console.log(`${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")} ${CHAPTERS[i][0]}`);
-    for (const { line, at } of JSON.parse(fs.readFileSync(path.join(work, `c${i}.json`), "utf8"))) {
+    for (const { line, at: said } of JSON.parse(fs.readFileSync(path.join(work, `c${i}.json`), "utf8"))) {
+      const at = Math.max(0, said); // the very first line can start just before the first picture
       const samples = voice.get(line);
       const from = Math.round((t + at) * RATE);
       samples.forEach((s, n) => from + n < track.length && (track[from + n] += s));

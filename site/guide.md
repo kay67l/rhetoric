@@ -133,6 +133,29 @@ To keep a note somebody sent you, press **Ctrl+N**, then **Add a note from a fri
 
 If the phone can't connect on Fedora, run `sudo firewall-cmd --add-port=8765-8784/tcp`. On Windows, allow Rhetoric on private networks when asked.
 
+### Read in passes
+A long chapter is easier in four short rounds. Open a PDF, press **Read in passes** above it, check the page numbers and press **Just skim it**. A small panel beside the book says what to do and for about how long:
+
+1. **Skim:** look at the headings and pictures, and write one line about what it's about.
+2. **Main ideas:** write down three to five. **Draw how they hang together** puts them on a [map](#draw-a-map-from-memory).
+3. **Read:** read it properly, and [sort what you find](#sort-what-you-read).
+4. **Gaps:** write down what you couldn't say, and go back only for that. **Quiz me on it** ends with a short quiz.
+
+**Stop for now** keeps your place, and the next round waits for you in the book. What you write is kept in the Track's reading folder.
+
+### Sort what you read
+Press **Sort** above a PDF, or use it in the third round. Mark a few words in the book, or type them, and say what they are. Each kind has its own next step:
+
+| Kind | What it is | What to do |
+| --- | --- | --- |
+| Steps | How something is done | Practise it |
+| Comparison | Like something you know | Test where it's the same and where it stops working |
+| Idea | What something is, or why | Put it on your map |
+| Evidence | A fact or example that backs up an idea | Keep it and use it later |
+| Detail | A name or a number | Make a card |
+
+Once you have sorted three things, **Check my sorting** has the agent ask about the ones it would sort differently. It doesn't sort for you.
+
 ### Guess first
 Before you read a chapter in a PDF, press **Guess first** above it. Check the page numbers and press **Write the questions**. The agent asks three to five questions about those pages, and you guess the answers. A wrong guess helps you remember too.
 
@@ -189,10 +212,19 @@ You can also start one with **Draw a map** on a topic of the [Path](#path), when
 
 A question counts as mastered when you solve it cleanly twice, on different days.
 
+### Turn easy cards into a harder question
+When you have known a few flashcards three times in a row, **Flashcards** offers **Make it harder**. Choose two to five cards that belong together. **Ask my agent** writes one question about how they affect each other, or press **Write it myself**. The easy cards rest behind it, and come back if you miss it.
+
+### Repair a card that doesn't stick
+When you miss a card three times in a row, Rhetoric stops showing it over and over. Take five minutes to say what it is like, what it belongs with, and how you would put it yourself. **Let my agent ask me about it** helps with questions. Press **Keep it with the card**, and it comes back tomorrow with your own words on it. **I don't need this card** deletes it.
+
 ## Planning
 
 ### Today
 **Today** is the first screen. It shows your plan for the day, how long until each exam, what to practise, and how each course is going. Click an item in the plan to tick it off.
+
+### Practice against theory
+**Today** and each Track show how long you read and how long you practised in the last seven days, once there are 15 minutes to show. For a skill, about five hours of practice for each hour of theory is a good guide. The numbers stay in your own folder, and you can turn this off in **Settings**.
 
 ### Plan my day
 Once a day, Rhetoric asks how much energy you have: **Low**, **Steady** or **Good**. Press **Plan my day** and it suggests a few sessions that fit, based on what is due and which exams are close. Low gives you two short sessions, and Good gives you four longer ones. Change or untick anything, then press the **Add to my schedule** button. Nothing is added before that.
