@@ -47,7 +47,6 @@ The buttons at the bottom of the panel ask common questions for you:
 - **Check the wiki** looks for contradictions and missing links in your notes.
 - **Quiz me on this page** makes a five-question quiz that you [answer on screen](#take-a-quiz).
 - **Explain what I'm looking at** explains the page you have open or the part you highlighted.
-- **Explain this page** explains the whole page and says where it came from.
 
 You can also highlight any passage and press the **Ask the agent** button that appears.
 
@@ -73,7 +72,7 @@ Press **Simulate** at the top of the agent panel, type a topic such as "A matrix
 - The buttons at the top show the code, save the simulation as one file that opens in any browser, or hide your page to make room.
 - If it stops with an error, press **Ask the agent to fix it**.
 
-Under **Ready to play** there are 16 simulations for maths, mechanics, electricity, technical drawing and machine learning. They need no internet and no agent.
+The simulations you have, and 16 ready-made ones, are in [Labs](#labs). Those cover maths, mechanics, electricity, technical drawing and machine learning, and need no internet and no agent.
 
 ### Videos of a topic
 In **Labs**, press **Make a video instead**, or press the film button on a simulation. The agent makes a short animated film with a free program called Manim, and Rhetoric tells you when it's ready to watch. You have to install Manim once, and the tutorial there shows how. A film takes a few minutes to make, so try a simulation first.
@@ -127,9 +126,9 @@ Your friend sees the name in the **From** box. Leave it empty to send the note w
 To keep a note somebody sent you, press **Ctrl+N**, then **Add a note from a friend**, and choose the file. You can read it before you add it to one of your Tracks.
 
 ### Write by hand with Ink
-**Ink** is paper for maths and diagrams. Write with a pen, a drawing tablet or a mouse. You get a pen, a highlighter, an eraser, three thicknesses, any colour, and lined, grid or blank paper. Scroll down for more paper.
+**Ink** is paper for maths and diagrams. In the sidebar it shows the pages of all your courses, and in a Track only that course's. Write with a pen, a drawing tablet or a mouse. You get a pen, a highlighter, an eraser, three thicknesses, any colour, and lined, grid or blank paper. Scroll down for more paper.
 
-- **Use my phone** shows a code. Scan it with your phone's camera, and what you write on the phone appears on your computer. Both must be on the same Wi-Fi.
+- **Use my phone** shows a code. Scan it with your phone's camera, and what you write on the phone appears on your computer. Both must be on the same Wi-Fi. If the page doesn't open on your phone, turn on the phone's hotspot and connect the computer to it.
 - **Ink beside a page:** press **Ctrl+J**, then **Ink** at the top of the panel, to write while you read.
 - **Send to agent** has it read your handwriting and check your working.
 
@@ -168,27 +167,52 @@ Then press **Start reading**. The questions stay beside the book. When you find 
 ### Make questions from your notes
 Open **Practice**, choose an agent and press **Make practice from my new notes**. It reads the notes you added or changed this week and writes questions and flashcards. It runs only when you press the button.
 
-### Answer a question
-In **Review**, press **Redo them** or **Try again**. For all your questions, open **Quizzes** and press **Practise** next to a course. Type your attempt, or press **Write it by hand**. Then:
+### One page or one course
+**Practice** in the sidebar puts all your courses together. Press the courses you want at the top, or leave it on **All courses**. The **Practice** tab inside a Track is the same thing for one course, with the same progress.
 
-- **Hint** gives one hint, not the answer.
-- **Check with the agent** marks your attempt.
-- **Show solution** works once you have written an attempt, if the question has a solution.
-- **Save attempt** keeps it in the question's file.
+### Your question bank
+Every question you have lives in **Practice**, under **Question bank**, sorted by topic. That includes the ones from your quizzes and mock exams. The bar beside a topic shows how far you are.
 
-**Explain on the board** goes through it on the whiteboard. If you haven't attempted it yet, the agent teaches the method on a similar example instead of solving yours.
+- A question you get right once is **Solved**. Right again on a later day makes it **Mastered**. One you got wrong waits under **To try again**.
+- The buttons at the top show only the questions you haven't tried, or only those to try again.
+- Click a topic to see its questions, and click a question to answer it.
 
 ### Take a quiz
-Open a Track, then **Practice**, then **Quizzes**. Press **5 questions** or **10 questions**. The agent writes them from your notes and they appear on screen, one at a time.
+A quiz is a handful of questions for one sitting. In **Question bank**, look for **Quiz me**:
 
-- Pick an answer, type it, or press **Write it by hand**. **Hint** gives one short hint.
-- **Pause** keeps your answers so you can come back later.
-- **Mark my quiz** has the agent mark every answer and say why. What you got wrong goes to **Mistakes**, and **Explain on the board** shows you how to do it.
+- **From my bank** starts at once. It takes the questions you missed or never tried first, from easy to hard.
+- **New questions** has your agent write fresh ones. Choose **My sources** to use only your own notes, books and past papers, or **The internet too** for free textbooks and past papers online. The questions stay in your bank.
 
-Every quiz is saved with your answers and score, and you can take it again.
+Pick a topic, choose **5**, **10** or **20**, and press **Start**. With **All topics** the questions come mixed. You can also press **Quiz me** beside one topic.
 
-### Shuffled practice
-In a Track, open **Practice**, then **Quizzes**, and press **Shuffled**. Tick at least two topics and press **Start**. The questions come mixed, and you aren't told which topic each one is from, because working out the method is half of an exam. **Finish** shows the topics and how each one went.
+Pick an answer, type it, press **Write it by hand**, or [snap it from paper](#snap-your-answer-from-paper). **Hint** gives one short hint. **Pause** keeps your answers so you can come back later. At the end, **Mark my quiz** has the agent mark your answers.
+
+### See where a step went wrong
+The agent marks every line of your working. You see the exact step where it went wrong, and whether the rest was right from there. Each question also shows how hard it was and where it came from.
+
+What you got wrong goes back into the bank and to **Mistakes**. **Explain on the board** shows you how to do it. Every quiz is kept under **Past quizzes**, where you can take it again, or press **Mark it** if it has no marks yet.
+
+### Snap your answer from paper
+Work the question out on paper and send a photo of it with your phone. This works in quizzes, mock exams and the question bank.
+
+1. Press **Snap it from paper** under the question.
+2. Scan the code with your phone's camera. You do this once. Both must be on the same Wi-Fi.
+3. Press the green button on your phone. The photo lands under your answer on the computer, where you can turn it or leave it out.
+
+The page doesn't save the photo to your phone, and the computer deletes it when you finish the quiz. Your agent needs a model that can see pictures. In OpenCode, **DeepSeek V4.1 Flash Free** can and Big Pickle can't. [How to choose one](../agent/#models).
+
+### Answer one question
+Click any question in the bank. Type your answer, write it by hand or snap it. Then:
+
+- **Hint** gives one hint, not the answer.
+- **Check with the agent** marks what you did.
+- **Show solution** works once you have written an answer, if the question has a solution.
+- **Save my answer** keeps it in the question's file.
+
+**Explain on the board** goes through it on the whiteboard. If you haven't tried it yet, the agent teaches the method on a similar example instead of solving yours.
+
+### Find more questions
+In **Question bank**, press **Add questions without a quiz**. Type a topic, choose **Easy to hard** or **Only hard ones**, choose how many, and press **Find them**. The agent looks on the internet, in free textbooks and in past papers, starting with kinds of question you have never been asked. They arrive in your bank without the answers.
 
 ### Check yourself after a chapter
 When you reach the end of a chapter in a PDF, Rhetoric offers a five-question quiz and flashcards made from exactly those pages. You can also press **Finished a chapter** above the PDF at any time. Check the page numbers, untick what you don't want, then press **Make them**. A finished step on your Path offers the same.
@@ -197,22 +221,20 @@ When you reach the end of a chapter in a PDF, Rhetoric offers a five-question qu
 Say everything you know about a topic without looking at the book. Open a Track, then **Practice**, and press **Explain a topic aloud**. Type the topic and start talking. Pauses are fine, and you can type instead. Then press **What did I leave out?** The agent compares it with your book and tells you what was missing. It can turn that into flashcards.
 
 ### Draw a map from memory
-Close the book and draw how a topic hangs together. Open a Track, then **Maps**, type the topic and press **New map**.
+Close the book and draw how a topic hangs together. Open a Track, then **Mind**, then **My maps**. Type the topic and press **New map**.
 
 - Type an idea at the bottom and press Enter. You can also double-click an empty spot.
 - Click an idea, then drag from the dot on its edge to another idea to draw an arrow. Write on the arrow what it means, such as "causes" or "needs". Drop it on an empty spot to start a new idea there.
 - **Group** draws a box round ideas that belong together. The star makes the main idea large, and an arrow can be made thick when it matters most.
 - **Question my map** has the agent ask about weak arrows, ideas that stand alone and what is missing. Tick a question when you have thought it through. The agent doesn't draw or give the answer, because the drawing is how you learn it.
 
-You can also start one with **Draw a map** on a topic of the [Path](#path), when you finish a chapter, or under **Mind**. Maps are Obsidian canvas files in the Track's maps folder, so they open there too, and canvases you made in Obsidian open here.
+You can also start one with **Draw a map** on a topic of the [Path](#path), or when you finish a chapter. Maps are Obsidian canvas files in the Track's maps folder, so they open there too, and canvases you made in Obsidian open here.
 
 ### Review on a schedule
 - **Review** shows what is due today and this week.
 - **Flashcards** come back just before you would forget them. Cards you keep missing come back more often until you know them. To make one yourself, write `Q:` on one line of a note and `A:` on the next. **Back** and **Next**, or the left and right arrow keys, move between cards. Go back to change an answer if you pressed the wrong one.
-- **Quizzes** holds all your question banks, the quizzes you have taken and your scores. Inside a Track, **Mark it** has the agent mark a quiz that has no marks yet.
+- **Questions to redo** are the ones you missed or left half done. **Ready for a second clean solve** holds the ones you got right on an earlier day. One more time makes them mastered.
 - **Mistakes** lists the flashcards you missed and the questions you got wrong. A missed card leaves the list once you get it right on a later day. A question comes back 1, 3, 7 and 21 days after the mistake. **Explain** and **Review them with the agent** help you see what went wrong.
-
-A question counts as mastered when you solve it cleanly twice, on different days.
 
 ### Turn easy cards into a harder question
 When you have known a few flashcards three times in a row, **Flashcards** offers **Make it harder**. Choose two to five cards that belong together. **Ask my agent** writes one question about how they affect each other, or press **Write it myself**. The easy cards rest behind it, and come back if you miss it.
@@ -246,7 +268,7 @@ Put past papers in the Track's past-questions folder and press **Sort my past pa
 Under **Plan it**, write what you think will come, choose what to study with, and say why it will help and when. **Save and add to my schedule** finds free times, and you check them before they're added.
 
 ### Sit a mock exam
-Press **Sit a mock exam** on an exam's page, or **Mock exam** in a Track under **Practice**, **Quizzes**. Choose the time and the number of questions, then press **Write my paper**. The agent makes it from your past papers, with the topics mixed and the numbers changed. Without past papers, it uses your questions and notes.
+Press **Sit a mock exam** on an exam's page, or **Mock exam** in **Question bank**. Choose the time and the number of questions, then press **Write my paper**. The agent makes it from your past papers, with the topics mixed and the numbers changed. Without past papers, it uses your questions and notes.
 
 - Press **Start the clock** when you're ready. Your notes and the agent stay closed until you hand in or time is up. The calculator still works.
 - Press **Hand in**, and the agent marks the paper like an examiner. What you missed goes to **Mistakes**.
@@ -280,8 +302,8 @@ To change the style of a tutorial you already have, press **Taught like** at the
 ### Go beyond your course
 Your own books and notes always come first. With **Go beyond my course when it is thin** ticked, the agent also uses your other Tracks and good free textbooks online for what your course leaves out. Each page says where it comes from, and what isn't from your files is marked **Beyond your course**. Untick it, under the style, to use only your own files.
 
-### Strong and shaky topics
-Each topic on the Path shows **Strong**, **Getting there** or **Shaky** once you have answered something about it. This is counted from your quizzes, questions, tutorials and mistakes. Click the topic to see why.
+### How well you know a topic
+Each topic on the Path shows **Strong**, **Getting there** or **Needs work** once you have answered something about it. This is counted from your questions, quizzes and tutorials, and the questions you haven't tried yet count too. An exam's page shows the same rating. Click the topic to see why.
 
 Press **Explain it back** to teach the topic to your agent, by voice or by typing. What you left out shows on the topic, and **Teach me this** adds a page about just that.
 
@@ -291,7 +313,7 @@ A topic you mark as done returns as a short quiz after 2 days, then after 7, 21,
 ### Meditate first
 When Rhetoric opens, it asks how long you want to sit still: 2, 5, 10, 15 or 20 minutes, or your own number. Press **Start**, and the app stays shut until the time is up. **Change the time** lets you pick a shorter one. A circle to breathe with and a soft bell help, and you can switch both off.
 
-The first time, **Not for me, open Rhetoric without it** turns it off. You can change this under **Meditate** in the sidebar, or in **Settings**: ask **Every time**, **Once a day** or **Never**.
+The first time, **Not for me, open Rhetoric without it** turns it off. You can change this under **Meditate** in the sidebar: ask **Every time**, **Once a day** or **Never**.
 
 **Meditate** also starts one whenever you like, and shows your last seven days. There, **End now** stops it early.
 
@@ -303,7 +325,7 @@ The first time, **Not for me, open Rhetoric without it** turns it off. You can c
 ### Mind
 **Mind** shows every note as a star, grouped by course. A star glows while you still remember the note, and greys out as it fades. Drag to turn it, scroll to zoom, and double-click a star to open the note. The play button replays how your notes grew.
 
-Switch to **Graph** for a flat map of how notes link, like the one in Obsidian. A Track's own **Mind** tab shows only that course.
+Switch to **Graph** for a flat map of how notes link, like the one in Obsidian. A Track's own **Mind** tab shows only that course, with **Graph** for its pages and **My maps** for the [maps you draw](#draw-a-map-from-memory).
 
 ## Tools
 
@@ -311,7 +333,7 @@ Switch to **Graph** for a flat map of how notes link, like the one in Obsidian. 
 **Toolkit** has a scientific calculator with tabs for equations, calculus, matrices, statistics and unit conversion. It understands units, such as `5 kN / 2 m^2 to kPa`, and complex numbers. Below it is a graph plotter. Type one function of x per line, then drag to move and scroll to zoom.
 
 ### Labs
-**Labs** starts with the simulations: type a topic for the agent to build, or open one that is ready to play.
+**Labs** starts with the simulations: type a topic for the agent to build, or open one that is ready to play. The ones your agent made are here too, and you can delete those you don't need.
 
 Below them are labs made by others, for circuits, forces, 3D shapes, graphs and more. The 3D surface plotter works offline, and most of the others need the internet. Press **Tutorial** on a lab to see the first steps, everything it can do, and things to try. Tick them off as you go. For a lab you added yourself, the agent can write a tutorial.
 
@@ -321,7 +343,7 @@ Rhetoric also suggests more labs for your courses. Press **Add** to keep one, or
 A skill teaches the agent a way of working, such as giving hints instead of answers. Open **Skills**:
 
 - **My library** lists the skills you have. Press **Use now** to try one. **Use in tutorials** makes a skill the way your [tutorials](#a-tutorial-for-a-topic) teach you.
-- **Discover** has ready-made study skills and searches GitHub for more. One of them, **teach-like-the-best**, has the agent start with a small case you can see, let you guess, and give a reason for every step.
+- **Discover** has ready-made skills and searches GitHub for more. One of them, **teach-like-the-best**, has the agent start with a small case you can see, let you guess, and give a reason for every step.
 - **Add my own** takes a link or a file, or lets you write one.
 
 Read a skill from the internet before you use it, because the agent follows what it says.

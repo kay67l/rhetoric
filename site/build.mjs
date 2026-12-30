@@ -126,7 +126,7 @@ function guide() {
     here: "guide/",
     body: `<main class="band paper first">
 <h1>How to use Rhetoric</h1>
-<p>Watch the video for a tour of every feature, or jump to the part you need.</p>
+<p>Watch the video for a tour, or jump to the part you need. The video shows version 0.15.0, so some buttons have moved since. The text below is up to date.</p>
 ${video("../")}
 <div class="guide"><nav class="toc" aria-label="In this guide">${toc}</nav><article>${html}</article></div>
 </main>`,
