@@ -30,6 +30,7 @@ const STYLE = `
 const CHAPTERS = [
   ["Start: folders, Tracks and books", "?empty", async (d) => {
     await d.card("How to use Rhetoric", "Every feature, step by step", "Welcome to Rhetoric, a study app built around your own notes. This video goes through every feature, step by step.");
+    await d.card("Installing on Windows?", "Press More info, then Run anyway. The download page shows how.", "If you install it on Windows, a blue window warns you, because the app isn't signed yet. For the installer from our website, press More info, then Run anyway. The download page shows you how.");
     await d.cap("Open an empty folder, or your Obsidian vault", "Your notes stay on your computer", "Start by opening a folder. It can be your Obsidian vault, or a new empty one. Your notes stay on your computer, as ordinary files.");
     await d.cap("Make a Track for each course", "", "Next, make a Track for each course. Type its name, and the semester if you like.");
     await d.click(d.button("Create your first Track"));
@@ -100,7 +101,7 @@ const CHAPTERS = [
     await d.cap("Ctrl+J opens the agent", "It can read every file in this course", "Control J opens the agent. That's the AI that answers your questions, and it can read every file in this course.");
     await d.page.keyboard.press("Control+j");
     await d.wait(1000);
-    await d.cap("Choose Claude Code, Antigravity CLI or OpenCode", "Press Start and sign in once, with your own account", "Choose Claude Code, Antigravity, or OpenCode. Press Start, and sign in once with your own account. You install the agent separately, and the Settings page helps you with that.");
+    await d.cap("The agent is a separate install", "Free steps for OpenCode: kay67l.github.io/rhetoric/agent", "The agent is a separate program that you install once. You can choose OpenCode, which has free models and needs no account, or Claude Code, or Antigravity. Our website takes you through it, step by step. Then press Start.");
     await d.point(d.page.locator(".agent select"));
     await d.cap("Set up track stops Claude editing your sources", "", "With Claude Code, press Set up track once. It stops Claude from editing your books.");
     await d.point(d.button("Set up track"));
@@ -111,7 +112,7 @@ const CHAPTERS = [
     await d.cap("Quick chat gives a conversation a name", "So you can come back to it later", "You can name a chat, so you can find it again and carry on later.");
     await d.click(d.button("Quick chat"), 2200);
     await d.click(d.button("Quick chat"), 300);
-    await d.cap("These buttons ask common questions for you", "", "These buttons ask common questions for you. Quiz me on this page, explain this page, or turn my newest source into notes.");
+    await d.cap("These buttons ask common questions for you", "", "These buttons ask common questions for you. Quiz me on this page, explain what I'm looking at, or turn my newest source into notes.");
     await d.point(d.button("Quiz me on this page"));
     await d.cap("Board is a whiteboard the agent writes on", "", "This is the best part. Press Board, and the agent explains on a whiteboard.");
     await d.click(d.button(/^\s*Board/), 1200);
@@ -163,21 +164,36 @@ const CHAPTERS = [
   ["Path: a tutorial for every topic", "", async (d) => {
     const sim = d.page.frameLocator(".tut-sim iframe");
     await d.track("Algebra");
-    await d.cap("Path is a map of what to learn, in order", "Your agent can draft it for you", "On a Track, Path is a map of what to learn, in order. Your agent can draft it from your course, and you can add steps yourself.");
+    await d.cap("Path shows what to learn, in order", "Your agent can draft it for you", "On a Track, Path shows what to learn, in order, with one idea in each step. Your agent can draft it from your course, and you can add steps yourself.");
     await d.click(d.button(/^\s*Path/), 1800);
-    await d.cap("Click a topic to learn it", "", "Never seen a topic before? Click it on the map.");
-    await d.click(d.page.getByText("Matrices and determinants"), 900);
-    await d.cap("Choose how it teaches you", "In the style of 3Blue1Brown, or another one", "First, choose how you want to be taught. You start with the style of Three Blue One Brown, the maths channel, where every point is shown before it's explained.");
+    await d.cap("See it as chapters, or as a flowchart", "A long path opens as chapters", "You can see it as a flowchart, or as chapters that show how much of each is done.");
+    await d.click(d.button(/^\s*Chapters/), 2200);
+    await d.cap("Find a step by typing a word", "", "To find something, just type a word. It also looks inside your tutorials.");
+    await d.click(d.page.locator(".path-find input"), 200);
+    await d.type("matri");
+    await d.wait(1500);
+    await d.hush();
+    await d.click(d.button(/^\s*Flowchart/), 1200);
+    await d.high(true);
+    await d.cap("Split a step that holds several topics", "Your agent can make the list", "If a step holds several topics, Rhetoric offers to split it. Write one topic on each line, or let your agent make the list, and each one gets its own tutorial.");
+    await d.click(d.page.locator(".path-back button", { hasText: /^\s*Split/ }), 1800);
+    await d.point(d.page.locator(".split-one textarea"), 900);
+    await d.point(d.page.locator(".split-foot button").nth(1), 900);
+    await d.hush();
+    await d.click(d.page.locator('.path-split button[title="Close"]'), 600);
+    await d.cap("Click a topic to learn it", "", "Never seen a topic before? Click it on the path.");
+    await d.click(d.page.locator(".path-canvas").getByText("Matrices and determinants"), 900);
+    await d.cap("Choose how it teaches you", "Ultimate teacher, 3Blue1Brown style, or another one", "First, choose how you want to be taught. Ultimate teacher takes you through the whole topic, and every kind of question. Or choose the style of Three Blue One Brown, the maths channel, where every point is shown first.");
     await d.click(d.page.locator(".teach-button"), 2500);
     await d.cap("Add a teaching skill of your own", "From GitHub, a file, or your own words", "Or add a teaching skill of your own, from GitHub, from a file, or in your own words.");
     await d.click(d.button("Add a teaching skill"), 1800);
     await d.hush();
     await d.page.keyboard.press("Escape");
-    await d.cap("Go beyond my course when it is thin", "Untick it to use only your own files", "Your own books always come first. When they say too little, the agent also looks in your other Tracks, and in good free textbooks online. Untick this if you don't want that.");
+    await d.cap("Your own books come first", "Untick this to use only your own files", "Your own books always come first. The agent also looks in your other Tracks, and in good free textbooks and past papers online, so nothing is left out. Untick this if you don't want that.");
     await d.point(d.page.locator(".teach-beyond input"), 1200);
     await d.hush();
     await d.click(d.button("Start the tutorial"), 900);
-    await d.cap("The agent writes short pages", "This one is a sample", "Then press Start the tutorial. Your agent writes short pages, and you can start on the first one while it makes the rest. This one is a sample.");
+    await d.cap("The agent writes short pages", "This one is a sample", "Then press Start the tutorial. Your agent writes short pages: each idea, the reason for it, and questions worked out line by line. You can start on the first page while it makes the rest. This one is a sample.");
     await d.page.locator(".tut-page").waitFor({ timeout: 20000 });
     await d.high(true);
     await d.page.locator(".tut-sim iframe").waitFor({ timeout: 20000 });
@@ -185,7 +201,7 @@ const CHAPTERS = [
     await d.cap("Every point has its own live simulation", "It plays by itself while you read", "Every point has its own live simulation. It plays by itself, and one or two lines tell you what to watch.");
     await d.wait(9000);
     await d.hush();
-    await d.click(d.page.locator(".tut-dots button").nth(2), 700);
+    await d.click(d.page.locator(".tut-dots button[role=tab]").nth(2), 700);
     await d.cap("Guess before you see the answer", "A wrong guess helps you remember too", "Answers stay hidden until you guess. Type your guess, show the answer, and say if you had it.");
     await d.click(d.page.locator(".tut-guess textarea"), 200);
     await d.type("It goes flat, so the area is 0");
@@ -193,12 +209,12 @@ const CHAPTERS = [
     await d.show(d.page.locator(".tut-sim"), 4500);
     await d.click(d.button("I had it"), 700);
     await d.hush();
-    await d.click(d.page.locator(".tut-dots button").nth(3), 700);
+    await d.click(d.page.locator(".tut-dots button[role=tab]").nth(3), 700);
     await d.cap("Each page says where it comes from", "Your own file, or beyond your course", "Each page says where it comes from: your own file, or a source beyond your course.");
     await d.wait(3500);
     await d.point(d.page.locator(".tut-page", { hasText: "Beyond your course" }).locator("a[href]"), 1800);
     await d.hush();
-    await d.click(d.page.locator(".tut-dots button").nth(7), 700);
+    await d.click(d.page.locator(".tut-dots button[role=tab]").nth(8), 700);
     await d.high(false);
     await d.cap("The speaker reads it aloud", "Larger fills the window", "Press the speaker to have it read aloud, or Larger to fill the window.");
     await d.point(d.page.locator('.tut-head button[title^="Read the simulations"]'), 1200);
@@ -224,16 +240,24 @@ const CHAPTERS = [
     await d.hush();
     await d.click(d.button("Not right?"), 400);
     await d.high(false);
-    await d.cap("Not clear? Explain it another way", "Or ask for one more example, or type a question", "If a page isn't clear, press Explain it another way. You can also ask for one more example, or type your own question. The answer becomes a new page, right after this one.");
+    await d.cap("Need more on a page?", "Another way, one more example, or a harder one", "If a page isn't clear, press Explain it another way. You can also see how questions use the idea, or ask for a harder one, up to the level of your exam. The answer becomes a new page, right after this one.");
+    await d.point(d.button("How do questions use this?"), 900);
+    await d.point(d.button("A harder one"), 900);
     await d.click(d.button("Explain it another way"), 5500);
     await d.hush();
+    await d.cap("See what the tutorial covers", "Ideas, kinds of question, and how hard it gets", "This button shows everything that belongs to the topic, and which page teaches it. What was left out is at the top, with the reason.");
+    await d.click(d.page.locator(".cover-button"), 3500);
+    await d.cap("Teach me this adds the missing pages", "The list can miss something too, so check your outline", "Press Teach me this, and your agent adds the missing pages. The list can miss something too, so compare it with your course outline.");
+    await d.click(d.page.locator(".cover-gaps button", { hasText: "Teach me this" }), 1800);
+    await d.hush();
+    await d.wait(5500);
     await d.cap("The buttons at the top", "Save it as a note, or have a new one written", "At the top, you can save the whole tutorial as a note, have a new one written, or change who teaches you.");
     await d.point(d.page.locator('.tut-head button[title^="Save the whole"]'), 900);
     await d.point(d.page.locator('.tut-head button[title^="Write a new"]'), 900);
     await d.point(d.page.locator(".tut-head .teach-button"), 900);
-    await d.click(d.page.locator(".tut-dots button").last(), 700);
-    await d.cap("At the end, see what stays", "Take a quiz, make flashcards, or explain it back", "At the end, see what stays. Take a quick quiz, make flashcards, or explain the topic back to your agent, by voice or by typing.");
-    await d.point(d.page.locator(".tut-end button", { hasText: "Quick quiz" }), 900);
+    await d.click(d.page.locator(".tut-dots button[role=tab]").last(), 700);
+    await d.cap("At the end, see what stays", "Practise, make flashcards, or explain it back", "At the end, see what stays. Practise every kind of question the tutorial covered, from easy to hard. Make flashcards, or explain the topic back to your agent, by voice or by typing.");
+    await d.point(d.page.locator(".tut-end button", { hasText: "Practise, easy to hard" }), 900);
     await d.point(d.page.locator(".tut-end button", { hasText: "Explain it back" }), 900);
     await d.hush();
     await d.click(d.page.locator(".tut-end button", { hasText: "Mark as done" }), 700);
@@ -244,14 +268,14 @@ const CHAPTERS = [
     });
     await d.page.keyboard.press("Control+j");
     await d.click(d.page.locator(".tut-head button").first(), 1200);
-    await d.cap("Strong, Getting there or Shaky", "Click a topic to see why", "Back on the path, each topic shows if it's strong, getting there, or shaky. That comes from your quizzes, questions, and mistakes. Click a topic to see why.");
+    await d.cap("Strong, Getting there or Needs work", "Click a topic to see why", "Back on the path, each topic shows if it's strong, getting there, or needs work. That comes from your questions, quizzes, and tutorials. Click a topic to see why.");
     await d.point(d.page.locator(".path-levels"), 900);
     await d.point(d.page.locator(".path-known"), 1200);
     await d.cap("What you left out shows here", "Teach me this adds a page about just that", "If you explained it back, what you left out shows here too. Teach me this adds a page about just that.");
     await d.point(d.button("Teach me this"), 1500);
     await d.hush();
     await d.cap("Finished topics come back as a short quiz", "After 2, 7, 21, 60 and 120 days", "Topics you mark as done come back as a short quiz, after two days, then seven, twenty-one, sixty, and a hundred and twenty. You find them here, and in Practice. Nothing starts until you press it.");
-    await d.point(d.page.locator(".path-back button"), 1500);
+    await d.point(d.page.locator(".path-back.again button"), 1500);
   }],
   ["Voice and Gemini", "", async (d) => {
     await d.track("Algebra");
@@ -269,7 +293,7 @@ const CHAPTERS = [
   }],
   ["Ink: write by hand", "", async (d) => {
     await d.nav("Ink");
-    await d.cap("Ink is paper for maths and diagrams", "Use a pen, a tablet or a mouse", "Ink is paper for maths and diagrams. Write with a pen, a drawing tablet, or a mouse.");
+    await d.cap("Ink is paper for maths and diagrams", "Use a pen, a tablet or a mouse", "Ink is paper for maths and diagrams. Write with a pen, a drawing tablet, or a mouse. Here you find the pages of all your courses.");
     await d.wait(800);
     await d.draw([[[0, 60], [0, 0], [26, 0], [30, 16], [22, 30], [0, 30], [30, 60]], [[55, 24], [85, 24]], [[55, 38], [85, 38]], [[112, 0], [126, 60], [140, 0]], [[158, 60], [176, 0]], [[196, 0], [196, 60]], [[186, 0], [206, 0]], [[186, 60], [206, 60]]]);
     await d.cap("Pick a colour, a thickness, or the highlighter", "Lined, grid or blank paper", "Pick a colour, a thickness, or the highlighter, and choose lined, grid, or blank paper.");
@@ -388,8 +412,9 @@ const CHAPTERS = [
   }],
   ["Maps: draw a topic from memory", "", async (d) => {
     await d.track("Algebra");
-    await d.cap("Close the book, and draw what you know", "Open a Track, then Maps", "Here's a strong way to learn. Close the book, and draw how a topic hangs together. Open a Track, then Maps, and name your map.");
-    await d.click(d.page.locator(".tabs button", { hasText: "Maps" }), 900);
+    await d.cap("Close the book, and draw what you know", "Open a Track, then Mind, then My maps", "Here's a strong way to learn. Close the book, and draw how a topic hangs together. Open a Track, then Mind, then My maps, and name your map.");
+    await d.click(d.page.locator(".tabs button", { hasText: "Mind" }), 700);
+    await d.click(d.button("My maps"), 900);
     await d.click(d.page.locator(".maps-new input"), 200);
     await d.type("Determinants");
     await d.click(d.button("New map"), 1000);
@@ -405,7 +430,7 @@ const CHAPTERS = [
     await d.hush();
     await d.track("Algebra");
     await d.cap("Group ideas, and make the main one large", "This is a finished sample", "This is a finished one. You can draw a box around ideas that belong together, and make the main idea large.");
-    if (!(await d.page.locator(".maps-card").first().isVisible())) await d.click(d.page.locator(".tabs button", { hasText: "Maps" }), 700);
+    if (!(await d.page.locator(".maps-card").first().isVisible())) await d.click(d.page.locator(".tabs button", { hasText: "Mind" }), 700);
     await d.click(d.page.locator(".maps-card", { hasText: "Systems of equations" }), 1500);
     await d.point(d.page.locator(".map-bar button", { hasText: "Group" }), 700);
     await d.cap("Question my map finds the weak places", "The agent asks. It never draws for you.", "Then press Question my map. Your agent asks about weak arrows, and about what's missing. It never draws the map for you, because drawing it is how you learn.");
@@ -418,17 +443,13 @@ const CHAPTERS = [
     await d.cap("Practice shows what is due today and this week", "", "Practice shows what is due today, and for the rest of the week.");
     await d.cap("Make questions and flashcards from your new notes", "It runs only when you press this button", "This button makes questions and flashcards from your new notes. It only runs when you press it.");
     await d.point(d.button("Make practice from my new notes"));
-    await d.cap("Try the question first", "", "Open a question, and try it yourself first.");
-    await d.click(d.button("Redo them"), 1800);
-    await d.cap("Get a hint, or have the agent check your working", "", "If you're stuck, ask for a hint. When you're done, have the agent check your working.");
-    await d.point(d.button("Check with the agent"));
-    await d.cap("Write it by hand, or see it on the board", "", "You can write your answer by hand, or have the method explained on the whiteboard.");
-    await d.click(d.button("Write it by hand"), 1500);
-    await d.point(d.button("Explain on the board"));
-    await d.nav("Practice");
+    await d.cap("One page for all your courses", "Or press the courses you want", "This page is for all your courses together. Press the ones you want at the top. Each Track has the same page for that course only.");
+    await d.point(d.page.locator(".course-pick button", { hasText: "Algebra" }), 1200);
+    await d.cap("Try again what you missed", "", "Redo them starts a quiz with the questions you missed.");
+    await d.point(d.button("Redo them"), 1200);
     await d.cap("Flashcards come back just before you forget them", "Write Q: and A: lines in any note to make one", "Flashcards come back just before you'd forget them, and the ones you keep missing come back more often. To make your own, write a line starting with Q, and a line starting with A, in any note.");
     await d.click(d.button(/Flashcards/), 1500);
-    await d.cap("Mistakes come back after 1, 3, 7 and 21 days", "", "And Mistakes collects what you got wrong. Questions come back after one, three, seven, and twenty-one days, until they stick.");
+    await d.cap("Mistakes come back after 1, 3, 7 and 21 days", "", "And Mistakes collects what you got wrong. A question comes back after one, three, seven, and twenty-one days, until it sticks.");
     await d.click(d.button(/^\s*Mistakes/), 1500);
     await d.track("Algebra");
     await d.click(d.page.locator(".tabs button", { hasText: "Practice" }), 700);
@@ -485,13 +506,49 @@ const CHAPTERS = [
     await d.point(d.button("I don't need this card"), 700);
     await d.click(d.button("Keep it with the card"), 1500);
   }],
-  ["Quizzes", "", async (d) => {
+  ["Your question bank", "", async (d) => {
     await d.track("Algebra");
     await d.click(d.page.locator(".tabs button", { hasText: "Practice" }), 700);
-    await d.click(d.button(/^\s*Quizzes/), 700);
-    await d.cap("Take a quiz made from your notes", "Open a Track, then Practice, then Quizzes", "The agent can write you a quiz from your notes. Open a Track, then Practice, then Quizzes, and choose five or ten questions.");
+    await d.cap("Every question you have is in one place", "Open a Track, then Practice, then Question bank", "Every question you have is in one place. Open a Track, then Practice, then Question bank. The questions from your quizzes and mock exams are here too.");
+    await d.click(d.button("Question bank"), 1200);
+    await d.cap("Right once is solved. Right again later is mastered.", "The bar shows how far you are in a topic", "They're sorted by topic. Get a question right once, and it's solved. Get it right again on a later day, and it's mastered. The bar shows how far you are.");
+    await d.click(d.page.locator(".bank-name"), 1800);
     await d.hush();
-    await d.click(d.button(/^\s*5 questions/), 1000);
+    await d.cap("Click a question, and try it first", "Type it, write it by hand, or snap your paper", "Click a question, and try it yourself first. Type your answer, write it by hand, or take a photo of your paper.");
+    await d.click(d.page.locator(".bank-q").first(), 1000);
+    await d.click(d.page.locator("textarea.attempt"), 200);
+    await d.type("3 x 2 - 1 x 4 = 2, so it is invertible");
+    await d.hush();
+    await d.high(true);
+    await d.cap("Get a hint, or have the agent check it", "Explain on the board shows you the method", "If you're stuck, ask for a hint. Then have the agent check your working, or have the method explained on the whiteboard.");
+    await d.point(d.button(/^\s*Hint/), 700);
+    await d.point(d.button("Check with the agent"), 900);
+    await d.point(d.button("Explain on the board"), 900);
+    await d.hush();
+    await d.high(false);
+    await d.click(d.page.locator("button", { hasText: "Question bank" }).last(), 800);
+    await d.cap("Need more? Let your agent find them", "Without the answers, so you can try them", "Need more questions? Your agent can look on the internet, in free textbooks, and in past papers. They come without the answers, so you can try them.");
+    await d.click(d.button("Add questions without a quiz"), 1200);
+    await d.click(d.page.locator("#find-topic"), 200);
+    await d.type("Determinants");
+    await d.click(d.button("Only hard ones"), 700);
+    await d.point(d.button("Find them"), 1200);
+    await d.hush();
+    await d.page.keyboard.press("Escape");
+  }],
+  ["Quizzes, and answers on paper", "?phone", async (d) => {
+    await d.track("Algebra");
+    await d.click(d.page.locator(".tabs button", { hasText: "Practice" }), 700);
+    await d.click(d.button("Question bank"), 700);
+    await d.cap("A quiz from your bank starts at once", "What you missed comes first, from easy to hard", "A quiz is a handful of questions for one sitting. From my bank starts at once, with the questions you missed first, from easy to hard.");
+    await d.point(d.button("From my bank"), 1200);
+    await d.cap("Or have your agent write new ones", "From your own sources, or the internet too", "Or have your agent write new ones, from your own sources, or from the internet too. Choose how many, and press Start.");
+    await d.click(d.button("New questions"), 900);
+    await d.point(d.button("My sources"), 700);
+    await d.point(d.button("The internet too"), 700);
+    await d.hush();
+    await d.click(d.page.locator(".quiz-me .btn.primary"), 1000);
+    await d.high(true);
     await d.cap("The questions appear on screen", "This is a sample quiz", "The questions appear on screen, one at a time. This is a sample quiz.");
     await d.page.locator(".quiz-choices button").first().waitFor({ timeout: 20000 });
     await d.hush();
@@ -500,28 +557,33 @@ const CHAPTERS = [
     await d.click(d.button(/^\s*Next/), 500);
     await d.type("It has no inverse");
     await d.point(d.button("Write it by hand"), 300);
-    await d.click(d.button(/^\s*Next/), 500);
-    await d.type("x = 2, y = 1");
+    await d.hush();
+    await d.click(d.button(/^\s*Next/), 700);
+    await d.cap("Work it out on paper, and snap it", "Scan the code once, on the same Wi-Fi", "You can also work it out on paper. Press Snap it from paper, and scan the code with your phone. You do that once, and both must be on the same Wi-Fi.");
+    await d.click(d.button("Snap it from paper"), 2500);
+    await d.hush();
+    await d.app(() => window.__rhetoricPhone.snap());
+    await d.wait(900);
+    await d.cap("The photo lands under your answer", "It is deleted when you finish the quiz", "Then press the green button on your phone, and the photo lands right here. It's deleted when you finish the quiz.");
+    await d.app((jpeg) => window.__rhetoricPhone.snap(jpeg), d.paper);
+    await d.show(d.page.locator(".snap-pic"), 1200);
+    await d.click(d.page.locator(".snap-pic"), 3000);
+    await d.page.keyboard.press("Escape");
+    await d.hush();
+    await d.cap("The agent needs a model that can see pictures", "In OpenCode: DeepSeek V4.1 Flash Free", "For photos, your agent needs a model that can see pictures. Our website tells you which free one can.");
     await d.click(d.button(/^\s*Next/), 700);
     await d.click(d.page.locator(".quiz-choices button").first(), 700);
     await d.click(d.button(/^\s*Next/), 500);
     await d.type("1/(ad - bc) times [d, -b; -c, a]");
     await d.cap("Mark my quiz has the agent mark every answer", "", "At the end, press Mark my quiz. The agent marks every answer, and tells you why.");
-    await d.click(d.button("Mark my quiz"), 5500);
-    await d.show(d.page.locator(".quiz-result.wrong"), 1500);
-    await d.cap("What you got wrong goes to Mistakes", "Explain on the board shows you how to do it", "What you got wrong goes to Mistakes, and you can have it explained on the board.");
-    await d.point(d.page.locator(".quiz-result.wrong button", { hasText: "Explain on the board" }), 1500);
+    await d.click(d.button("Mark my quiz"), 6500);
     await d.hush();
-    await d.page.keyboard.press("Control+j");
-    await d.track("Applied Electr");
-    await d.click(d.page.locator(".tabs button", { hasText: "Practice" }), 600);
-    await d.click(d.button(/^\s*Quizzes/), 600);
-    await d.cap("Shuffled mixes questions from several topics", "You aren't told which topic each one is from", "Shuffled practice mixes questions from several topics, and doesn't tell you which topic each one is from. Working out the method is half of an exam.");
-    await d.click(d.button(/^\s*Shuffled/), 2200);
-    await d.click(d.page.locator(".shuffle-setup button", { hasText: /^\s*Start/ }), 1500);
-    await d.cap("At the end you see the topics", "And how each one went", "At the end, you see the topics, and how each one went.");
-    await d.click(d.page.locator('.qb-session button[title="Next question"]'), 900);
-    await d.click(d.button(/^\s*Finish/), 1500);
+    await d.cap("See the exact step where it went wrong", "And if the rest was right from there", "It marks every line of your working. So you see the exact step where it went wrong, and if the rest was right from there.");
+    await d.show(d.page.locator(".steps"), 4500);
+    await d.hush();
+    await d.high(false);
+    await d.cap("What you missed comes back", "Explain on the board shows you how to do it", "What you got wrong goes back into your question bank, and to Mistakes. You can also have it explained on the board.");
+    await d.point(d.page.locator(".quiz-result.wrong button", { hasText: "Explain on the board" }), 1500);
   }],
   ["Today, Schedule and the timer", "", async (d) => {
     await d.cap("Today shows your plan, your exams and what to practise", "", "Today is your first screen. It shows your plan, how long until each exam, and what to practise.");
@@ -641,7 +703,7 @@ const CHAPTERS = [
     await d.click(d.page.locator(".lab-guide input[type=checkbox]"), 900);
     await d.click(d.button("Show what you should see"), 1500);
     await d.nav("Skills");
-    await d.cap("Skills teach the agent how to work with you", "Such as giving hints instead of answers", "Skills teach the agent how to work with you. For example, one makes it give hints instead of answers.");
+    await d.cap("Skills teach the agent how to work with you", "Such as teaching a topic with nothing left out", "Skills teach the agent how to work with you. For example, one makes it teach a whole topic, and leave nothing out.");
     await d.cap("Choose which one teaches your tutorials", "Use in tutorials works on every skill", "Here you also choose how your tutorials teach you. Any skill can do it: press Use in tutorials.");
     await d.point(d.button("Use in tutorials"), 1500);
     await d.cap("Discover finds more. Add my own takes a link or a file.", "", "Find more under Discover, or add your own from a link or a file.");
@@ -715,6 +777,7 @@ function director(page, name, misses, voice, spoken) {
     });
   const d = {
     page, wait, click,
+    get paper() { return fs.readFileSync(path.join(work, "paper.jpg")).toString("base64"); },
     hush: () => wait(Math.max(0, quiet + 350 - Date.now())),
     button: (t) => page.locator("button", { hasText: t }),
     nav: (t) => click(page.locator(".nav-item", { hasText: t })),
@@ -819,6 +882,12 @@ async function printBook(browser) {
   const parts = BOOK.map(([title, pages]) => pages.map(([head, ...text], i) => `<section>${i ? "" : `<h1>${title}</h1>`}<h2>${head}</h2>${text.map((x) => `<p>${x}</p>`).join("")}</section>`).join("")).join("");
   await page.setContent(`<title>Linear algebra</title><style>body{font:19px/1.65 Georgia,serif}section{break-after:page}section:last-child{break-after:auto}h1{font-size:38px;margin:0 0 30px}h2{font-size:25px}</style>${parts}`);
   await page.pdf({ path: path.join(work, "book.pdf"), format: "A5", margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" }, outline: true, tagged: true });
+  // The photo of an answer on paper, with the slip that the pretend agent finds in it.
+  await page.setViewportSize({ width: 900, height: 720 });
+  const font = fs.readFileSync(path.join(root, "site/assets/caveat.woff2")).toString("base64");
+  await page.setContent(`<style>@font-face{font-family:C;src:url(data:font/woff2;base64,${font})}body{margin:0;background:#8a7a66;overflow:hidden}div{position:absolute;inset:-30px 40px -30px 60px;transform:rotate(-2deg);background:#fdfbf3 repeating-linear-gradient(#0000 0 78px,#a9c3dd 78px 80px);box-shadow:0 0 60px #0008;padding:92px 70px;font:60px/80px C;color:#22356b}p{margin:0}</style><div><p>y = 5 - 2x</p><p>5x + 3(5 - 2x) = 13</p><p>5x + 15 - 6x = 13</p><p>-x = 2</p><p>x = -2,  y = 9</p></div>`);
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: path.join(work, "paper.jpg"), type: "jpeg", quality: 85 });
   await page.close();
 }
 
