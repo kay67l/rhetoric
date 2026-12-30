@@ -75,7 +75,7 @@ export function Beyond() {
   const [on, setOn] = useState<boolean | null>(null);
   useEffect(() => void goesOutside().then(setOn), []);
   return (
-    <label className="teach-beyond" title="Your own books and notes always come first. With this on, your agent also reads your other Tracks and good free textbooks online, for what your course leaves out. Every page says where it comes from.">
+    <label className="teach-beyond" title="Your own books and notes always come first. With this on, your agent also looks in your other Tracks, good free textbooks and past papers online, so that nothing about the topic is left out. Every page says where it comes from. With this off, a tutorial only teaches what is in your own files.">
       <input
         type="checkbox"
         checked={on ?? true}
@@ -84,7 +84,7 @@ export function Beyond() {
           void setOutside(e.target.checked);
         }}
       />
-      Go beyond my course when it is thin
+      Look beyond my own files too
     </label>
   );
 }

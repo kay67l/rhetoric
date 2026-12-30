@@ -16,6 +16,8 @@ import { NOW_FILE, agentHint } from "../viewing";
 import { BOARD_DIR } from "../board";
 import { SIM_DIR, startSim, writeHowTo } from "../sims";
 import { ALL_SITES, goesOutside } from "../outside";
+import { SPLIT_FILE } from "../path";
+import { pathGuide } from "../skillGuide";
 import { TUTORIAL_DIR } from "../tutorial";
 import { isWindows, shq } from "../platform";
 import { openLink } from "./Skills";
@@ -70,6 +72,7 @@ function getSession(id: string): Session {
       fontSize: 13,
       cursorBlink: true,
       allowProposedApi: true,
+      scrollback: 5000,
       theme: { background: "#111114", foreground: "#e6e5ea", cursor: "#8fa6ff", selectionBackground: "#3a3f5c" },
     });
     const fit = new FitAddon();
@@ -238,7 +241,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     // let Claude see what's open in the app (.rhetoric/now-viewing.md)
     if (agent.id === "claude" && !c.includes("--append-system-prompt")) c += ` --add-dir ${sq(`${vaultPath}/.rhetoric`)} --append-system-prompt ${sq(agentHint(vaultPath, wantsCoach()))}`;
     // Board steps, quizzes, checks and schedule drafts are saved without asking each time (only those places).
-    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, `${SIM_DIR}/**`, `${TUTORIAL_DIR}/**`, DRAFT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md", "**/questions/more-*.md", "**/maps/*-questions.md"].map((p) => `Edit(/${vaultPath}/${p})`).concat(online ? ["WebSearch", ...ALL_SITES.map((s) => `WebFetch(domain:${s})`)] : []).join(","))}`;
+    if (agent.id === "claude" && !isWindows && !c.includes("--allowedTools")) c += ` --allowedTools ${sq([`${BOARD_DIR}/**`, `${SIM_DIR}/**`, `${TUTORIAL_DIR}/**`, DRAFT_FILE, SPLIT_FILE, "**/questions/quizzes/**", "**/questions/guesses/**", "**/questions/explained/**", "**/questions/past-papers.md", "**/questions/more-*.md", "**/maps/*-questions.md"].map((p) => `Edit(/${vaultPath}/${p})`).concat(online ? ["WebSearch", ...ALL_SITES.map((s) => `WebFetch(domain:${s})`)] : []).join(","))}`;
     // OpenCode reads the same notes through an extra instructions file.
     if (isOpenCode && !c.includes("OPENCODE_CONFIG_CONTENT")) {
       const cfg = sq(
@@ -258,6 +261,7 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
 
   const start = async () => {
     await writeHowTo().catch(() => undefined);
+    await pathGuide(vaultPath, track).catch(() => undefined);
     // Agents other than Claude Code learn about the open page and the board from this file.
     await api.writeText(NOTES_FILE, `# Notes for AI agents working in Rhetoric\n\n${agentHint(vaultPath, wantsCoach())}\n`).catch(() => undefined);
     if (agent.id === "antigravity" && track?.rel) {

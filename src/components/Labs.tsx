@@ -187,6 +187,7 @@ interface Props {
 }
 
 export default function Labs({ vaultPath, track, sims, refreshKey, onAsk }: Props) {
+  const mine = sims.filter((s) => !/^tut-/.test(s.file)); // those of a tutorial play in its pages
   const [custom, setCustom] = useState<Lab[]>([]);
   const [open, setOpen] = useState<Lab | null>(null);
   const [adding, setAdding] = useState<{ title: string; url: string } | null>(null);
@@ -302,10 +303,10 @@ export default function Labs({ vaultPath, track, sims, refreshKey, onAsk }: Prop
             <Sparkles size={15} /> Build it
           </button>
         </form>
-        {sims.length > 0 && (
+        {mine.length > 0 && (
           <>
             <h3>Made by your agent</h3>
-            <SimCards sims={sims} onMine={(file) => showSim({ file })} />
+            <SimCards sims={mine} onMine={(file) => showSim({ file })} />
           </>
         )}
         <h3>Ready to play</h3>

@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Bot, CheckCircle2, Circle, CircleDot, FileText, GraduationCap, Layers, ListChecks, Map as MapIcon, Mic, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, Wand2, X, Waypoints } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, Circle, CircleDot, FileText, GraduationCap, Layers, LayoutList, ListChecks, Map as MapIcon, Mic, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Split, Trash2, Wand2, X, Waypoints } from "lucide-react";
 import type { PracticeIntent } from "./PracticeTabs";
 import { api, type Card, type Entry, type Track } from "../api";
 import { offerExplain, type Studied } from "../chapter";
 import { offerMap } from "../maps";
 import { LEVEL, LEVEL_WHY, type Level } from "../rating";
 import { aboutTopic } from "./Practice";
-import { BLOCK, askPrompt, draftFromRoadmap, parsePath, pathFile, pathRel, writeBack, type Step, type StepStatus } from "../path";
+import { BLOCK, askPrompt, draftFromRoadmap, improvePrompt, parsePath, pathFile, pathRel, shortTitle, splitStep, writeBack, type Step, type StepStatus } from "../path";
+import { pathGuide } from "../skillGuide";
 import Md from "./Md";
 import TeachingStyle, { Beyond } from "./TeachingStyle";
+import SplitSteps from "./SplitSteps";
+import { openCover } from "./Coverage";
 import Tutorial from "./Tutorial";
+import { gapsOf, itemsOf, readCover } from "../coverage";
+import { crowdedIn, findSteps } from "../pathList";
+import PathList from "./PathList";
 import { practiceDirs, slug, today } from "../practiceFiles";
 import { startQuiz } from "../quizRun";
 import { markFinishedTopic, quizAgain, topicViews, type TopicView } from "../topics";
-import { beginTutorial, extraAfter, loadProgress, pagePrompt, progressKey, readTutorial, setWriting, topicKey, trackKey, type Progress } from "../tutorial";
+import { beginTutorial, coverOf, extraAfter, isComplete, loadProgress, pagePrompt, progressKey, readTutorial, setWriting, topicKey, trackKey, tutorialDir, type Progress } from "../tutorial";
 
 /* ---------- layout ---------- */
 
@@ -60,6 +66,21 @@ function layout(steps: Step[]) {
 
 const STATUS_ICON = { todo: Circle, learning: CircleDot, done: CheckCircle2 };
 const STATUS_LABEL = { todo: "Not started", learning: "Learning", done: "Done" };
+
+/** Big steps the reader wants to keep as they are. */
+const WHOLE = "rhetoric.path.whole";
+const asWhole = (track: string): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(`${WHOLE}.${track}`) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+};
+
+/** A long path opens as chapters, a short one as a flowchart, until the reader chooses. */
+type Look = "list" | "map";
+const LOOK = "rhetoric.path.look";
+const LONG = 15;
 
 /** The topic whose tutorial is open in each Track, for when the reader comes back from another page. */
 const reading = new Map<string, string>();
@@ -162,7 +183,28 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
 
   const parsed = useMemo(() => (text ? parsePath(text) : null), [text]);
   const steps = useMemo(() => parsed?.data?.steps ?? [], [parsed]);
-  const lay = useMemo(() => layout(steps), [steps]);
+  const [chosenLook, setChosenLook] = useState(() => localStorage.getItem(LOOK) as Look | null);
+  const look: Look = chosenLook ?? (steps.length > LONG ? "list" : "map");
+  const [asked, setAsked] = useState("");
+  const [inside, setInside] = useState<Map<string, string[]>>(new Map()); // what each tutorial teaches, for the search
+  const hits = useMemo(() => (asked.trim().length > 1 ? findSteps(steps, asked, inside) : null), [steps, asked, inside]);
+  const searching = !!hits;
+  useEffect(() => {
+    if (!searching) return;
+    let alive = true;
+    void Promise.all(steps.filter((s) => written.has(topicKey(s))).map(async (s) => [s.id, itemsOf((await readCover(tutorialDir(track, s))).text).flatMap((i) => (i.page ? [i.text] : []))] as const)).then((l) => alive && setInside(new Map(l)), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [searching, written]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a long path, one broad topic at a time
+  const [only, setOnly] = useState("");
+  const groups = useMemo(() => [...new Set(steps.map((s) => s.group ?? "").filter(Boolean))], [steps]);
+  const shown = useMemo(() => (only && groups.includes(only) ? steps.filter((s) => s.group === only) : steps), [steps, only, groups]);
+  const lay = useMemo(() => layout(shown), [shown]);
+  const [splitting, setSplitting] = useState<string[] | null>(null); // steps that are split into smaller ones
+  const [whole, setWhole] = useState<string[]>(() => asWhole(track.id)); // big steps the reader wants to keep
+  const crowded = useMemo(() => crowdedIn(steps).filter((s) => !whole.includes(s.id)), [steps, whole]);
   const fit = Math.max(0.45, Math.min(1, boxW / Math.max(1, lay.width)));
   const z = zoom ?? fit;
   const selected = steps.find((s) => s.id === sel);
@@ -180,6 +222,32 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
       alive = false;
     };
   }, [track.id, steps, refreshKey, tutorial]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a path of sixty steps opens where the reader is
+  const nextAt = next && lay.pos.get(next.id)?.y;
+  useEffect(() => {
+    if (!tutorial && box.current && nextAt !== undefined) box.current.scrollTop = Math.max(0, nextAt * z - 130);
+  }, [track.id, only, steps.length > 0, tutorial, look, searching]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Select a step, also when another broad topic is on screen. */
+  const show = (id: string) => {
+    if (!shown.some((s) => s.id === id)) setOnly("");
+    setAsked("");
+    setSel(id);
+  };
+
+  /** How much the tutorial of the selected step leaves out. */
+  const [missing, setMissing] = useState<{ id: string; n: number } | null>(null);
+  useEffect(() => {
+    setMissing(null);
+    if (!selected || tutorial || !written.get(topicKey(selected))) return;
+    let alive = true;
+    void readTutorial(track, selected)
+      .then(async (pages) => isComplete(pages) && gapsOf(await coverOf(track, selected, pages)).length)
+      .then((n) => alive && n && setMissing({ id: selected.id, n }), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [sel, written, tutorial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setStatus = async (id: string, status: StepStatus) => {
     if (!text || !parsed?.data) return;
@@ -261,7 +329,7 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
           The agent reads your outline, roadmap and notes, then draws the course as a flowchart: what to learn first, what depends on what, and where each topic's notes and questions are.
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-          <button className="btn primary" onClick={() => onAsk(askPrompt(track))}>
+          <button className="btn primary" onClick={() => void pathGuide(vaultPath, track).then((g) => onAsk(askPrompt(track, g)))}>
             <Bot size={15} /> Draft my path with the agent
           </button>
           <button className="btn" onClick={() => void saveSteps([{ id: "step-1", title: "First topic", after: [], status: "todo" }]).then(() => (setSel("step-1"), setEditing("step-1")))}>
@@ -293,13 +361,18 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
           setTutorial(null);
           setSel(learning.id);
         }}
-        onQuiz={() => startQuiz({ track, n: 5, topic: learning.title })}
+        onQuiz={(kinds) => startQuiz({ track, n: Math.min(10, Math.max(6, kinds.length)), topic: learning.title, kinds })}
         onCards={() => onAsk(cardsPrompt(learning))}
         onExplain={() => offerExplain(studied(learning))}
         onDone={() => void setStatus(learning.id, "done")}
       />
     );
 
+  /** Something hangs on the id of this step. */
+  const keeps = (s: Step) => {
+    const v = views.get(s.id);
+    return !v || pagesOf(s) > 0 || (s.status ?? "todo") !== "todo" || !!v.due || !!v.gaps || v.level !== "new";
+  };
   const now = today();
   const back = steps.map((s) => views.get(s.id)?.due).filter((d) => !!d && d.due <= now);
   const count = (l: Level) => steps.filter((s) => views.get(s.id)?.level === l).length;
@@ -307,129 +380,8 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
   const isDueNow = !!view?.due && view.due.due <= now;
   const cardTopic = selected && (fileName(selected.cards) ?? selected.title);
   const itsCards = cardTopic ? cards.filter((c) => aboutTopic(c, cardTopic)).length : 0;
-  return (
-    <div className="path-wrap">
-      <div className="row-between">
-        <div className="path-stats">
-          <b>
-            {done} of {steps.length}
-          </b>{" "}
-          steps done
-          {next && (
-            <>
-              {" "}
-              · next: <button className="linkish" onClick={() => setSel(next.id)}>{next.title}</button>
-            </>
-          )}
-          <div className="progress" style={{ width: 220 }}>
-            <i style={{ width: `${(100 * done) / Math.max(1, steps.length)}%`, background: track.colour }} />
-          </div>
-          <span className="path-levels">
-            {(["strong", "coming", "weak"] as Level[]).map(
-              (l) =>
-                count(l) > 0 && (
-                  <span key={l} className={`topic-level ${l}`} title={LEVEL_WHY[l]}>
-                    {count(l)} {LEVEL[l].toLowerCase()}
-                  </span>
-                ),
-            )}
-          </span>
-        </div>
-        <div style={{ display: "flex", gap: 6 }}>
-          <button className="btn small" onClick={() => onAsk(`Update path.md in this Track: re-read my notes, roadmap and question banks, add missing topics, fix the order, and keep my id and status values (tutorials and reviews are found by the id). Show me what changes first.`)}>
-            <RefreshCw size={13} /> Improve with the agent
-          </button>
-          <button className="btn small" onClick={addStep}>
-            <Plus size={13} /> Add step
-          </button>
-          <button className="btn small ghost" onClick={() => onOpen(rel)} title="Edit the file directly">
-            <FileText size={13} /> path.md
-          </button>
-        </div>
-      </div>
-      {parsed?.error && <div className="error">{parsed.error}</div>}
-      {back.length > 0 && (
-        <div className="path-back">
-          <RotateCcw size={15} />
-          <span>{back.length === 1 ? "A finished topic is back" : "Finished topics are back"} for a short quiz, before you forget {back.length === 1 ? "it" : "them"}:</span>
-          {back.map((d) => (
-            <button key={d!.step.id} className="btn small" onClick={() => quizAgain(d!)} title="Four questions, written by your agent">
-              {d!.step.title}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="path-body">
-        <div className="path-canvas" ref={box}>
-          <div className="path-zoom">
-            <button className="icon-btn" onClick={() => setZoom(Math.max(0.3, z - 0.1))} title="Zoom out">−</button>
-            <button className="btn ghost small" onClick={() => setZoom(null)} title="Fit">{Math.round(z * 100)}%</button>
-            <button className="icon-btn" onClick={() => setZoom(Math.min(1.6, z + 0.1))} title="Zoom in">+</button>
-          </div>
-          <div style={{ width: lay.width * z, height: lay.height * z, margin: "0 auto" }}>
-          <div style={{ position: "relative", width: lay.width, height: lay.height, transform: `scale(${z})`, transformOrigin: "0 0" }}>
-            <svg width={lay.width} height={lay.height} className="path-edges">
-              <defs>
-                <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                  <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--faint)" />
-                </marker>
-              </defs>
-              {steps.flatMap((s) =>
-                (s.after ?? []).map((a) => {
-                  const p = lay.pos.get(a);
-                  const q = lay.pos.get(s.id);
-                  if (!p || !q) return null;
-                  const x1 = p.x + W / 2;
-                  const y1 = p.y + H;
-                  const x2 = q.x + W / 2;
-                  const y2 = q.y;
-                  const hot = sel === s.id || sel === a;
-                  return (
-                    <path
-                      key={`${a}-${s.id}`}
-                      d={`M ${x1} ${y1} C ${x1} ${y1 + GY / 1.6}, ${x2} ${y2 - GY / 1.6}, ${x2} ${y2 - 2}`}
-                      className={hot ? "hot" : ""}
-                      style={hot ? { stroke: track.colour } : undefined}
-                      markerEnd="url(#arrow)"
-                    />
-                  );
-                }),
-              )}
-            </svg>
-            {steps.map((s) => {
-              const p = lay.pos.get(s.id)!;
-              const st = s.status ?? "todo";
-              const Icon = STATUS_ICON[st];
-              const v = views.get(s.id);
-              const level = v && v.level !== "new" ? v.level : null;
-              const isBack = !!v?.due && v.due.due <= now;
-              return (
-                <button
-                  key={s.id}
-                  className={`path-node ${st} ${sel === s.id ? "sel" : ""} ${next?.id === s.id ? "next" : ""}`}
-                  style={{ left: p.x, top: p.y, width: W, height: H, ["--c" as string]: track.colour }}
-                  onClick={() => setSel(sel === s.id ? null : s.id)}
-                  title={s.why ? `${s.title}: ${s.why}` : s.title}
-                >
-                  <Icon size={15} className="pn-icon" />
-                  <span className="pn-title">{s.title}</span>
-                  {(s.group || level) && (
-                    <small>
-                      {s.group && <span>{s.group}</span>}
-                      {level && <em className={`topic-level ${level}`}>{LEVEL[level]}</em>}
-                    </small>
-                  )}
-                  {isBack && (
-                    <i className="pn-back" title="Back for a short quiz">
-                      <RotateCcw size={11} />
-                    </i>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          </div>
-        </div>
+  const detail = (
+    <>
         {selected && editing === selected.id && (
           <div className="path-detail card static">
             <StepEditor
@@ -461,9 +413,17 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
                 </button>
               </div>
             </div>
-            {selected.group && <span className="badge" style={{ marginLeft: 0, alignSelf: "flex-start" }}>{selected.group}</span>}
+            {selected.group && <span className="badge" style={{ marginLeft: 0, alignSelf: "flex-start" }}>{selected.group}{selected.together ? ", all together" : ""}</span>}
             {selected.why && <Md text={selected.why} />}
             <TutorialButton pages={pagesOf(selected)} progress={read[progressKey(track, selected)]} onClick={() => void learn(selected)} />
+            {!!pagesOf(selected) && missing?.id === selected.id && missing.n > 0 && (
+              <button className="path-missing" onClick={() => (openCover(selected.id), void learn(selected))}>
+                <AlertTriangle size={13} />
+                <span>
+                  {missing.n} {missing.n === 1 ? "thing isn't" : "things aren't"} in this tutorial. See what, and have {missing.n === 1 ? "it" : "them"} taught.
+                </span>
+              </button>
+            )}
             {!pagesOf(selected) && (
               <div className="teach-with">
                 <TeachingStyle track={track} onOpen={onOpen} onAsk={onAsk} />
@@ -518,7 +478,7 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
                 {selected.after.map((a, i) => (
                   <span key={a}>
                     {i > 0 && ", "}
-                    <button className="linkish" onClick={() => setSel(a)}>
+                    <button className="linkish" onClick={() => show(a)}>
                       {steps.find((x) => x.id === a)?.title ?? a}
                     </button>
                   </span>
@@ -558,10 +518,249 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
               <button className="btn small" onClick={() => onAsk(`I'm starting "${selected.title}" on my learning path. Using only my files in this Track, tell me what to read first (file and page), the key ideas to look for, and one question to check myself afterwards. Don't teach the whole topic.`)}>
                 <Bot size={13} /> What do I read first?
               </button>
+              {!selected.together && (
+                <button className="btn small" onClick={() => setSplitting([selected.id])} title="When it holds more than one topic: each one gets its own step and its own tutorial">
+                  <Split size={13} /> Split this step
+                </button>
+              )}
             </div>
           </div>
         )}
+    </>
+  );
+  return (
+    <div className="path-wrap">
+      <div className="row-between">
+        <div className="path-stats">
+          <b>
+            {done} of {steps.length}
+          </b>{" "}
+          steps done
+          {next && (
+            <>
+              {" "}
+              · next: <button className="linkish" onClick={() => show(next.id)}>{next.title}</button>
+            </>
+          )}
+          <div className="progress" style={{ width: 220 }}>
+            <i style={{ width: `${(100 * done) / Math.max(1, steps.length)}%`, background: track.colour }} />
+          </div>
+          <span className="path-levels">
+            {(["strong", "coming", "weak"] as Level[]).map(
+              (l) =>
+                count(l) > 0 && (
+                  <span key={l} className={`topic-level ${l}`} title={LEVEL_WHY[l]}>
+                    {count(l)} {LEVEL[l].toLowerCase()}
+                  </span>
+                ),
+            )}
+          </span>
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {look === "map" && !hits && groups.length > 1 && steps.length > 10 && (
+            <select className="agent-pick" aria-label="Broad topic" value={groups.includes(only) ? only : ""} onChange={(e) => (setOnly(e.target.value), setSel(null))}>
+              <option value="">All {steps.length} steps</option>
+              {groups.map((g) => {
+                const own = steps.filter((s) => s.group === g);
+                return (
+                  <option key={g} value={g}>
+                    {g} ({own.filter((s) => s.status === "done").length} of {own.length})
+                  </option>
+                );
+              })}
+            </select>
+          )}
+          <button className="btn small" onClick={() => void pathGuide(vaultPath, track).then((g) => onAsk(improvePrompt(g)))}>
+            <RefreshCw size={13} /> Improve with the agent
+          </button>
+          <button className="btn small" onClick={addStep}>
+            <Plus size={13} /> Add step
+          </button>
+          <button className="btn small ghost" onClick={() => onOpen(rel)} title="Edit the file directly">
+            <FileText size={13} /> path.md
+          </button>
+        </div>
       </div>
+      {parsed?.error && <div className="error">{parsed.error}</div>}
+      {steps.length > 6 && (
+        <div className="path-find">
+          <label>
+            <Search size={15} />
+            <input
+              value={asked}
+              onChange={(e) => (setAsked(e.target.value), setSel(null))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && hits?.length) setSel(hits[0].step.id);
+                if (e.key === "Escape") setAsked("");
+              }}
+              placeholder="Find a step, for example: equations"
+              aria-label="Find a step on this path"
+            />
+            {asked && (
+              <button className="icon-btn" title="Clear" onClick={() => setAsked("")}>
+                <X size={14} />
+              </button>
+            )}
+          </label>
+          <div className="segmented">
+            {([["list", "Chapters", LayoutList], ["map", "Flowchart", Waypoints]] as const).map(([k, name, Icon]) => (
+              <button
+                key={k}
+                className={look === k ? "on" : ""}
+                aria-pressed={look === k}
+                onClick={() => {
+                  localStorage.setItem(LOOK, k);
+                  setChosenLook(k);
+                  setAsked("");
+                }}
+              >
+                <Icon size={14} /> {name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {hits ? null : splitting ? (
+        <SplitSteps
+          key={splitting.join()}
+          track={track}
+          big={steps.filter((s) => splitting.includes(s.id))}
+          keeps={keeps}
+          vaultPath={vaultPath}
+          onAsk={onAsk}
+          onClose={() => setSplitting(null)}
+          onSplit={(parts) => {
+            void saveSteps([...parts].reduce((all, [id, p]) => splitStep(all, id, p, keeps(all.find((s) => s.id === id)!)), steps));
+            setSplitting(null);
+            setSel(null);
+          }}
+        />
+      ) : (
+        crowded.length > 0 && (
+          <div className="path-back" title="Every topic in a big step gets only a few pages. In a step of its own it gets a whole tutorial">
+            <Split size={15} />
+            <span>
+              {crowded.length === 1 ? `“${crowded[0].title}” holds several topics` : `${crowded.length} steps hold several topics each`}, but a step is only one tutorial.
+            </span>
+            <button className="btn small" onClick={() => setSplitting(crowded.map((s) => s.id))}>
+              Split {crowded.length === 1 ? "it" : "them"}
+            </button>
+            <button
+              className="btn small ghost"
+              onClick={() => {
+                const next = [...whole, ...crowded.map((s) => s.id)];
+                localStorage.setItem(`${WHOLE}.${track.id}`, JSON.stringify(next));
+                setWhole(next);
+              }}
+            >
+              Leave {crowded.length === 1 ? "it" : "them"}
+            </button>
+          </div>
+        )
+      )}
+      {!hits && back.length > 0 && (
+        <div className="path-back again">
+          <RotateCcw size={15} />
+          <span>{back.length === 1 ? "A finished topic is back" : "Finished topics are back"} for a short quiz, before you forget {back.length === 1 ? "it" : "them"}:</span>
+          {back.map((d) => (
+            <button key={d!.step.id} className="btn small" onClick={() => quizAgain(d!)} title="Four questions, written by your agent">
+              {d!.step.title}
+            </button>
+          ))}
+        </div>
+      )}
+      {hits || look === "list" ? (
+        <PathList
+          track={track}
+          steps={steps}
+          sel={sel}
+          next={next?.id}
+          hits={hits}
+          asked={asked}
+          facts={(s) => {
+            const v = views.get(s.id);
+            return { level: v && v.level !== "new" ? v.level : null, pages: pagesOf(s), back: !!v?.due && v.due.due <= now };
+          }}
+          onSelect={(id) => (setSel(id), setEditing(null))}
+          onAsk={onAsk}
+        >
+          {detail}
+        </PathList>
+      ) : (
+      <div className="path-body">
+        <div className="path-canvas" ref={box}>
+          <div className="path-zoom">
+            <button className="icon-btn" onClick={() => setZoom(Math.max(0.3, z - 0.1))} title="Zoom out">−</button>
+            <button className="btn ghost small" onClick={() => setZoom(null)} title="Fit">{Math.round(z * 100)}%</button>
+            <button className="icon-btn" onClick={() => setZoom(Math.min(1.6, z + 0.1))} title="Zoom in">+</button>
+          </div>
+          <div style={{ width: lay.width * z, height: lay.height * z, margin: "0 auto" }}>
+          <div style={{ position: "relative", width: lay.width, height: lay.height, transform: `scale(${z})`, transformOrigin: "0 0" }}>
+            <svg width={lay.width} height={lay.height} className="path-edges">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--faint)" />
+                </marker>
+              </defs>
+              {shown.flatMap((s) =>
+                (s.after ?? []).map((a) => {
+                  const p = lay.pos.get(a);
+                  const q = lay.pos.get(s.id);
+                  if (!p || !q) return null;
+                  const x1 = p.x + W / 2;
+                  const y1 = p.y + H;
+                  const x2 = q.x + W / 2;
+                  const y2 = q.y;
+                  const hot = sel === s.id || sel === a;
+                  return (
+                    <path
+                      key={`${a}-${s.id}`}
+                      d={`M ${x1} ${y1} C ${x1} ${y1 + GY / 1.6}, ${x2} ${y2 - GY / 1.6}, ${x2} ${y2 - 2}`}
+                      className={hot ? "hot" : ""}
+                      style={hot ? { stroke: track.colour } : undefined}
+                      markerEnd="url(#arrow)"
+                    />
+                  );
+                }),
+              )}
+            </svg>
+            {shown.map((s) => {
+              const p = lay.pos.get(s.id)!;
+              const st = s.status ?? "todo";
+              const Icon = STATUS_ICON[st];
+              const v = views.get(s.id);
+              const level = v && v.level !== "new" ? v.level : null;
+              const isBack = !!v?.due && v.due.due <= now;
+              return (
+                <button
+                  key={s.id}
+                  className={`path-node ${st} ${sel === s.id ? "sel" : ""} ${next?.id === s.id ? "next" : ""}`}
+                  style={{ left: p.x, top: p.y, width: W, height: H, ["--c" as string]: track.colour }}
+                  onClick={() => setSel(sel === s.id ? null : s.id)}
+                  title={s.why ? `${s.title}: ${s.why}` : s.title}
+                >
+                  <Icon size={15} className="pn-icon" />
+                  <span className="pn-title">{shortTitle(s)}</span>
+                  {(s.group || level) && (
+                    <small>
+                      {s.group && <span>{s.together ? `${s.group}, all together` : s.group}</span>}
+                      {level && <em className={`topic-level ${level}`}>{LEVEL[level]}</em>}
+                    </small>
+                  )}
+                  {isBack && (
+                    <i className="pn-back" title="Back for a short quiz">
+                      <RotateCcw size={11} />
+                    </i>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          </div>
+        </div>
+        {detail}
+      </div>
+      )}
     </div>
   );
 }
@@ -573,7 +772,7 @@ function TutorialButton({ pages, progress, onClick }: { pages: number; progress?
       <GraduationCap size={18} />
       <span>
         <b>{!pages ? "Start the tutorial" : progress?.finished ? "Read the tutorial again" : "Continue the tutorial"}</b>
-        <small>{!pages ? "From your own books, with a live simulation for every point" : `${pages} ${pages === 1 ? "page" : "pages"}, ready to read`}</small>
+        <small>{!pages ? "See the idea, then solve every kind of question about it" : `${pages} ${pages === 1 ? "page" : "pages"}, ready to read`}</small>
       </span>
     </button>
   );

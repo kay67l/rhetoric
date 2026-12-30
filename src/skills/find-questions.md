@@ -22,6 +22,7 @@ Write a short list of every form that questions on this topic take. Think about:
 
 - **what I have to do:** calculate, prove, find the mistake, explain, draw, choose the method, work backwards from the answer
 - **how it is written:** notation, letters instead of numbers, a table or graph, a word problem
+- **how big it is:** the highest power, the most terms, unknowns and steps. A bigger one often needs another way in, so don't stop at the small ones that a calculator solves. Equations, for example: powers 4, 5, 6 and 8 too, not only 2 and 3
 - **what it is mixed with:** another topic, or an unusual special case
 
 Look at the contents pages and exercise headings of two or three textbooks and at past papers, so that you don't leave a form out. Then read my question banks (`questions/`), old quizzes (`questions/quizzes/`) and past papers, and mark the forms that I have never been asked. Those come first.

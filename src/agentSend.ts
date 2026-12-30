@@ -12,10 +12,12 @@ export interface AgentTerm {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const letters = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "");
 
-function screen(term: Terminal) {
+/** What the terminal shows, and what has scrolled away above it. Two long requests in a row often end in the same
+ *  words: on the screen alone the new one takes the place of the old one, and it looks as if nothing had arrived. */
+function textOf(term: Terminal) {
   const b = term.buffer.active;
   let out = "";
-  for (let y = b.baseY; y < b.baseY + term.rows; y++) out += (b.getLine(y)?.translateToString(true) ?? "") + "\n";
+  for (let y = Math.max(0, b.length - 6000); y < b.length; y++) out += (b.getLine(y)?.translateToString(true) ?? "") + "\n";
   return out;
 }
 const pastes = (s: string) => (s.match(/\[pasted/gi) ?? []).length;
@@ -41,12 +43,12 @@ export async function pasteToAgent(s: AgentTerm, text: string, write: (data: str
   const head = key.slice(0, 24);
   const tail = key.slice(-24);
   for (let i = 0; i < tries; i++) {
-    const before = screen(s.term);
+    const before = textOf(s.term);
     const had = letters(before);
     await write(s.term.modes.bracketedPasteMode ? `\x1b[200~${clean}\x1b[201~` : clean);
     for (let t = 0; t < 20; t++) {
       await sleep(100);
-      const now = screen(s.term);
+      const now = textOf(s.term);
       const has = letters(now);
       const count = (hay: string, needle: string) => hay.split(needle).length - 1;
       if (pastes(now) > pastes(before) || count(has, head) > count(had, head) || count(has, tail) > count(had, tail)) {

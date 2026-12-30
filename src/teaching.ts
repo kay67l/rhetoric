@@ -1,8 +1,8 @@
 import { api, readJson, writeJson, type Skill, type Track } from "./api";
 import { frontmatter } from "./github";
-import { LIKE_3B1B, SKILL_TEMPLATES, skillFile, type SkillTemplate } from "./skillTemplates";
+import { LIKE_3B1B, SKILL_TEMPLATES, ULTIMATE_TEACHER, skillFile, type SkillTemplate } from "./skillTemplates";
 
-/** How tutorials teach. A style is a skill: one of the two that come with Rhetoric, or
+/** How tutorials teach. A style is a skill: one of those that come with Rhetoric, or
  *  any SKILL.md in the reader's own library. The agent gets its whole text with the request. */
 
 export interface Style {
@@ -17,11 +17,15 @@ export interface Style {
 }
 
 export const LIKE_THE_BEST = "teach-like-the-best";
+export const ULTIMATE = ULTIMATE_TEACHER.folder;
+export const FILMS = LIKE_3B1B.folder;
 const BUILT_IN: { t: SkillTemplate; name: string; about: string }[] = [
+  { t: ULTIMATE_TEACHER, name: "Ultimate teacher", about: "The whole topic from A to Z, like a lecture: see it, then learn to spot it in a question and solve every kind, with nothing left out." },
   { t: LIKE_3B1B, name: "3Blue1Brown", about: "Every point is a live animation that plays while it is explained. Formulas come last." },
   { t: SKILL_TEMPLATES.find((t) => t.folder === LIKE_THE_BEST)!, name: "Teach like the best", about: "A live simulation, then what we do and why at every step, and where marks are lost." },
 ];
-export const FIRST = LIKE_3B1B.folder;
+/** For those who never chose one. */
+const FIRST = ULTIMATE;
 const isBuiltIn = (id: string) => BUILT_IN.some((b) => b.t.folder === id);
 
 const pretty = (s: string) => {
@@ -30,7 +34,7 @@ const pretty = (s: string) => {
 };
 const TEACHES = /teach|tutor|explain|lesson|lectur|instruct|professor|socrat|feynman/i;
 
-/** The two that come with Rhetoric, then everything in the library, the ones about teaching first. */
+/** The ones that come with Rhetoric, then everything in the library, the ones about teaching first. */
 export function stylesFrom(skills: Skill[]): Style[] {
   const own = skills
     .filter((s) => !isBuiltIn(s.folder))
@@ -76,13 +80,13 @@ export function onStyle(f: (id: string) => void) {
 export async function setOutside(outside: boolean) {
   await writeJson(FILE, { ...(await readJson(FILE, {})), outside });
 }
-/** The one to teach with: the wish, or 3Blue1Brown when that skill is gone. */
+/** The one to teach with: the wish, or the first one when that skill is gone. */
 export const pickStyle = (id: string | undefined, list: Style[]) => list.find((s) => s.id === id) ?? list[0];
 
 /** The agent asks how the reader wants to be taught, and writes the skill. */
 export const WRITE_TEACHING =
   "Help me write a teaching skill: how I want tutorials to teach me. Interview me with a few short questions, one at a time: whose lessons I like and what they do, in what order things should come, how it should sound, how much I want to try myself, and what I never want. " +
-  "Then write it as .claude/skills/<short-name>/SKILL.md in this folder, with name and description in the frontmatter (the description starts with \"Teaching style:\"), then the headings \"The order\", \"How it sounds\", \"Always\" and \"Never\". At most one page. Show me the file before saving. When it is saved, tell me that I can choose it under \"Teach me like\" on the Path.";
+  "Then write it as .claude/skills/<short-name>/SKILL.md in this folder, with name and description in the frontmatter (the description starts with \"Teaching style:\" and stands between double quotes, because of the colon), then the headings \"The order\", \"How it sounds\", \"Always\" and \"Never\". At most one page. Show me the file before saving. When it is saved, tell me that I can choose it under \"Teach me like\" on the Path.";
 
 /* ---------- in the request ---------- */
 

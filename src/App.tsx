@@ -372,12 +372,12 @@ export default function App() {
     const demo = (window as unknown as { __rhetoricDemo?: boolean }).__rhetoricDemo;
     if (demo && /^Mark my (quiz|mock exam)/.test(raw)) void import("./demo/quizDemo").then((m) => m.markDemoQuiz());
     if (demo && wantsBoard(raw)) void import("./demo/boardDemo").then((m) => m.playDemoBoard());
-    if (demo && raw.includes(TUTORIAL_DIR)) void import("./demo/tutorialDemo").then((m) => m.playDemoTutorial(raw));
+    if (demo && (raw.includes(TUTORIAL_DIR) || raw.includes("path-split.txt"))) void import("./demo/tutorialDemo").then((m) => m.playDemoTutorial(raw));
     const text = withBoard(raw, vault?.path ?? "");
     if (t) setTrackId(t.id);
     setAgentOpen(true);
     if (demo && /^(Mark my|Write me a|Build me a|Change the) (quiz|mock exam|live simulation)/.test(raw)) return; // the preview has no agent to send it to
-    if (demo && raw.includes(TUTORIAL_DIR)) return;
+    if (demo && (raw.includes(TUTORIAL_DIR) || raw.includes("path-split.txt"))) return;
     if (demo && raw.startsWith("Question my map")) return void import("./demo/mapDemo").then((m) => m.playDemoMap(raw));
     setInject((p) => ({ text, n: (p?.n ?? 0) + 1 }));
   };

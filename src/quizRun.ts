@@ -7,6 +7,7 @@ import { practiceDirs, slug, today } from "./practiceFiles";
 import { quizFrom } from "./questions";
 import { dropPhotos, photosOf, snapId } from "./snap";
 import { ON_PAPER, stepRules } from "./steps";
+import { kindsFor } from "./tutorial";
 
 /** A quiz answered on screen.
  *   1. writing:   the agent saves the questions in questions/quizzes/<date>-<topic>.md
@@ -99,6 +100,8 @@ export interface QuizWish {
   /** What to make it from, in words. */
   from?: string;
   minutes?: number;
+  /** The kinds of question it should ask, when they are known: from the tutorial on this topic. */
+  kinds?: string[];
   /** Something else the agent should make at the same time. */
   also?: string;
   mock?: Mock;
@@ -155,11 +158,12 @@ export async function beginQuiz(vault: string, w: QuizWish): Promise<string> {
   let rel = `${base}.md`;
   for (let i = 2; await exists(rel); i++) rel = `${base}-${i}.md`;
   const title = w.track ? `Mock exam: ${w.track.name}` : "Mock exam";
+  const kinds = w.kinds ?? (w.track && w.topic?.trim() && !w.from && !w.mock ? await kindsFor(w.track, w.topic.trim()).catch(() => []) : []);
   const prompt = w.mock
     ? `Write me a mock exam with ${w.n} questions, to sit on screen in ${w.minutes} minutes. ${w.from} ` +
       `I sit it in Rhetoric with my notes closed, so don't show me the questions here. Save it with your file-writing tool as ${absolute(vault, rel)} in exactly this format:\n\n${MOCK_FORMAT(title, w.minutes ?? 60)}\n\n` +
       `Number the questions Q1 to Q${w.n}. The "topic::" line is hidden from me until it is marked, so don't name the topic in the question. ${RULES} When the file is saved, just say "Your paper is ready".`
-    : `Write me a quiz with ${w.n} questions ${w.from ? `${w.from.replace(/\.\s*$/, "")}. ` : `${(await quizFrom(vault, w.track, w.topic?.trim())).trim()} `}` +
+    : `Write me a quiz with ${w.n} questions ${w.from ? `${w.from.replace(/\.\s*$/, "")}. ` : `${(await quizFrom(vault, w.track, w.topic?.trim(), kinds)).trim()} `}` +
     `I answer it on screen in Rhetoric, so don't ask me the questions here. Save it with your file-writing tool as ${absolute(vault, rel)} in exactly this format:\n\n${w.topic?.trim() ? QUIZ_FORMAT.replace("topic", () => topic) : QUIZ_FORMAT}\n\n` +
     `Number the questions Q1 to Q${w.n}. The level is easy, medium, hard or stretch. The "topic::" and "source::" lines are hidden from me until the quiz is marked, so don't name the method in the question. ${RULES} When the file is saved, just say "Your quiz is ready".` +
     (w.also ? `\n\nWhen the quiz is saved, do one more thing: ${w.also}` : "");

@@ -15,6 +15,8 @@ export interface Step {
   questions?: string; // question bank file
   cards?: string; // flashcard file
   status?: StepStatus;
+  /** The last step of a broad topic, where its parts come together. */
+  together?: boolean;
 }
 export interface PathData {
   steps: Step[];
@@ -73,8 +75,18 @@ export function draftFromRoadmap(text: string): Step[] {
   return steps.slice(0, 80);
 }
 
-export const askPrompt = (t: Track) =>
-  `Draft my learning path for ${t.name} as a flowchart. Read the course hub, outline, roadmap, materials, notes and past questions in this folder first.
+/* ---------- one idea in each step ---------- */
+
+/** A step becomes one tutorial, so agents get the "learning-path" skill with every request about a path. */
+const SMALL =
+  `One step is one tutorial, so one step is ONE idea or ONE method that can be asked in an exam question by itself. Never pack several topics into one step to keep the path short: a title with "and", a comma, or a colon with a list behind it is more than one step. ` +
+  `"Complex numbers: polar form, De Moivre's theorem, logarithms and powers" is wrong: polar form, powers with De Moivre's theorem, roots, logarithms and complex powers are five steps in the group "Complex numbers". A chapter gives 5 to 12 steps, a course of one semester 30 to 70.`;
+const guideWords = (guide: string) => `Read ${guide} first: it says how to make a path in small steps, and how to check it. Follow it.`;
+
+export const askPrompt = (t: Track, guide: string) =>
+  `Draft my learning path for ${t.name} as a flowchart. ${guideWords(guide)} Then read the course hub, outline, roadmap, materials, notes and past questions in this folder.
+
+${SMALL}
 
 Write it to path.md in this Track folder in exactly this format (Rhetoric draws it as a flowchart):
 
@@ -84,11 +96,86 @@ One or two sentences on how the path is ordered.
 
 \`\`\`path
 { "steps": [
-  { "id": "sets", "title": "Sets and number systems", "group": "Block 1", "after": [], "why": "One line on what to learn and why it comes here", "notes": ["notes/sets.md"], "questions": "questions/01-sets.md", "status": "todo" }
+  { "id": "sets-union", "title": "Sets: union", "group": "Sets", "after": ["sets-notation"], "why": "One line on what to learn and why it comes here", "notes": ["notes/sets.md"], "questions": "questions/01-sets.md", "status": "todo" }
 ] }
 \`\`\`
 
-Rules: one step per topic I must learn, in a sensible order; "after" lists the ids that must come first (topics can branch and join); "group" is the block, unit or week from the roadmap; "notes" and "questions" point to real files in this Track when they exist; keep my "id" and "status" values if path.md already exists (tutorials and reviews are found by the id). Show me the steps before writing the file.`;
+Rules: a sensible order; "after" lists the ids that must come first (topics can branch and join); "group" is the broad topic, with the block or week from the roadmap in front if there is one; "notes" and "questions" point to real files in this Track when they exist; keep my "id" and "status" values if path.md already exists (tutorials and reviews are found by the id). Before you write the file, go through every title once more and split the ones that hold more than one topic. Then show me the steps by broad topic, and write the file when I agree.`;
+
+export const improvePrompt = (guide: string) =>
+  `Update path.md in this Track. ${guideWords(guide)} Re-read my outline, notes, roadmap and question banks, add missing topics, fix the order, and split every step that holds more than one topic. ${SMALL} ` +
+  `Keep every step that is there with its id and status, because my tutorials and reviews are found by the id: put the small steps in front of the old one, and keep the old one behind them with "together": true. Show me what changes first.`;
+
+/** What a title names: "Complex numbers: polar form, roots and logarithms" is three topics under one head. */
+export function topicsIn(title: string): { head: string; parts: string[] } {
+  const m = /^(.{3,60}?)(?::\s+|\s+[–—-]\s+)(.+)$/.exec(title.trim()) ?? /^(.{3,60}?)\s*\((.+)\)$/.exec(title.trim());
+  const split = (s: string) => s.split(/\s*[,;&+]\s*(?:and\s+)?|\s+and\s+|\s+\/\s+/i).map((x) => x.trim().replace(/\.$/, "")).filter(Boolean);
+  return m ? { head: m[1].trim(), parts: split(m[2]) } : { head: "", parts: split(title) };
+}
+/** On the map the broad topic stands under the title already. */
+export const shortTitle = (s: Step) => {
+  const { head } = topicsIn(s.title);
+  return head && /:/.test(s.title) && s.group?.toLowerCase().endsWith(head.toLowerCase()) && !s.together ? capital(s.title.slice(s.title.indexOf(":") + 1).trim()) : s.title;
+};
+/** Several topics in one step: each would get a few lines of its tutorial. */
+export const isCrowded = (s: Step) => {
+  const { head, parts } = topicsIn(s.title);
+  return !s.together && parts.length >= (head ? 2 : 3);
+};
+
+export interface Part {
+  title: string;
+  why?: string;
+}
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** A first list for a step that is split, from the words of its title. */
+export function partsOfStep(s: Step): Part[] {
+  const { head, parts } = topicsIn(s.title);
+  return parts.map((p) => ({ title: head ? `${head}: ${p}` : capital(p) }));
+}
+/** Put small steps in front of a big one. With `keep` it stays behind them, with everything that hangs on its id. */
+export function splitStep(steps: Step[], id: string, parts: Part[], keep: boolean): Step[] {
+  const old = steps.find((s) => s.id === id);
+  if (!old || !parts.length) return steps;
+  const taken = new Set(steps.map((s) => s.id));
+  const { head } = topicsIn(old.title);
+  const group = head && !old.group?.toLowerCase().includes(head.toLowerCase()) ? (old.group ? `${old.group}: ${head}` : head) : old.group;
+  const notes = [...(old.notes ?? []), ...(old.questions ? [old.questions] : [])];
+  let before = old.after ?? [];
+  const fresh = parts.map((p) => {
+    const base = p.title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "step";
+    let own = base;
+    for (let i = 2; taken.has(own); i++) own = `${base}-${i}`;
+    taken.add(own);
+    const s: Step = { id: own, title: p.title, ...(group ? { group } : {}), after: before, ...(p.why ? { why: p.why } : {}), ...(notes.length ? { notes } : {}), status: "todo" };
+    before = [own];
+    return s;
+  });
+  if (keep) return steps.flatMap((s) => (s === old ? [...fresh, { ...old, ...(group ? { group } : {}), after: before, together: true }] : [s]));
+  return steps.flatMap((s) => (s === old ? fresh : [{ ...s, ...(s.after ? { after: s.after.map((a) => (a === id ? before[0] : a)) } : {}) }]));
+}
+
+/** The agent's finer list. It never touches path.md: Rhetoric puts the steps in when the reader agrees. */
+export const SPLIT_FILE = ".rhetoric/path-split.txt";
+export const splitPrompt = (vault: string, t: Track, big: Step[], guide: string) =>
+  `On my learning path for ${t.name}, ${big.length > 1 ? "these steps are" : "this step is"} too big, because ${big.length > 1 ? "each" : "it"} holds more than one topic:\n${big.map((s) => `- ${s.id}: ${s.title}`).join("\n")}\n\n` +
+  `${guideWords(guide)} Look in my outline, notes and past questions in this Track for what belongs in ${big.length > 1 ? "each" : "it"}, and add what a good textbook has there and my files forgot. ${SMALL}\n\n` +
+  `Don't change path.md. Only write the small steps down, in the order I should learn them, and save them with your file-writing tool as ${vault.replace(/[\\/]$/, "")}/${SPLIT_FILE}, in exactly this form, with the id behind the # and nothing else in the file:\n\n` +
+  `${big.map((s) => `# ${s.id}\ntitle of the first small step | one line on what I will be able to do\ntitle of the next one | one line`).join("\n\n")}\n\n` +
+  `Leave out steps that are on my path already. Rhetoric shows me the list and puts the steps into my path when I agree. When it is saved, just say "The list is ready".`;
+export function parseSplit(text: string): Map<string, Part[]> {
+  const out = new Map<string, Part[]>();
+  let now: Part[] | null = null;
+  for (const l of text.split(/\r?\n/)) {
+    const h = /^#+\s*(.+?)\s*$/.exec(l);
+    if (h) out.set(h[1].replace(/[`*]/g, "").split(/[:\s]/)[0], (now = []));
+    else if (now && l.trim() && !/^```/.test(l)) {
+      const [title, ...why] = l.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").split(/\s\|\s/);
+      if (title.trim()) now.push({ title: title.trim(), why: why.join(" | ").trim() || undefined });
+    }
+  }
+  return out;
+}
 
 /** The steps of a Track's path; none when there is no path yet. */
 export const loadSteps = (t: Track): Promise<Step[]> =>

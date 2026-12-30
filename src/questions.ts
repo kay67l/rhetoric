@@ -1,8 +1,8 @@
-import { api, type Track } from "./api";
-import { frontmatter } from "./github";
+import type { Track } from "./api";
 import { goesOutside } from "./outside";
 import { loadSteps } from "./path";
 import { practiceDirs, slug } from "./practiceFiles";
+import { skillGuide } from "./skillGuide";
 import { FIND_QUESTIONS } from "./skillTemplates";
 
 /** Where quiz questions come from, and how hard they get. The rules are a skill the reader can
@@ -12,19 +12,14 @@ import { FIND_QUESTIONS } from "./skillTemplates";
 export const RANGE =
   `Go from easy to hard: the first question tests the basic idea, the last one is as hard as a tough exam question. ` +
   `Before you write, list for yourself every form that questions on this topic take, with every notation they are written in, and give each question a different form. ` +
-  `For induction, for example: sums with Σ, products with Π, series, divisibility, inequalities, recurrences. `;
+  `For induction, for example: sums with Σ, products with Π, series, divisibility, inequalities, recurrences. ` +
+  `Let them grow in size too, up to the biggest ones in my past papers, sources or a good textbook, and the last one a step past that: higher powers, more terms, more unknowns, more steps. Equations, for example, don't stop at power 2 or 3: ask 4, 5 and 6 as well. `;
 
-const GUIDE = ".rhetoric/find-questions.md";
+/** The last ones say how hard it gets, so they always stay in. */
+const some = (kinds: string[]) => (kinds.length > 24 ? [...kinds.slice(0, 20), ...kinds.slice(-4)] : kinds).map((k) => k.slice(0, 160)).join("; ");
 const absolute = (vault: string, rel: string) => `${vault.replace(/[\\/]$/, "")}/${rel}`;
 
-/** The skill as a file that every agent may read, whatever folder it runs in. */
-export async function questionGuide(vault: string, t?: Track): Promise<string> {
-  const skills = (await api.listSkills(t?.rel ?? "").catch(() => [])).filter((s) => s.folder === FIND_QUESTIONS.folder);
-  const own = skills.find((s) => s.scope === "track") ?? skills[0];
-  const text = own && frontmatter(await api.readText(own.rel).catch(() => "")).body.trim();
-  await api.writeText(GUIDE, `${text || FIND_QUESTIONS.body.trim()}\n`);
-  return absolute(vault, GUIDE);
-}
+export const questionGuide = (vault: string, t?: Track) => skillGuide(vault, t, FIND_QUESTIONS);
 
 /* ---------- the reader's choice ---------- */
 
@@ -37,11 +32,14 @@ export async function quizGoesWide(): Promise<boolean> {
 export const setQuizWide = (wide: boolean) => localStorage.setItem(KEY, wide ? "wide" : "mine");
 
 /** What a quiz is made from, in words for the agent. */
-export async function quizFrom(vault: string, t: Track | undefined, topic: string | null | undefined): Promise<string> {
+export async function quizFrom(vault: string, t: Track | undefined, topic: string | null | undefined, kinds: string[] = []): Promise<string> {
+  const taught = kinds.length
+    ? ` My tutorial on it worked out these kinds of question, so spread the quiz over them, each with new numbers and another wording: ${some(kinds)}. The hard ones may join two of them, or ask one in a way I haven't seen.`
+    : "";
   const about = topic ? `on "${topic}"` : "on the topics of this Track that I have studied so far";
-  if (!(await quizGoesWide())) return `${about}, made only from my notes, sources and past questions in this Track. ${RANGE}About a quarter of them multiple choice.`;
+  if (!(await quizGoesWide())) return `${about}, made only from my notes, sources and past questions in this Track.${taught} ${RANGE}About a quarter of them multiple choice.`;
   return (
-    `${about}. Don't stop at my own sources: they often have only the easy kind of question. Read ${await questionGuide(vault, t)} first. ` +
+    `${about}.${taught} Don't stop at my own sources: they often have only the easy kind of question. Read ${await questionGuide(vault, t)} first. ` +
     `It says how to list the forms a topic's questions take, where to look on the internet and in free textbooks, which levels to mix, and how to check every question. Follow it, but the number, the file and the format are the ones I give here, so don't ask me about them. ` +
     `My notes, sources and past papers in this Track count too. Start with the forms I have never been asked. ${RANGE}`
   );

@@ -1742,3 +1742,100 @@ body:has(.tutorial) .bit-bubble { display: none; }
 .teach-on { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; }
 .skill-card.on { border-color: var(--accent); }
 .skill-card .skill-actions { flex-wrap: wrap; }
+
+/* What a tutorial covers, and the steps of a path that hold several topics */
+.tut-dots .spacer, .path-back .spacer { flex: 1; }
+.cover-button { font-size: 13px; color: var(--muted); }
+.tut-dots .cover-button { width: auto; height: auto; padding: 4px 9px; border: 1px solid transparent; display: inline-flex; place-items: normal; align-items: center; }
+.tut-dots .cover-button::before { content: none; }
+.tut-dots .cover-button:hover { background: var(--select); }
+.tut-dots .cover-button.gaps { color: var(--text); border-color: var(--warn, #c98a1b); }
+.tut-cover { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.tut-cover > p { margin: 0; font-size: 14px; line-height: 1.55; }
+.tut-cover > .btn { align-self: flex-start; }
+.tut-cover b { font-size: 13.5px; }
+.tut-cover ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.tut-cover li { display: flex; align-items: center; gap: 12px; }
+.tut-cover li > button:not(.btn), .tut-cover li > span { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 14px; padding: 5px 8px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; text-align: left; }
+.tut-cover li > button:not(.btn) { cursor: pointer; }
+.tut-cover li > button:not(.btn):hover { background: var(--select); }
+.tut-cover li .prose.compact { flex: 1; min-width: 0; margin: 0; max-width: none; font-size: 14px; }
+.tut-cover li .prose.compact p { margin: 0; }
+.tut-cover small { color: var(--muted); font-size: 12.5px; flex: none; max-width: 40%; }
+.tut-cover .coming { color: var(--muted); }
+.cover-gaps { display: grid; gap: 8px; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--warn, #c98a1b) 11%, transparent); }
+.cover-gaps li { padding: 5px 0; }
+.cover-gaps li > div { flex: 1; min-width: 0; }
+.cover-gaps small { display: block; max-width: none; margin-top: 1px; }
+.cover-gaps li .btn { flex: none; }
+.cover-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.cover-head .spacer { flex: 1; }
+.cover-all { display: flex; align-items: center; gap: 8px; }
+.tut-cover .cover-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 13px; }
+.tut-left { margin: 0 0 12px; }
+.path-missing { display: flex; align-items: flex-start; gap: 7px; padding: 8px 10px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--warn, #c98a1b) 13%, transparent); color: inherit; font: inherit; font-size: 13px; line-height: 1.4; text-align: left; cursor: pointer; }
+.path-missing svg { flex: none; margin-top: 2px; }
+.path-missing:hover { background: color-mix(in srgb, var(--warn, #c98a1b) 20%, transparent); }
+.path-split { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; }
+.path-split h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; }
+.path-split > p { margin: 0; color: var(--muted); font-size: 14px; }
+.split-one { display: grid; gap: 5px; }
+.split-one b { font-size: 14px; }
+.split-one textarea { width: 100%; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; line-height: 1.55; }
+.split-one small { color: var(--muted); font-size: 12.5px; }
+.split-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+@container (max-width: 560px) { .tut-cover li > button:not(.btn), .tut-cover li > span { flex-direction: column; gap: 1px; } .tut-cover small { max-width: none; } }
+
+/* the path as chapters */
+.path-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.path-find label { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px; height: 36px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--muted); }
+.path-find label:focus-within { border-color: var(--accent); }
+.path-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-size: 14px; }
+.path-find svg { flex: none; }
+.path-find label input:focus, [data-look="dev"] .path-find label input:focus { outline: 0; box-shadow: none; }
+.path-find .segmented button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.path-list { display: flex; flex-direction: column; gap: 8px; }
+.path-list ol { margin: 0; padding: 0; list-style: none; }
+.pl-chapter, .path-list > ol { border: 1px solid var(--line); border-radius: 11px; background: var(--panel); overflow: hidden; }
+.pl-head, .pl-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 14px; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.pl-head > b { font-size: 15px; overflow-wrap: anywhere; }
+.pl-head > small { color: var(--muted); font-size: 12.5px; }
+.pl-head > svg { flex: none; color: var(--muted); transition: transform .15s; }
+.pl-chapter.on > .pl-head > svg { transform: rotate(90deg); }
+.pl-chapter.on > .pl-head { border-bottom: 1px solid var(--line); }
+.pl-head:hover, .pl-row:hover { background: var(--select); }
+.pl-head:focus-visible, .pl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pl-facts { display: flex; align-items: center; gap: 10px; margin-left: auto; flex: none; font-size: 12.5px; color: var(--muted); }
+.pl-facts > span { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.pl-facts em { font-style: normal; }
+.pl-facts > i { display: inline-flex; }
+.pl-facts .progress { width: 70px; margin: 0; }
+.pl-facts .progress > i { display: block; height: 100%; }
+.pl-next { padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--text); font-size: 12px; }
+.pl-step + .pl-step { border-top: 1px solid var(--line); }
+.pl-row { align-items: flex-start; padding: 9px 14px 9px 16px; }
+.pl-icon { flex: none; margin-top: 2px; color: var(--faint); }
+.pl-step.learning .pl-icon, .pl-step.done .pl-icon { color: var(--c); }
+.pl-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.pl-title b { font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
+.pl-title small { color: var(--muted); font-size: 12.5px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-title .pl-inside { display: flex; gap: 4px; }
+.pl-inside .prose { margin: 0; font-size: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pl-inside .prose p { margin: 0; }
+.pl-step.on { background: color-mix(in srgb, var(--c) 7%, transparent); }
+.pl-step.on > .pl-row b { font-weight: 700; }
+.pl-found { margin: 2px 4px 0; }
+.pl-none { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; }
+.pl-none p { flex: 1 1 260px; margin: 0; font-size: 13.5px; color: var(--muted); }
+/* the details open under the step, not on top of the list */
+.path-list .path-detail { position: relative; inset: auto; width: auto; max-height: none; overflow: visible; margin: 0; padding: 2px 16px 16px 42px; border: 0; background: none; box-shadow: none; }
+.path-list .path-detail:hover { transform: none; }
+.path-list .path-detail > .row-between { position: absolute; top: 0; right: 10px; }
+.path-list .path-detail > .row-between > b, .path-list .path-detail > .badge { display: none; }
+.path-list .path-detail > .prose { padding-right: 64px; }
+/* not in the middle */
+.path-list .teach-with { align-items: flex-start; align-self: flex-start; }
+.path-list .path-learn { align-self: flex-start; min-width: min(320px, 100%); }
+.path-list .path-detail > .segmented { align-self: flex-start; }
+@container (max-width: 560px) { .pl-head .progress { display: none; } }
+@media (max-width: 760px) { .pl-head .progress { display: none; } .path-list .path-detail { padding-left: 16px; } }

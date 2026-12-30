@@ -4,6 +4,23 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.18.0
+
+- **Tutorials you can learn a whole topic from.** Every idea and every method now comes with its reason, a question worked out line by line, and one for you to try. Then come the kinds of question the topic is asked in, up to exam level, and how to tell which tool a question needs.
+- **See what a tutorial covers.** Before it writes, your agent lists everything that belongs to the topic, from your books and notes and from other sources. "Covered: 9 of 11" above the pages opens that list, with a link to the page for each item.
+- **"Teach me this".** What is left out is listed too, with the reason. One press and your agent adds the missing pages. "Check it once more" has it look for anything the list forgot. This works for tutorials you already have as well.
+- **As hard as your course gets, and one step harder.** Before it writes, your agent gets your past papers, your problem sheets and the exercises of your book, and looks at how big the questions are. A tutorial on equations no longer stops at power 3 when your exam asks power 5. The list says how hard it gets, and "A harder one" on every page works out a bigger question and gives you one.
+- **"Ultimate teacher"**, a new way of teaching, first in the list under "Teach me like" and the one you get if you never chose. "How do questions use this?" on each page shows the idea at work in real questions.
+- **One idea or method in each step of the Path.** Your agent no longer packs several topics into one step, in any course, from the button or when you ask in the chat. The rules are a skill called learning-path that is built in.
+- **Find your way on a long Path.** It opens as a list of chapters now, each with its steps and how many are done. Type a word such as "equations" in the search box, and it finds the step by its name, by what it says, or by what its tutorial teaches. The flowchart is one press away.
+- **Split a crowded step.** The Path tells you when a step holds several topics. Split it yourself or let your agent make a finer list. The old step stays, with its tutorial, marks and reviews.
+- **Practise what the tutorial taught.** The quiz at the end goes through every kind of question the tutorial covered, from easy to as hard as it gets, from your own files and the internet. All quizzes now grow in size too: higher powers, more unknowns, more steps.
+- A tutorial reads the whole section of your book about the topic, not only a few pages, and looks through all the books and slides in the course.
+- The flowchart opens at your next step, and can show one chapter at a time.
+- Fixed: a request could stay in the agent's box without being sent, when it ended in the same words as the one before.
+- "Ask it to go on" appears when your agent stops in the middle of a tutorial.
+- Simulations that belong to a tutorial are only in that tutorial, no longer in Labs too.
+
 ## 0.17.0
 
 - **Quizzes and question banks are one thing now.** Every question lives in your question bank, and a quiz is a handful of them for one sitting. What you get wrong goes back into the bank to try again. Right once is "Solved", right again on a later day is "Mastered", so you always see how much of a topic you know.

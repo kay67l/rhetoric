@@ -1,4 +1,6 @@
 import findQuestions from "./skills/find-questions.md?raw";
+import learningPath from "./skills/learning-path.md?raw";
+import ultimateTeacher from "./skills/ultimate-teacher.md?raw";
 
 /** Learning skills that ship with Rhetoric. Each one is a Claude Code style
  *  SKILL.md that tells the agent how to work with the student, following the
@@ -13,7 +15,8 @@ export interface SkillTemplate {
 }
 
 export const skillFile = (t: { name: string; description: string; body: string }) =>
-  `---\nname: ${t.name}\ndescription: ${t.description.replace(/\n/g, " ")}\n---\n\n${t.body.trim()}\n`;
+  // a colon in the description needs quotes round it, or strict readers skip the whole header
+  `---\nname: ${t.name}\ndescription: ${JSON.stringify(t.description.replace(/\n/g, " ").replace(/"/g, "'"))}\n---\n\n${t.body.trim()}\n`;
 
 /** A start for a teaching style of one's own. */
 export const BLANK_TEACHING = `# Teach me like this
@@ -58,7 +61,7 @@ One or two sentences on the goal.
 - Never write a solution before I have attempted the question.
 `;
 
-/** The style tutorials start with: how the 3Blue1Brown videos are built up, in Rhetoric's own
+/** A style for tutorials: how the 3Blue1Brown videos are built up, in Rhetoric's own
  *  words. 3Blue1Brown did not make it and has nothing to do with Rhetoric. */
 export const LIKE_3B1B: SkillTemplate = {
   folder: "teach-like-3blue1brown",
@@ -106,16 +109,21 @@ Make me feel that I could have found the idea myself. I should see it move first
 End with two or three questions that need the idea in a new situation, not the same numbers again. Tell me honestly that watching is not enough: I only know it when I have done some myself.`,
 };
 
-/** Also given out as a file, so it is kept as one. A copy in the reader's library has the same
- *  folder name and always wins, so it never shows up twice. */
-export const FIND_QUESTIONS: SkillTemplate = (() => {
-  const [, head, body] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(findQuestions)!;
-  return { folder: "find-questions", name: "find-questions", description: /^description:\s*(.*)$/m.exec(head)![1], body };
-})();
+/** These are also given out as files, so they are kept as files. A copy in the reader's library has the
+ *  same folder name and always wins, so it never shows up twice. */
+const fromFile = (folder: string, text: string): SkillTemplate => {
+  const [, head, body] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text)!;
+  return { folder, name: folder, description: /^description:\s*(.*)$/m.exec(head)![1].trim().replace(/^"|"$/g, ""), body };
+};
+export const ULTIMATE_TEACHER = fromFile("ultimate-teacher", ultimateTeacher);
+export const LEARNING_PATH = fromFile("learning-path", learningPath);
+export const FIND_QUESTIONS = fromFile("find-questions", findQuestions);
 
 export const SKILL_TEMPLATES: SkillTemplate[] = [
-  LIKE_3B1B,
+  ULTIMATE_TEACHER,
+  LEARNING_PATH,
   FIND_QUESTIONS,
+  LIKE_3B1B,
   {
     folder: "teach-like-the-best",
     name: "teach-like-the-best",

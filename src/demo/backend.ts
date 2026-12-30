@@ -33,7 +33,7 @@ files.set(
   "sem-1/math-140-algebra/questions/quizzes/2026-12-20-matrices.md",
   "# Quiz: matrices\n\n### Q1\nFind det of [[2,1],[5,3]].\n**My answer:** 1\n**Mark:** right\n\n### Q2\nIs [[1,2],[2,4]] invertible?\n**My answer:** yes\n**Mark:** wrong, det = 0\n\nscore:: 1/2\nrevise:: determinants\n",
 );
-for (const t of SKILL_TEMPLATES.slice(0, 3)) files.set(`.claude/skills/${t.folder}/SKILL.md`, skillFile(t));
+for (const t of SKILL_TEMPLATES.filter((t) => ["teach-like-3blue1brown", "find-questions", "teach-like-the-best"].includes(t.folder))) files.set(`.claude/skills/${t.folder}/SKILL.md`, skillFile(t));
 const M = "sem-1/math-140-algebra";
 files.set(
   `${M}/path.md`,

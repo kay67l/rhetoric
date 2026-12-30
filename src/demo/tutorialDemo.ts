@@ -74,6 +74,27 @@ What equation do you get for $k$, and what is $k$?
 simulation: FILM
 
 $2k - 4 = 0$, so $k = 2$.`,
+  String.raw`## Another way it is asked: hidden in equations
+
+*For which $k$ do $3x + ky = 5$ and $6x + 4y = 1$ have **no** solution?*
+
+**How to spot it:** the words "no solution", "infinitely many" or "exactly one" are about a determinant, also when no matrix is in sight.
+
+**What:** write the numbers in front of $x$ and $y$ as a matrix.
+**Why:** they decide whether the two lines are parallel.
+
+$$\begin{pmatrix}3 & k\\ 6 & 4\end{pmatrix}$$
+
+**What:** set the determinant to 0.
+**Why:** parallel lines are the flat box again.
+
+$$3\cdot 4 - 6k = 0$$
+
+$$k = 2$$
+
+**Check:** $3x + 2y = 5$ doubled is $6x + 4y = 10$, but the question says 1. The lines never meet.
+
+*From: questions/02-matrices.md, the same kind as question 1*`,
   String.raw`## Back to the puzzle
 
 simulation: FILM
@@ -82,6 +103,21 @@ Two mistakes cost the most marks:
 
 - **$ad + bc$ instead of $ad - bc$.** Two rows that are multiples must give 0. If they don't, look at the sign.
 - **$\det(2A) = 2\det A$.** Every side doubles, so an area grows by $2^2$.`,
+  String.raw`## Which tool?
+
+| The question says | I use | My first line |
+| --- | --- | --- |
+| "area", "how much bigger" | the determinant | $ad - bc$ |
+| "invertible", "undo" | the determinant, then the inverse | $\det A \ne 0$? |
+| "no solution", "for which $k$" | the determinant set to 0 | $\det = 0$ |
+
+### Your guess
+
+*"Show that $A$ can be undone."* Which tool, and what is the first line?
+
+### Answer
+
+The determinant: work out $ad - bc$ and show that it isn't 0.`,
   String.raw`## Try these
 
 Watching is not enough: you know it when you have done some yourself.
@@ -131,8 +167,46 @@ What is the determinant of $\begin{pmatrix}3 & 100\\ 0 & 2\end{pmatrix}$?
 
 Still $3\cdot 2 = 6$. It leans a lot further, but it is just as wide and just as high.`;
 
+const COVER = String.raw`What a matrix does to the plane | notes/week-3-matrices.md | 02
+The determinant is an area | notes/week-3-matrices.md | 04
+The formula $ad - bc$ and where it comes from | notes/week-3-matrices.md | 05
+The inverse of a $2\times 2$ matrix | notes/week-3-matrices.md | 06
+What $\det(2A)$ is, and why it is not $2\det A$ | outside: LibreTexts Mathematics | 09
+question: is this matrix invertible, and what is its inverse? | questions/02-matrices.md | 06
+question: find $k$ so that there is no inverse | questions/02-matrices.md | 07
+level: as hard as in my course: for which $k$ do two equations have no solution? | questions/02-matrices.md | 08
+question: which tool does this need? | outside: OpenStax | 10
+Determinants of $3\times 3$ matrices | outside: LibreTexts Mathematics | left out: it needs three arrows first
+level: one step harder: three equations with an unknown number in them | outside: Paul's Online Math Notes | left out: it stops at two equations
+`;
+const MORE = [
+  String.raw`## Three arrows make a box
+
+A $3\times 3$ matrix has three arrows. They make a box in space, and the determinant is its **volume**.
+
+$$\det\begin{pmatrix}1 & 0 & 0\\ 0 & 2 & 0\\ 0 & 0 & 3\end{pmatrix} = 1\cdot 2\cdot 3 = 6$$
+
+*Beyond your course: [The determinant, LibreTexts Mathematics](https://math.libretexts.org)*`,
+  String.raw`## Try these
+
+### Your guess
+
+What is the volume of the box when two of the three arrows are the same?
+
+### Answer
+
+0: the box is flat.
+
+<!-- end -->`,
+];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function playDemoTutorial(prompt: string) {
+  const split = /save them with your file-writing tool as \S+\/path-split\.txt/.test(prompt) && [...prompt.matchAll(/^- (\S+): (.+)$/gm)];
+  if (split) {
+    await wait(2500);
+    const list = split.map(([, id, title]) => `# ${id}\n${title.replace(/^.*?:\s*/, "").split(/,\s*|\s+and\s+/).filter(Boolean).flatMap((p) => [`${title.split(":")[0]}: what ${p} means | See it and say it in your own words`, `${title.split(":")[0]}: questions with ${p} | Solve every kind of question about it`]).join("\n")}`);
+    return api.writeText(".rhetoric/path-split.txt", list.join("\n\n"));
+  }
   const dir = /(\.rhetoric\/tutorials\/[\w-]+\/[\w-]+)\//.exec(prompt)?.[1];
   if (!dir) return;
   const extra = /save it with your file-writing tool as \S+\/(\d+[a-z]+\.md)/.exec(prompt)?.[1];
@@ -141,7 +215,24 @@ export async function playDemoTutorial(prompt: string) {
     return api.writeText(`${dir}/${extra}`, EXTRA);
   }
   const title = /"([^"]+)"/.exec(prompt)?.[1] ?? "This topic";
+  if (/^Check a tutorial/.test(prompt)) {
+    await wait(3000);
+    return api.writeText(`${dir}/coverage.txt`, `${await api.readText(`${dir}/coverage.txt`).then((t) => t.trim(), () => COVER.trim())}\nThe determinant of a product | outside: OpenStax | left out: nothing about it\n`);
+  }
+  const from = Number(/new pages after the last one: \S+\/(\d+)\.md/.exec(prompt)?.[1] ?? 0);
+  if (from) {
+    for (const [i, p] of MORE.entries()) {
+      await wait(i ? 1500 : 2500);
+      await api.writeText(`${dir}/${String(from + i).padStart(2, "0")}.md`, p);
+    }
+    return;
+  }
   const pages = /matri|determinant/i.test(title) ? MATRICES : OTHER(title);
+  if (pages === MATRICES) {
+    await wait(1200);
+    await api.writeText(`${dir}/coverage.txt`, COVER);
+  }
+  let film = 0;
   // the name of the simulations stands in the request
   const base = /simulation: (tut-[\w-]+)-NN/.exec(prompt)?.[1] ?? "tut-demo";
   for (const [i, p] of pages.entries()) {
@@ -150,6 +241,6 @@ export async function playDemoTutorial(prompt: string) {
     await api.writeText(`${dir}/${n}.md`, p.replace("FILM", `${base}-${n}`));
     if (!p.includes("FILM")) continue;
     await wait(700);
-    await api.writeText(`.rhetoric/sims/${base}-${n}.js`, films[`./films/${n}.js`]);
+    await api.writeText(`.rhetoric/sims/${base}-${n}.js`, films[`./films/${String(++film).padStart(2, "0")}.js`]);
   }
 }
