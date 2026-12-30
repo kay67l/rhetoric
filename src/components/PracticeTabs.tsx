@@ -1,14 +1,14 @@
 import { practiceDirs } from "../practiceFiles";
-import { hasAnswer, isMock, markPrompt, openQuiz, patchRun, startQuiz, useQuizRun } from "../quizRun";
+import { hasAnswer, markPrompt, openQuiz, patchRun, startQuiz, useQuizRun } from "../quizRun";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Bot, CheckCircle2, FileText, Layers, ListChecks, Mic, RotateCcw, Sparkles } from "lucide-react";
 import { offerExplain } from "../chapter";
 import { api, inTauri, type Card, type Track } from "../api";
 import { loadBanks, realQuestions, type BankQuestion } from "../banks";
-import { addDays, isDue, isNew, loadReviews, saveReviews, today, type Reviews } from "../study";
+import { NEW_AT_ONCE, addDays, cardsDue, isDue, loadReviews, saveReviews, today, type Reviews } from "../study";
 import { loadPlan, type PlanItem } from "../reviewPlan";
 import { quizAgain } from "../topics";
-import { ERROR_LOG, MISTAKE_STEPS, loadMissedCards, loadMistakeReviews, loadMistakes, loadQuizzes, logRowIsAbout, mistakeNext, saveMistakeReviews, type Mistake, type MissedCard, type MistakeReviews, type Quiz } from "../mistakes";
+import { isOneOf, ERROR_LOG, isMock, MISTAKE_STEPS, loadMissedCards, loadMistakeReviews, loadMistakes, loadQuizzes, logRowIsAbout, mistakeNext, saveMistakeReviews, type Mistake, type MissedCard, type MistakeReviews, type Quiz } from "../mistakes";
 import { ON_BOARD, openBoard } from "../board";
 import Md from "./Md";
 import { buddySay } from "../buddy";
@@ -17,18 +17,17 @@ import Count from "./Count";
 import Practice from "./Practice";
 import QuizRunner from "./QuizRunner";
 import CourseRows from "./CourseRows";
-import QuestionBanks from "./QuestionBanks";
-import QuickQuiz from "./QuickQuiz";
+import QuestionBank, { type Launch } from "./QuestionBank";
 
 /** Practice inside a Track (or across all Tracks): Review, Flashcards,
- *  Quizzes and Mistakes, each its own tab. */
+ *  Question bank (with the quizzes) and Mistakes, each its own tab. */
 
 export type PracticeTab = "review" | "cards" | "quiz" | "mistakes";
 export interface PracticeIntent {
   tab: PracticeTab;
   topic?: string; // flashcards / banks about this
   bank?: string; // a question bank file
-  shuffle?: string[]; // question banks to mix
+  mix?: string[]; // topics to take a quiz from
   n: number; // bump to re-trigger
   start?: boolean;
 }
@@ -101,7 +100,7 @@ function Mistakes({ tracks, scope, track, refreshKey, onOpen, onAsk, onRedo, onC
   return (
     <div>
       <p className="saved mk-how">
-        Three things land here by themselves: flashcards you press <b>Again</b> on, quiz answers marked wrong, and question-bank answers marked wrong. A flashcard leaves when you get it right on a later day; a question comes back after 1, 3, 7 and 21 days.
+        These land here by themselves: flashcards you press <b>Again</b> on, and questions marked wrong, in a quiz or in your question bank. A flashcard leaves when you get it right on a later day; a question comes back after 1, 3, 7 and 21 days.
       </p>
 
       <div className="row-between">
@@ -248,18 +247,19 @@ function Review({ tracks, allTracks, only, refreshKey, onGo, onAsk }: { tracks: 
   const [cards, setCards] = useState<Card[]>([]);
   const [reviews, setReviews] = useState<Reviews>({});
   const [qs, setQs] = useState<BankQuestion[]>([]);
-  const [mistakes, setMistakes] = useState(0);
+  const [wrong, setWrong] = useState<{ cards: MissedCard[]; rows: Mistake[] }>({ cards: [], rows: [] });
   useEffect(() => {
     api.cards(tracks.map((t) => t.rel)).then(setCards).catch(() => setCards([]));
     loadReviews().then(setReviews);
     Promise.all(tracks.map(loadBanks)).then((b) => setQs(b.flat().flatMap(realQuestions)));
-    void Promise.all([loadMissedCards(tracks), loadMistakes(tracks, allTracks), loadMistakeReviews()]).then(([c, m, r]) => setMistakes(c.length + m.filter((x) => mistakeNext(x, r)).length));
+    void Promise.all([loadMissedCards(tracks), loadMistakes(tracks, allTracks), loadMistakeReviews()]).then(([c, m, r]) => setWrong({ cards: c, rows: m.filter((x) => mistakeNext(x, r)) }));
   }, [tracks, allTracks, refreshKey]);
-  const due = cards.filter((c) => isDue(c, reviews) && !isNew(c, reviews)).length;
-  const fresh = cards.filter((c) => isNew(c, reviews)).length;
+  const flash = cardsDue(cards, reviews);
   const redo = qs.filter((q) => q.status === "review" || q.status === "attempted");
   const day = today();
   const solvedBefore = qs.filter((q) => q.status === "solved" && q.fields["last-attempt"] && q.fields["last-attempt"] < day);
+  // What is already in one of the other boxes isn't counted a second time.
+  const mistakes = wrong.cards.filter((m) => !isDue(m.card, reviews)).length + wrong.rows.filter((m) => !isOneOf(m, [...redo, ...solvedBefore])).length;
 
   const tile = (icon: React.ReactNode, n: number, label: string, help: string, go: () => void, cta: string) => (
     <div className="card static review-tile">
@@ -308,30 +308,30 @@ function Review({ tracks, allTracks, only, refreshKey, onGo, onAsk }: { tracks: 
         </button>
       )}
     </div>
-    <WeekPlan tracks={tracks} refreshKey={refreshKey} />
+    <WeekPlan tracks={tracks} all={allTracks} refreshKey={refreshKey} />
     <div className="review-tiles">
-      {tile(<Layers size={18} />, due + Math.min(fresh, 20), "Flashcards due", `${due} due again, ${fresh} new. Spaced so you see each card just before you'd forget it.`, () => onGo({ tab: "cards", start: true }), "Review cards")}
+      {tile(<Layers size={18} />, flash.total, "Flashcards due", `${flash.again} due again, ${flash.fresh} new${flash.fresh > NEW_AT_ONCE ? `, ${NEW_AT_ONCE} at a time` : ""}. Spaced so you see each card just before you'd forget it.`, () => onGo({ tab: "cards", start: true }), "Review cards")}
       {tile(<RotateCcw size={18} />, redo.length, "Questions to redo", "Marked review, or attempted but not solved yet.", () => onGo({ tab: "quiz", start: true, topic: "__redo" }), "Redo them")}
       {tile(<Sparkles size={18} />, solvedBefore.length, "Ready for a second clean solve", "Solved on an earlier day. Solve again without notes to make them mastered.", () => onGo({ tab: "quiz", start: true, topic: "__second" }), "Try again")}
-      {tile(<AlertTriangle size={18} />, mistakes, "Mistakes to fix", "Flashcards you missed, and quiz or question answers marked wrong.", () => onGo({ tab: "mistakes" }), "See mistakes")}
+      {tile(<AlertTriangle size={18} />, mistakes, "Other mistakes to fix", "Missed flashcards and wrong answers that are not in the boxes before this one.", () => onGo({ tab: "mistakes" }), "See mistakes")}
     </div>
     </>
   );
 }
 
 /** The next 7 days: what comes back for review each day. */
-function WeekPlan({ tracks, refreshKey }: { tracks: Track[]; refreshKey: number }) {
+function WeekPlan({ tracks, all, refreshKey }: { tracks: Track[]; all: Track[]; refreshKey: number }) {
   const [items, setItems] = useState<PlanItem[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   useEffect(() => {
-    void loadPlan(tracks).then(setItems);
+    void loadPlan(tracks, all).then(setItems);
   }, [tracks, refreshKey]);
   if (!items) return null;
   const day0 = today();
   const days = Array.from({ length: 7 }, (_, i) => addDays(day0, i));
   const on = (d: string, i: number) => items.filter((x) => (i === 0 ? x.due <= d : x.due === d));
   const sel = pick ?? day0;
-  const selItems = on(sel, days.indexOf(sel)).sort((a, b) => Number(b.kind === "topic") - Number(a.kind === "topic"));
+  const selItems = on(sel, days.indexOf(sel)).sort((a, b) => Number(b.kind === "topic") - Number(a.kind === "topic") || Number(!!a.fresh) - Number(!!b.fresh)); // new cards last
   const KIND = { card: "flashcard", question: "question", mistake: "mistake", topic: "finished topic" } as const;
   return (
     <div className="week-plan">
@@ -366,7 +366,7 @@ function WeekPlan({ tracks, refreshKey }: { tracks: Track[]; refreshKey: number 
             <div key={i} className="list-row" style={{ cursor: "default" }}>
               <i className={`wp-dot k-${x.kind}`} />
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.label}</span>
-              <span className="meta">{KIND[x.kind]}{x.track ? ` · ${x.track.name}` : ""}{x.due < day0 ? " · overdue" : ""}</span>
+              <span className="meta">{x.fresh ? "new flashcard" : KIND[x.kind]}{x.track ? ` · ${x.track.name}` : ""}{x.due < day0 ? " · overdue" : ""}</span>
               {x.topic && x.due <= day0 && (
                 <button className="btn small" onClick={() => quizAgain(x.topic!)} title="Four questions, written by your agent">
                   Short quiz
@@ -398,7 +398,7 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
   const [tab, setTab] = useState<PracticeTab>(intent?.tab ?? "review");
   const [topic, setTopic] = useState<string | null>(intent?.topic ?? null);
   const [bank, setBank] = useState<string | null>(intent?.bank ?? null);
-  const [launch, setLaunch] = useState<{ match: (q: BankQuestion) => boolean; n: number; all?: boolean; shuffle?: boolean } | null>(null);
+  const [launch, setLaunch] = useState<Launch | null>(null);
   const [cardStart, setCardStart] = useState(0);
   const [cardPick, setCardPick] = useState<{ ids: string[]; n: number } | null>(null);
   // Across all courses, a few of them can be picked out. The cards, questions and marks are the courses' own.
@@ -444,17 +444,15 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
     setCardStart(i.tab === "cards" && i.start ? Date.now() : 0);
     if (i.tab === "quiz" && i.start) {
       const day = today();
-      const match =
+      const [match, title]: [(q: BankQuestion) => boolean, string?] =
         i.topic === "__redo"
-          ? (q: BankQuestion) => q.status === "review" || q.status === "attempted"
-          : i.shuffle
-            ? (q: BankQuestion) => i.shuffle!.includes(q.bank) && q.status !== "mastered"
-            : i.topic === "__second"
-            ? (q: BankQuestion) => q.status === "solved" && !!q.fields["last-attempt"] && q.fields["last-attempt"] < day
-            : i.bank
-              ? (q: BankQuestion) => (q.bank.endsWith(i.bank!) || q.bank.endsWith(`${i.bank}.md`)) && q.status !== "mastered"
-              : () => true;
-      setLaunch({ match, n: Date.now(), shuffle: !!i.shuffle });
+          ? [(q) => q.status === "review" || q.status === "attempted", "Another try"]
+          : i.topic === "__second"
+            ? [(q) => q.status === "solved" && !!q.fields["last-attempt"] && q.fields["last-attempt"] < day, "Second time right"]
+            : i.mix
+              ? [(q) => i.mix!.includes(q.bank) && q.status !== "mastered"]
+              : [(q) => q.bank.endsWith(i.bank!) || q.bank.endsWith(`${i.bank}.md`)];
+      setLaunch({ match, title, n: Date.now() });
     }
   };
 
@@ -466,7 +464,7 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
   const tabs: [PracticeTab, string, React.ReactNode][] = [
     ["review", "Review", <RotateCcw size={14} key="r" />],
     ["cards", "Flashcards", <Layers size={14} key="c" />],
-    ["quiz", "Quizzes", <ListChecks size={14} key="q" />],
+    ["quiz", "Question bank", <ListChecks size={14} key="q" />],
     ["mistakes", "Mistakes", <AlertTriangle size={14} key="m" />],
   ];
 
@@ -496,7 +494,7 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
       {tab === "review" && <Review tracks={scope} allTracks={tracks} only={track} refreshKey={refreshKey} onGo={go} onAsk={onAsk} />}
       {tab === "review" && !track && <CourseRows tracks={tracks} all={tracks} refreshKey={refreshKey} picked={picked} onPick={(id) => setPicked(picked.length === 1 && picked[0] === id ? [] : [id])} onOpen={(id) => onTrack?.(id)} />}
       {tab === "cards" && (
-        <Practice tracks={scope} embedded refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} onTrack={(id) => onTrack?.(id)} topic={topic} onClearTopic={() => setTopic(null)} autoStart={cardStart} pick={cardPick} onMistakes={() => go({ tab: "mistakes" })} />
+        <Practice tracks={scope} refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} topic={topic} onClearTopic={() => setTopic(null)} autoStart={cardStart} pick={cardPick} onMistakes={() => go({ tab: "mistakes" })} />
       )}
       {tab === "quiz" &&
         (quizTrack && quizOpen ? (
@@ -504,21 +502,18 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
         ) : (
           <>
             {resume}
-            <QuestionBanks
+            <QuestionBank
               key={track?.id ?? "all"}
               track={track}
               tracks={scope}
+              vaultPath={vaultPath}
               refreshKey={refreshKey}
               onOpen={onOpen}
               onAsk={onAsk}
               onTrack={(id) => onTrack?.(id, { tab: "quiz" })}
               launch={launch}
-              bankFilter={bank ?? topic}
-              onClearFilter={() => (setBank(null), setTopic(null))}
+              focus={bank ?? topic}
             />
-            <div style={{ marginTop: 14 }}>
-              <QuickQuiz track={track} tracks={scope} topic={topic} vaultPath={vaultPath} onAsk={onAsk} />
-            </div>
             <SavedQuizzes tracks={scope} many={!track} vaultPath={vaultPath} refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} />
           </>
         ))}
@@ -549,7 +544,7 @@ export default function PracticeTabs({ tracks, track, vaultPath, refreshKey, int
               if (!b.flatMap(realQuestions).some(inBank)) fresh();
               else {
                 setTab("quiz");
-                setLaunch({ match: inBank, n: Date.now() });
+                setLaunch({ match: inBank, one: true, n: Date.now() });
               }
             });
           }}
@@ -573,9 +568,9 @@ function SavedQuizzes({ tracks, many, vaultPath, refreshKey, onOpen, onAsk }: { 
   const shown = many && !more ? items?.slice(0, 12) : items;
   return (
     <div style={{ marginTop: 14 }}>
-      <div className="section-title">Saved quizzes</div>
+      <div className="section-title">Past quizzes</div>
       {!items?.length ? (
-        <p className="saved">No saved quizzes yet. Every quiz is saved in {many ? "its course" : `${practiceDirs(tracks[0]).quizzes}/`} with your answers and score.</p>
+        <p className="saved">None yet. Every quiz is saved in {many ? "its course" : `${practiceDirs(tracks[0]).quizzes}/`} with your answers and score. Its questions are in your bank.</p>
       ) : (
         <div className="list">
           {shown!.map(({ q, track }) => {
@@ -596,7 +591,7 @@ function SavedQuizzes({ tracks, many, vaultPath, refreshKey, onOpen, onAsk }: { 
                   )}
                 </span>
                 {unmarked > 0 && <span className="chip">{unmarked} not marked</span>}
-                {wrong > 0 && <span className="chip">{wrong} in Mistakes</span>}
+                
                 {(q.score || right + wrong > 0) && <span className="badge">{q.score ?? `${right}/${right + wrong}`}</span>}
                 {fresh && <span className="btn small primary">Answer it</span>}
                 {unmarked > 0 && (

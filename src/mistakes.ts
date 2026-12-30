@@ -1,12 +1,13 @@
 import { api, readJson, writeJson, type Card, type Track } from "./api";
-import { loadBanks, realQuestions, type BankQuestion } from "./banks";
+import { filedIn, loadBanks, newest, realQuestions, type BankQuestion } from "./banks";
 import { practiceDirs } from "./practiceFiles";
 import { addDays, loadReviews, today, type Reviews, type ReviewState } from "./study";
 
 /** Everything the reader got wrong, from the places it is recorded:
  *   - flashcards answered "Again" (the app keeps these itself)
- *   - quiz answers marked wrong or partly right (questions/quizzes/*.md)
- *   - question-bank answers marked wrong (status "review", or an error type)
+ *   - question-bank answers marked wrong (status "review", or an error type);
+ *     what was wrong in a quiz goes back into the bank, so it is counted here
+ *   - quiz answers marked wrong that aren't in a bank yet (questions/quizzes/*.md)
  *   - rows an agent added to the vault's error log
  *  Nothing depends on an agent remembering to fill in the log. */
 
@@ -76,6 +77,9 @@ export const logRowIsAbout = (m: Mistake, q: BankQuestion) => {
   return !!bankName && q.bank.endsWith(`${bankName}.md`) && (!qn || new RegExp(`^Q${qn}\\b`, "i").test(q.heading.replace(/^#+\s*/, "")));
 };
 
+/** Is this mistake one of these questions? Then it is counted as the question. */
+export const isOneOf = (m: Mistake, qs: BankQuestion[]) => m.from === "bank" || (m.from === "log" && /\bQ\s*\d+/i.test(m.question) && qs.some((q) => logRowIsAbout(m, q)));
+
 /* ---------- quizzes ---------- */
 
 export type Verdict = "right" | "partly" | "wrong";
@@ -92,6 +96,8 @@ export interface QuizQuestion {
   level?: string;
   /** Where the agent found it. */
   source?: string;
+  /** The question in the bank it was taken from. */
+  bank?: string;
 }
 export interface Quiz {
   rel: string;
@@ -136,7 +142,15 @@ export function parseQuiz(rel: string, raw: string): Quiz {
   };
   let q: QuizQuestion | null = null;
   let part: "question" | "mine" | "mark" | null = null;
+  let inCode = false;
   for (const l of text.split("\n")) {
+    // "# add them up" in a program is not a heading.
+    const fence = /^\s*(```|~~~)/.test(l);
+    if (fence || inCode) {
+      if (fence) inCode = !inCode;
+      if (q && part) q[part] += `\n${l}`;
+      continue;
+    }
     const h = /^#{2,4}\s+(Q(?:uestion)?\s*\d+)\b[.:)\s-]*(.*)$/i.exec(l);
     if (h) {
       q = { name: h[1].replace(/^question\s*/i, "Q").replace(/\s+/g, ""), question: h[2], mine: "", mark: "", verdict: null };
@@ -145,9 +159,10 @@ export function parseQuiz(rel: string, raw: string): Quiz {
       continue;
     }
     if (!q || !part || /^\s*([-*_])\1{2,}\s*$/.test(l)) continue; // a line between questions
-    const about = part === "question" && /^\W*(topic|marks|points|level|source)\W*::\s*(.+?)\s*$/i.exec(l);
+    const about = part === "question" && /^\W*(topic|marks|points|level|source|bank)\W*::\s*(.+?)\s*$/i.exec(l);
     if (about) {
       if (/level/i.test(about[1])) q.level = /easy|medium|hard|stretch/i.exec(about[2])?.[0].toLowerCase();
+      else if (/bank/i.test(about[1])) q.bank = about[2];
       else if (/source/i.test(about[1])) q.source = about[2].replace(/^\*+\s*/, "");
       else if (/topic/i.test(about[1])) q.topic = about[2].replace(/^\W+|\W+$/g, "");
       else q.marks = Number(/\d+(\.\d+)?/.exec(about[2])?.[0]) || undefined;
@@ -158,7 +173,8 @@ export function parseQuiz(rel: string, raw: string): Quiz {
       continue;
     }
     const p = /^\s*(?:[-*]\s+)?\**\s*(my answer|your answer|answer given|mark|marked|verdict|result|feedback)\s*:?\**\s*:?\**\s*(.*)$/i.exec(l);
-    if (p && /[:*]/.test(l)) {
+    const asked = part === "question" && /result|verdict|feedback/i.test(p?.[1] ?? "") && !/^\W*\*\*/.test(l); // "Result: which one is true?"
+    if (p && !asked && /[:*]/.test(l)) {
       part = /answer/i.test(p[1]) ? "mine" : "mark";
       q[part] += `${q[part] ? "\n" : ""}${p[2]}`;
     } else q[part] += `\n${l}`;
@@ -172,6 +188,10 @@ export function parseQuiz(rel: string, raw: string): Quiz {
   }
   return quiz;
 }
+
+export const isMock = (title: string) => /^mock exam\b/i.test(title);
+/** "Matrices", from "Quiz: matrices". */
+export const quizTopic = (title: string) => title.replace(/^(quiz|mock exam)\b\s*[:-]?\s*/i, "").replace(/\s+retake$/i, "").trim();
 
 /** The quizzes saved in a Track, newest first. */
 export async function loadQuizzes(t: Track): Promise<Quiz[]> {
@@ -196,9 +216,10 @@ export async function loadMistakes(tracks: Track[], allTracks: Track[] = tracks)
     .filter((m) => whole || tracks.some((t) => t.id === m.track?.id));
   const out = [...rows];
   for (const { t, quizzes, qs } of perTrack) {
+    const filed = filedIn(qs);
     for (const z of quizzes)
       for (const q of z.questions) {
-        if (q.verdict !== "wrong" && q.verdict !== "partly") continue;
+        if ((q.verdict !== "wrong" && q.verdict !== "partly") || filed(z.rel, q)) continue;
         const stem = z.rel.split("/").pop()!.replace(/\.md$/i, "").toLowerCase();
         const inLog = rows.some((m) => m.date === z.date && new RegExp(`${q.name}\\b`, "i").test(m.question) && (m.question.toLowerCase().includes(stem) || /quiz/i.test(m.question)));
         if (inLog) continue;
@@ -209,7 +230,8 @@ export async function loadMistakes(tracks: Track[], allTracks: Track[] = tracks)
       const known = !!type && !/^(none|-|n\/a)$/i.test(type);
       if (q.status !== "review" && !(q.status === "attempted" && known)) continue;
       if (rows.some((m) => logRowIsAbout(m, q))) continue;
-      out.push({ key: `${q.bank}#${q.heading}`, from: "bank", date: q.fields["last-attempt"] ?? "", course: "", question: firstLine(q.parts.Question ?? "") || q.heading, type: known ? type : "", note: `${q.heading} in ${q.bank.split("/").pop()!.replace(/\.md$/, "")}`, verified: false, track: t, rel: q.bank, q });
+      const mark = q.parts.Mark ?? "";
+      out.push({ key: `${q.bank}#${q.heading}`, from: "bank", date: q.fields["last-attempt"] ?? "", course: "", question: firstLine(q.parts.Question ?? "") || q.heading, type: known ? type : (verdictOf(mark) ?? ""), note: firstLine(mark) || `${q.heading} in ${q.bank.split("/").pop()!.replace(/\.md$/, "")}`, mine: mark ? newest(q.parts.Attempt) : undefined, verified: false, track: t, rel: q.bank, q });
     }
   }
   return out;

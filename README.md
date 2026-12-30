@@ -11,7 +11,7 @@ A study app for Windows and Linux, built around your own Markdown files.
 - **Search everything** with Ctrl+K (SQLite full-text search), in one Track or the whole vault.
 - **Ask about anything you highlight.** Select a passage and press "Ask the agent".
 - **Today**: today's plan, exam countdowns, cards due and skills progress for every Track.
-- **Practice**: your question banks (`questions/*.md` with `### Q1` blocks and `status::` fields): write your attempt, have the agent check it, and the status is saved back to the file. Plus flashcards from your own notes (`Q:` / `A:` lines or `question :: answer`), reviewed on a spaced schedule.
+- **Practice**: one question bank per course (`questions/*.md` with `### Q1` blocks and `status::` fields). A quiz takes a handful of its questions, your agent marks them, and what you got wrong comes back until it is mastered. Plus flashcards from your own notes (`Q:` / `A:` lines or `question :: answer`), reviewed on a spaced schedule.
 - **Schedule**: a week view of study blocks, classes and exams, which the agent can fill in for you.
 - **Mind**: a graph of how your pages link, for one Track or the whole vault.
 - **Skills**: a checklist per Track in `skills.md`, drafted by the agent from your course outline.

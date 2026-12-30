@@ -39,14 +39,20 @@ function ago(ms: number) {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-export type Tab = "maps" | "overview" | "ink" | "path" | "skills" | "practice" | "mind" | "files";
+export type Tab = "overview" | "ink" | "path" | "skills" | "practice" | "mind" | "files";
 
+const TRACK_MIND = "rhetoric.trackMind";
 const lastFolder = new Map<string, string>();
 
 export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk, onOpen, onNewNote, onEdit, onAgent, initialTab, onTab, practiceIntent, onToast, onDeleted }: Props) {
   const [intent, setIntent] = useState<PracticeIntent | null>(practiceIntent ?? null);
   useEffect(() => setIntent(practiceIntent ?? null), [practiceIntent]);
   const [tab, setTab] = useState<Tab>(initialTab ?? "overview");
+  const [mind, setMindState] = useState<"graph" | "maps">(() => (localStorage.getItem(TRACK_MIND) === "maps" ? "maps" : "graph"));
+  const setMind = (m: "graph" | "maps") => {
+    localStorage.setItem(TRACK_MIND, m);
+    setMindState(m);
+  };
   const [folder, setFolder] = useState<string>(lastFolder.get(track.id) ?? track.rel);
   const [recent, setRecent] = useState<FileRef[]>([]);
   const [top, setTop] = useState<Entry[]>([]);
@@ -143,9 +149,6 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
         <button className={tab === "path" ? "on" : ""} onClick={() => setTab("path")}>
           Path
         </button>
-        <button className={tab === "maps" ? "on" : ""} onClick={() => setTab("maps")} title="Maps you draw yourself of how the ideas hang together">
-          Maps
-        </button>
         <button className={tab === "ink" ? "on" : ""} onClick={() => setTab("ink")}>
           Ink
         </button>
@@ -164,7 +167,6 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
       </div>
 
       {tab === "ink" && <Ink key={track.id} track={track} refreshKey={refreshKey} onAsk={onAsk} />}
-      {tab === "maps" && <Maps tracks={tracks} track={track} refreshKey={refreshKey} onOpen={onOpen} />}
       {tab === "path" && <PathView
           key={track.id}
           track={track}
@@ -181,11 +183,25 @@ export default function TrackHome({ track, tracks, vaultPath, refreshKey, onAsk,
       {tab === "skills" && <Skills track={track} tracks={tracks} refreshKey={refreshKey} onOpen={onOpen} onAsk={onAsk} />}
       {tab === "practice" && <PracticeTabs tracks={tracks} track={track} vaultPath={vaultPath} refreshKey={refreshKey} intent={intent} onOpen={onOpen} onAsk={onAsk} />}
       {tab === "mind" && (
-        <div className="graph-inline">
-          <MindGraph tracks={tracks} current={track} refreshKey={refreshKey} onOpen={onOpen} />
+        <div className="track-mind">
+          <div className="segmented mind-mode">
+            <button className={mind === "graph" ? "on" : ""} onClick={() => setMind("graph")} title="Your pages and the links between them">
+              Graph
+            </button>
+            <button className={mind === "maps" ? "on" : ""} onClick={() => setMind("maps")} title="Maps you draw yourself of how the ideas hang together">
+              My maps
+            </button>
+          </div>
+          {mind === "maps" ? (
+            <Maps tracks={tracks} track={track} refreshKey={refreshKey} onOpen={onOpen} />
+          ) : (
+            <div className="graph-inline">
+              <MindGraph tracks={tracks} current={track} refreshKey={refreshKey} onOpen={onOpen} />
+            </div>
+          )}
         </div>
       )}
-      {tab === "maps" || tab === "ink" || tab === "path" || tab === "skills" || tab === "practice" || tab === "mind" ? null : tab === "overview" ? (
+      {tab === "ink" || tab === "path" || tab === "skills" || tab === "practice" || tab === "mind" ? null : tab === "overview" ? (
         <>
           <div className="grid">
             {track.index && (

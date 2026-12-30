@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Bot, Eraser, FilePlus2, Highlighter, Pen, Redo2, Smartphone, Trash2, Undo2 } from "lucide-react";
 import PhoneLink from "./PhoneLink";
@@ -110,6 +110,8 @@ ${paths}
 
 interface InkProps {
   track?: Track;
+  /** The Ink page of the sidebar: the pages of all these courses, in one list. */
+  tracks?: Track[];
   refreshKey: number;
   onAsk: (p: string, t?: Track) => void;
   /** Work on this one page only (e.g. the working for one question); hides the page list. */
@@ -121,10 +123,14 @@ interface InkProps {
   beside?: string;
 }
 
-export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, beside }: InkProps) {
-  const dir = inkDir(track);
+export default function Ink({ track: only, tracks, refreshKey, onAsk, page, onPng, sendLabel, beside }: InkProps) {
   const [pages, setPages] = useState<string[]>([]);
   const [rel, setRel] = useState<string | null>(null);
+  // The course a page belongs to: this one, or the one whose ink folder it is in.
+  const trackOf = (r: string | null) => only ?? tracks?.find((t) => r?.startsWith(`${inkDir(t)}/`));
+  const track = trackOf(rel);
+  const dir = inkDir(track);
+  const dirs = useMemo(() => [...new Set(tracks ? ["ink", ...tracks.map(inkDir)] : [inkDir(only)])], [tracks, only]);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [redo, setRedo] = useState<Stroke[]>([]);
   const [tool, setTool] = useState<"pen" | "hl" | "eraser">("pen");
@@ -160,11 +166,14 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, 
   // page list
   const loadPages = useCallback(
     () =>
-      api
-        .listTree(dir)
-        .then((es: Entry[]) => es.filter((e) => !e.is_dir && /\.ink\.svg$/i.test(e.name)).map((e) => e.rel).sort().reverse())
-        .catch(() => [] as string[]),
-    [dir],
+      Promise.all(dirs.map((d) => api.listTree(d).catch(() => [] as Entry[]))).then((all) =>
+        all
+          .flat()
+          .filter((e) => !e.is_dir && /\.ink\.svg$/i.test(e.name))
+          .sort((a, b) => b.name.localeCompare(a.name))
+          .map((e) => e.rel),
+      ),
+    [dirs],
   );
   useEffect(() => {
     if (page) {
@@ -174,9 +183,9 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, 
     }
     loadPages().then((ps) => {
       setPages(ps);
-      setRel((r) => (r && ps.includes(r) ? r : ps[0] ?? `${dir}/ink-${stamp()}.ink.svg`));
+      setRel((r) => (r && ps.includes(r) ? r : ps[0] ?? `${dirs[0]}/ink-${stamp()}.ink.svg`));
     });
-  }, [loadPages, refreshKey, dir, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loadPages, refreshKey, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // open a page
   useEffect(() => {
@@ -387,14 +396,15 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, 
     onAsk(`Look at my handwritten work in the image ${local}. Read it carefully (it's maths/working written by hand), write out what I wrote in clean form, then check it step by step against my notes and sources. Tell me where I went wrong, if anywhere, without giving the full solution unless I ask.${beside ?? ""}`, track);
   };
 
-  const newPage = () => {
+  const newPage = (into = dir) => {
     void save();
-    const base = `${dir}/ink-${stamp()}`;
+    const base = `${into}/ink-${stamp()}`;
     let r = `${base}.ink.svg`;
     for (let i = 2; r === rel || pages.includes(r); i++) r = `${base}-${i}.ink.svg`;
     setRel(r);
   };
 
+  const all = rel && !pages.includes(rel) ? [rel, ...pages] : pages;
   const name = rel ? rel.split("/").pop()!.replace(/\.ink\.svg$/i, "") : "";
 
   return (
@@ -440,13 +450,13 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, 
         {beside !== undefined && (
           <>
             <select className="ink-pick" value={rel ?? ""} onChange={(e) => (void save(), setRel(e.target.value))} title="Your handwritten pages in this Track">
-              {(rel && !pages.includes(rel) ? [rel, ...pages] : pages).map((p) => (
+              {all.map((p) => (
                 <option key={p} value={p}>
                   {p.split("/").pop()!.replace(/\.ink\.svg$/i, "")}
                 </option>
               ))}
             </select>
-            <button className="icon-btn" onClick={newPage} title="New page">
+            <button className="icon-btn" onClick={() => newPage()} title="New page">
               <FilePlus2 size={16} />
             </button>
           </>
@@ -462,17 +472,41 @@ export default function Ink({ track, refreshKey, onAsk, page, onPng, sendLabel, 
       </div>
       <div className="ink-body">
         {!page && beside === undefined && <div className="ink-pages">
-          <button
-            className="btn small"
-            onClick={newPage}
-          >
-            <FilePlus2 size={13} /> New page
-          </button>
-          {(rel && !pages.includes(rel) ? [rel, ...pages] : pages).map((p) => (
-            <button key={p} className={`ink-page ${p === rel ? "on" : ""}`} onClick={() => (void save(), setRel(p))}>
-              {p.split("/").pop()!.replace(/\.ink\.svg$/i, "")}
+          {!tracks ? (
+            <button className="btn small" onClick={() => newPage()}>
+              <FilePlus2 size={13} /> New page
             </button>
-          ))}
+          ) : (
+            <select value="" onChange={(e) => newPage(e.target.value)} aria-label="New page in a course">
+              <option value="" disabled>
+                New page in…
+              </option>
+              {tracks.map((t) => (
+                <option key={t.id} value={inkDir(t)}>
+                  {t.name}
+                </option>
+              ))}
+              {!tracks.some((t) => inkDir(t) === "ink") && <option value="ink">No course</option>}
+            </select>
+          )}
+          {dirs.map((d) => {
+            const its = all.filter((p) => p.startsWith(`${d}/`));
+            const t = tracks && trackOf(`${d}/`);
+            return (
+              <Fragment key={d}>
+                {tracks && its.length > 0 && (
+                  <div className="ink-course">
+                    {t && <span className="dot" style={{ background: t.colour }} />} {t?.name ?? "No course"}
+                  </div>
+                )}
+                {its.map((p) => (
+                  <button key={p} className={`ink-page ${p === rel ? "on" : ""}`} onClick={() => (void save(), setRel(p))}>
+                    {p.split("/").pop()!.replace(/\.ink\.svg$/i, "")}
+                  </button>
+                ))}
+              </Fragment>
+            );
+          })}
         </div>}
         <div className="ink-canvas-wrap" ref={wrap} onWheel={(e) => setOffY((y) => Math.max(0, y + e.deltaY / ((canvas.current?.clientWidth ?? 1000) / 1000)))}>
           <canvas ref={canvas} className="ink-canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />

@@ -290,7 +290,7 @@ export async function planDay(tracks: Track[], energy: Energy, now = new Date())
     ideas.push({ title: `${nameOf(e.track) || e.title}: ${energy === "low" ? "go over your notes" : "past questions"}`, track: e.track, why: `${e.title || "Exam"} ${n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`}`, mins });
   }
   // Then the Tracks with the most waiting, and the ones not opened for longest.
-  const waiting = (t: Track) => due.filter((d) => d.track?.id === t.id).length;
+  const waiting = (t: Track) => due.filter((d) => d.track?.id === t.id && !d.fresh).length;
   const recent = await api.recent("", 200).catch(() => []);
   const last = (t: Track) => recent.find((r) => t.rel && r.rel.startsWith(`${t.rel}/`))?.mtime ?? 0;
   const rest = tracks.filter((t) => t.rel && !ideas.some((i) => i.track === t.id)).sort((a, b) => waiting(b) - waiting(a) || last(a) - last(b));

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Box, ChevronDown, Clapperboard, Code2, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Play, Share2, Sparkles, Trash2, Wand2, X } from "lucide-react";
+import { Box, Clapperboard, Code2, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Play, Share2, Sparkles, Wand2, X } from "lucide-react";
 import { api, readJson, writeJson, type SimFile, type Track } from "../api";
 import { READY, readyScript } from "../sim/ready";
 import { lookNow, simPage } from "../sim/page";
 import { fileNameFor } from "../share";
 import { SIM_DIR, freeName, startSim, topicsFor, writeResult, type SimNews, type SimPick } from "../sims";
-import { PICTURES, ReadyCard, SimCards } from "./SimCards";
+import { PICTURES } from "./SimCards";
 import SimFrame from "./SimFrame";
 import StageTabs from "./StageTabs";
 
@@ -32,18 +32,18 @@ interface Props {
   onVideo: (topic: string) => void;
   onClose: () => void;
   onToast: (m: string) => void;
+  /** The list of all simulations. */
+  onLabs: () => void;
 }
 
 /** The window where the agent's simulations play. */
-export default function SimStage({ sims, pick, building, track, pageOpen, agentOpen, noPage, onNoPage, onPick, onGiveUp, onAgent, onBoard, onVideo, onClose, onToast }: Props) {
+export default function SimStage({ sims, pick, building, track, pageOpen, agentOpen, noPage, onNoPage, onPick, onGiveUp, onAgent, onBoard, onVideo, onClose, onToast, onLabs }: Props) {
   const mine = sims.find((s) => s.file === pick.file);
   const ready = READY.find((r) => r.id === pick.ready);
   const [code, setCode] = useState<{ id: string; text: string } | null>(null);
   const [news, setNews] = useState<SimNews | null>(null);
-  const [list, setList] = useState(false);
   const [full, setFull] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  const [sure, setSure] = useState<string | null>(null);
   const [ask, setAsk] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -75,16 +75,15 @@ export default function SimStage({ sims, pick, building, track, pageOpen, agentO
   }, []);
 
   useEffect(() => {
-    if (!full && !list) return;
+    if (!full) return;
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
-      if (list) setList(false);
-      else setFull(false);
+      setFull(false);
     };
     window.addEventListener("keydown", esc, true);
     return () => window.removeEventListener("keydown", esc, true);
-  }, [full, list]);
+  }, [full]);
 
   const title = mine?.title ?? ready?.title ?? "";
   const build = (topic: string, page = false) => {
@@ -139,9 +138,19 @@ export default function SimStage({ sims, pick, building, track, pageOpen, agentO
     <section className={`agent-board sim-stage ${full ? "full" : ""}`}>
       <div className="board-head">
         <StageTabs on="sim" onBoard={onBoard} />
-        <button className={`btn small sim-list-btn ${list ? "on" : ""}`} onClick={() => setList(!list)} title="All simulations">
-          <Box size={14} /> <span>{title || "All simulations"}</span> <ChevronDown size={13} />
+        {title && (
+          <span className="sim-title" title={title}>
+            {title}
+          </span>
+        )}
+        <button className="btn small ghost" onClick={onLabs} title="All simulations are in Labs">
+          <Box size={14} /> Labs
         </button>
+        {id && (
+          <button className="icon-btn" onClick={() => onPick({})} title="Something new">
+            <Sparkles size={15} />
+          </button>
+        )}
         <div className="spacer" />
         {code && (
           <>
@@ -173,7 +182,7 @@ export default function SimStage({ sims, pick, building, track, pageOpen, agentO
         {code && code.id === id ? (
           <SimFrame code={code.text} name={title || "Simulation"} again={code.id} onNews={hear} />
         ) : (
-          !id && <Start track={track} pageOpen={pageOpen} building={!!building} onBuild={build} onReady={(r) => onPick({ ready: r })} sims={sims} onMine={(file) => onPick({ file })} />
+          !id && <Start track={track} pageOpen={pageOpen} building={!!building} onBuild={build} onLabs={onLabs} />
         )}
         {editing !== null && code && (
           <CodeBox
@@ -186,42 +195,6 @@ export default function SimStage({ sims, pick, building, track, pageOpen, agentO
               onToast(mine ? "Saved. It runs again in a moment." : "Saved as your own copy.");
             }}
           />
-        )}
-        {list && (
-          <div className="sim-list" onMouseLeave={() => setSure(null)}>
-            <button className="cp-item" onClick={() => (onPick({}), setList(false))}>
-              <Sparkles size={14} /> <span>Something new…</span>
-            </button>
-            {sims.length > 0 && <div className="cp-topic">Made by your agent</div>}
-            {sims.map((s) => (
-              <div key={s.file} className={`cp-item ${s.file === pick.file ? "on" : ""}`} onClick={() => (onPick({ file: s.file }), setList(false))}>
-                <Box size={13} /> <span>{s.title}</span>
-                <small>{new Date(s.saved).toLocaleDateString()}</small>
-                <button
-                  className={`icon-btn ${sure === s.file ? "danger-icon" : ""}`}
-                  title={sure === s.file ? "Click again to delete" : "Delete"}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (sure !== s.file) return setSure(s.file);
-                    void api.deleteSim(s.file);
-                    if (s.file === pick.file) onPick({});
-                  }}
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            ))}
-            {[...new Set(READY.map((r) => r.subject))].map((sub) => (
-              <div key={sub}>
-                <div className="cp-topic">Ready to play: {sub.toLowerCase().replace("ai", "AI")}</div>
-                {READY.filter((r) => r.subject === sub).map((r) => (
-                  <button key={r.id} className={`cp-item ${r.id === pick.ready ? "on" : ""}`} onClick={() => (onPick({ ready: r.id }), setList(false))}>
-                    <Play size={13} /> <span>{r.title}</span>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
         )}
       </div>
       {failed && mine && !building && (
@@ -283,7 +256,7 @@ function Elapsed({ since }: { since: number }) {
 }
 
 /** Nothing is playing yet. */
-function Start({ track, pageOpen, building, sims, onBuild, onReady, onMine }: { track?: Track; pageOpen: boolean; building: boolean; sims: SimFile[]; onBuild: (topic: string, page?: boolean) => void; onReady: (id: string) => void; onMine: (file: string) => void }) {
+function Start({ track, pageOpen, building, onBuild, onLabs }: { track?: Track; pageOpen: boolean; building: boolean; onBuild: (topic: string, page?: boolean) => void; onLabs: () => void }) {
   const [topic, setTopic] = useState("");
   return (
     <div className="sim-start">
@@ -317,19 +290,13 @@ function Start({ track, pageOpen, building, sims, onBuild, onReady, onMine }: { 
           </div>
         </>
       )}
-      {building && <p>While you wait, play with one of these.</p>}
-      {sims.length > 0 && (
-        <>
-          <h3>Made by your agent</h3>
-          <SimCards sims={sims.slice(0, 6)} onMine={onMine} />
-        </>
-      )}
-      <h3>Ready to play</h3>
-      <div className="sim-cards">
-        {READY.map((r) => (
-          <ReadyCard key={r.id} id={r.id} onOpen={() => onReady(r.id)} />
-        ))}
-      </div>
+      <p style={{ marginTop: 14 }}>
+        {building ? "While you wait, play with one from" : "The ones you have, and the ready-made ones, are in"}{" "}
+        <button className="linkish" onClick={onLabs}>
+          Labs
+        </button>
+        .{building && " The new one opens by itself."}
+      </p>
     </div>
   );
 }

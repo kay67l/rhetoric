@@ -137,7 +137,7 @@ function Answering({ run, track, vaultPath, onAsk, onLeave }: Props & { run: Qui
         <b>{run.title}</b>
         <span className="spacer" />
         <span className={`saved ${limit && s > limit ? "late" : ""}`}>{limit ? (s > limit ? `${clock(s - limit)} over time` : `${clock(limit - s)} left`) : clock(s)}</span>
-        <button className="btn small ghost" onClick={onLeave} title="Your answers are kept. Come back from Practice, Quizzes.">
+        <button className="btn small ghost" onClick={onLeave} title="Your answers are kept. Come back from Practice, Question bank.">
           Pause
         </button>
       </div>
@@ -295,7 +295,7 @@ function Marks({ run, track, vaultPath, onAsk, onLeave, onMistakes, onOpen }: Pr
           <p className="saved">
             {marking
               ? `${marked} of ${rows.length} marked. ${clock(s)}`
-              : (sum ? `${sum.got} of ${sum.of} marks${run.mock?.took ? ` in ${Math.max(1, Math.round(run.mock.took / 60))} of ${run.minutes} minutes` : ""}. ` : "") + [count("right") && `${count("right")} right`, count("partly") && `${count("partly")} partly right`, count("wrong") && `${count("wrong")} wrong`].filter(Boolean).join(", ") + (missed ? `. The ${missed === 1 ? "one" : missed} you missed ${missed === 1 ? "is" : "are"} in Mistakes.` : ".")}
+              : (sum ? `${sum.got} of ${sum.of} marks${run.mock?.took ? ` in ${Math.max(1, Math.round(run.mock.took / 60))} of ${run.minutes} minutes` : ""}. ` : "") + [count("right") && `${count("right")} right`, count("partly") && `${count("partly")} partly right`, count("wrong") && `${count("wrong")} wrong`].filter(Boolean).join(", ") + (missed ? `. The ${missed === 1 ? "one" : missed} you missed ${missed === 1 ? "goes" : "go"} back into your question bank, to try again.` : ".")}
           </p>
           {marking && s > 45 && (
             <p className="saved">
@@ -319,9 +319,9 @@ function Marks({ run, track, vaultPath, onAsk, onLeave, onMistakes, onOpen }: Pr
               <Md text={mc ? mc.stem : r.question} />
               {r.verdict && <span className={`qr-verdict ${r.verdict}`}>{sum ? `${marksOf(r, r.mark).got} of ${marksOf(r, r.mark).of}` : WORD[r.verdict]}</span>}
             </div>
-            {sum && r.topic && <span className="saved">{r.topic}</span>}
-            {(r.level || r.source) && (
+            {(r.level || r.source || (r.verdict && r.topic)) && (
               <div className="qr-from">
+                {r.verdict && r.topic && <span className="chip">{r.topic}</span>}
                 {r.level && <span className={`chip level ${r.level}`}>{r.level}</span>}
                 {r.verdict && r.source && <Md text={r.source} />}
               </div>

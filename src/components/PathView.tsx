@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Bot, CheckCheck, CheckCircle2, Circle, CircleDot, FileText, GraduationCap, Layers, ListChecks, Map as MapIcon, Mic, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, Wand2, X, Waypoints } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, Circle, CircleDot, FileText, GraduationCap, Layers, ListChecks, Map as MapIcon, Mic, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, Wand2, X, Waypoints } from "lucide-react";
 import type { PracticeIntent } from "./PracticeTabs";
-import { api, type Entry, type Track } from "../api";
-import { offerCheck, offerExplain, type Studied } from "../chapter";
+import { api, type Card, type Entry, type Track } from "../api";
+import { offerExplain, type Studied } from "../chapter";
 import { offerMap } from "../maps";
-import type { Level } from "../exams";
+import { LEVEL, LEVEL_WHY, type Level } from "../rating";
+import { aboutTopic } from "./Practice";
 import { BLOCK, askPrompt, draftFromRoadmap, parsePath, pathFile, pathRel, writeBack, type Step, type StepStatus } from "../path";
 import Md from "./Md";
 import TeachingStyle, { Beyond } from "./TeachingStyle";
 import Tutorial from "./Tutorial";
 import { practiceDirs, slug, today } from "../practiceFiles";
 import { startQuiz } from "../quizRun";
-import { TOPIC_LEVEL, markFinishedTopic, quizAgain, topicViews, type TopicView } from "../topics";
+import { markFinishedTopic, quizAgain, topicViews, type TopicView } from "../topics";
 import { beginTutorial, extraAfter, loadProgress, pagePrompt, progressKey, readTutorial, setWriting, topicKey, trackKey, type Progress } from "../tutorial";
 
 /* ---------- layout ---------- */
@@ -134,6 +135,7 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
   const [tutorial, setTutorial] = useState<string | null>(reading.get(track.id) ?? null);
   const [written, setWritten] = useState<Map<string, number>>(new Map()); // topics with a tutorial, and its pages
   const [read, setRead] = useState<Record<string, Progress>>({});
+  const [cards, setCards] = useState<Card[]>([]);
   const [views, setViews] = useState<Map<string, TopicView>>(new Map());
   useEffect(() => {
     if (tutorial) reading.set(track.id, tutorial);
@@ -173,6 +175,7 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
     void topicViews(track, tracks, steps).then((v) => alive && setViews(v));
     void api.listTutorials(trackKey(track)).then((l) => alive && setWritten(new Map(l.map((x) => [x.id, x.pages]))), () => undefined);
     void loadProgress().then((p) => alive && setRead(p));
+    void api.cards([track.rel]).then((c) => alive && setCards(c), () => undefined);
     return () => {
       alive = false;
     };
@@ -301,6 +304,9 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
   const back = steps.map((s) => views.get(s.id)?.due).filter((d) => !!d && d.due <= now);
   const count = (l: Level) => steps.filter((s) => views.get(s.id)?.level === l).length;
   const view = selected && views.get(selected.id);
+  const isDueNow = !!view?.due && view.due.due <= now;
+  const cardTopic = selected && (fileName(selected.cards) ?? selected.title);
+  const itsCards = cardTopic ? cards.filter((c) => aboutTopic(c, cardTopic)).length : 0;
   return (
     <div className="path-wrap">
       <div className="row-between">
@@ -323,7 +329,7 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
               (l) =>
                 count(l) > 0 && (
                   <span key={l} className={`topic-level ${l}`} title={LEVEL_WHY[l]}>
-                    {count(l)} {TOPIC_LEVEL[l].toLowerCase()}
+                    {count(l)} {LEVEL[l].toLowerCase()}
                   </span>
                 ),
             )}
@@ -410,7 +416,7 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
                   {(s.group || level) && (
                     <small>
                       {s.group && <span>{s.group}</span>}
-                      {level && <em className={`topic-level ${level}`}>{TOPIC_LEVEL[level]}</em>}
+                      {level && <em className={`topic-level ${level}`}>{LEVEL[level]}</em>}
                     </small>
                   )}
                   {isBack && (
@@ -464,8 +470,8 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
                 <Beyond />
               </div>
             )}
-            {view?.due && view.due.due <= now && (
-              <button className="btn path-again" onClick={() => quizAgain(view.due!)}>
+            {isDueNow && (
+              <button className="btn path-again" onClick={() => quizAgain(view!.due!)} title="Four questions, written by your agent">
                 <RotateCcw size={14} /> Short quiz: do you still know it?
               </button>
             )}
@@ -478,7 +484,7 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
             </div>
             {view && (view.level !== "new" || !!view.due) && (
               <div className="path-known">
-                {view.level !== "new" && <span className={`topic-level ${view.level}`}>{TOPIC_LEVEL[view.level]}</span>}
+                {view.level !== "new" && <span className={`topic-level ${view.level}`}>{LEVEL[view.level]}</span>}
                 {view.facts.length > 0 && <p>{view.facts.join(". ")}.</p>}
                 {view.due && view.due.due > now && <p>Comes back for a short quiz on {new Date(`${view.due.due}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long" })}.</p>}
                 {view.mistakes > 0 && (
@@ -530,14 +536,16 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
               </button>
             )}
             <div className="study-links">
-              <button onClick={() => startQuiz({ track, n: 5, topic: selected.title })}>
-                <Bot size={16} /> Quick quiz
-              </button>
-              <button onClick={() => onPractice(selected.questions ? { tab: "quiz", bank: fileName(selected.questions), start: true } : { tab: "quiz", topic: selected.title })}>
+              {!isDueNow && (
+                <button onClick={() => startQuiz({ track, n: 5, topic: selected.title })} title="Five questions, from easy to hard">
+                  <Bot size={16} /> Quiz
+                </button>
+              )}
+              <button onClick={() => onPractice(selected.questions ? { tab: "quiz", bank: fileName(selected.questions) } : { tab: "quiz", topic: selected.title })}>
                 <ListChecks size={16} /> Questions
               </button>
-              <button onClick={() => onPractice({ tab: "cards", topic: fileName(selected.cards) ?? selected.title })}>
-                <Layers size={16} /> Flashcards
+              <button onClick={() => (itsCards ? onPractice({ tab: "cards", topic: cardTopic! }) : onAsk(cardsPrompt(selected)))} title={itsCards ? `${itsCards} about this topic` : "There are none about this topic yet. Your agent makes them from your notes"}>
+                <Layers size={16} /> {itsCards ? "Flashcards" : "Make flashcards"}
               </button>
               <button onClick={() => offerExplain(studied(selected))} title="Teach it to your agent from memory, by voice or by typing. It marks what you left out">
                 <Mic size={16} /> Explain it back
@@ -550,14 +558,6 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
               <button className="btn small" onClick={() => onAsk(`I'm starting "${selected.title}" on my learning path. Using only my files in this Track, tell me what to read first (file and page), the key ideas to look for, and one question to check myself afterwards. Don't teach the whole topic.`)}>
                 <Bot size={13} /> What do I read first?
               </button>
-              <button className="btn small" onClick={() => onAsk(cardsPrompt(selected))}>
-                <Layers size={13} /> Make flashcards
-              </button>
-              {selected.status === "done" && (
-                <button className="btn small" onClick={() => offerCheck(studied(selected))} title="Your agent makes a quiz and flashcards in one go">
-                  <CheckCheck size={13} /> Quiz and flashcards
-                </button>
-              )}
             </div>
           </div>
         )}
@@ -565,13 +565,6 @@ export default function PathView({ track, tracks, vaultPath, refreshKey, onOpen,
     </div>
   );
 }
-
-const LEVEL_WHY: Record<Level, string> = {
-  new: "",
-  strong: "Most of your answers in quizzes, question banks and tutorials were right",
-  coming: "Some right, some not, or not enough answers yet to be sure",
-  weak: "Fewer than half of your answers were right",
-};
 
 /** The first thing to do with a topic. */
 function TutorialButton({ pages, progress, onClick }: { pages: number; progress?: Progress; onClick: () => void }) {

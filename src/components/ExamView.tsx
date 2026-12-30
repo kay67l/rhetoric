@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Bot, CalendarPlus, Check, FileText, Pencil, Plus, Shuffle, Timer, X } from "lucide-react";
 import type { Track } from "../api";
 import { buddySay } from "../buddy";
-import { emptyPlan, LEVEL, loadPlans, readiness, savePlan, sortPapersPrompt, startWith, writePlanNote, type ExamPlan, type Readiness, type TopicState } from "../exams";
+import { emptyPlan, loadPlans, readiness, savePlan, sortPapersPrompt, startWith, writePlanNote, type ExamPlan, type Readiness, type TopicState } from "../exams";
+import { LEVEL, LEVEL_WHY } from "../rating";
 import { freeTime, suggest, type DraftItem } from "../planner";
 import { loadQuizzes, type Quiz } from "../mistakes";
-import { isMock, mockScore, openQuiz, startQuiz } from "../quizRun";
+import { mockScore, openQuiz, startQuiz } from "../quizRun";
+import { isMock } from "../mistakes";
 import { addDays, daysUntil, newId, today, type ScheduleItem } from "../study";
 import { offerMock } from "./MockExam";
 import type { PracticeIntent } from "./PracticeTabs";
@@ -112,13 +114,13 @@ export default function ExamView({ exam, track, tracks, saved, vaultPath, refres
             {state.files.length > 0 && (
               <button
                 className={`btn small ${state.sorted ? "ghost" : ""}`}
-                onClick={() => void sortPapersPrompt(vaultPath, track, state.files, state.topics.filter((x) => x.bank).map((x) => x.topic)).then((p) => onAsk(p, track))}
+                onClick={() => void sortPapersPrompt(vaultPath, track, state.files, state.topics.filter((x) => x.banks.length).map((x) => x.topic)).then((p) => onAsk(p, track))}
                 title="The agent reads your past papers and notes which topic each question is about"
               >
                 <Bot size={13} /> {state.sorted ? "Sort the past papers again" : `Sort my ${plural(state.files.length, "past paper")} by topic`}
               </button>
             )}
-            <button className="btn small primary" disabled={!mixable.length} onClick={() => onPractice(track.id, { tab: "quiz", start: true, shuffle: mixable.map((x) => x.bank!.rel) })} title="Open questions from your weakest topics, mixed">
+            <button className="btn small primary" disabled={!mixable.length} onClick={() => onPractice(track.id, { tab: "quiz", start: true, mix: mixable.flatMap((x) => x.banks.map((b) => b.rel)) })} title="A quiz with questions from your weakest topics, mixed">
               <Shuffle size={13} /> Practise the weakest
             </button>
           </div>
@@ -133,12 +135,12 @@ export default function ExamView({ exam, track, tracks, saved, vaultPath, refres
                     {state.sorted ? `That would bring you the most marks, going by ${plural(state.sorted, "past paper")}.` : `This goes by your questions, quizzes and mistakes.${state.files.length ? " Sort your past papers to see what comes up most." : ""}`}
                   </>
                 ) : (
-                  "Every topic is strong. Keep it that way with a shuffled session now and then."
+                  "Every topic is strong. Keep it that way with a mixed quiz now and then."
                 )}
               </p>
               <div className="list exam-topics">
                 {inExam.map((x) => (
-                  <Topic key={x.topic} x={x} papers={state.sorted} of={state.byMarks ? "the marks" : "the questions"} onPractise={() => (x.questions ? onPractice(track.id, { tab: "quiz", start: true, bank: x.bank!.rel }) : startQuiz({ track, n: 5, topic: x.topic }))} onOut={() => setSkip(x.topic, true)} />
+                  <Topic key={x.topic} x={x} papers={state.sorted} of={state.byMarks ? "the marks" : "the questions"} onPractise={() => (x.questions ? onPractice(track.id, { tab: "quiz", start: true, mix: x.banks.map((b) => b.rel) }) : startQuiz({ track, n: 5, topic: x.topic }))} onOut={() => setSkip(x.topic, true)} />
                 ))}
               </div>
               {left.length > 0 && (
@@ -211,7 +213,7 @@ function Topic({ x, papers, of, onPractise, onOut }: { x: TopicState; papers: nu
         <b>{x.topic}</b>
         <small>{facts.join(" · ")}</small>
       </div>
-      <span className={`exam-level ${x.level}`}>
+      <span className={`exam-level ${x.level}`} title={LEVEL_WHY[x.level]}>
         <span className="progress">
           <i style={{ width: `${Math.round(x.strength * 100)}%` }} />
         </span>

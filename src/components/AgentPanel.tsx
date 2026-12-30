@@ -348,7 +348,6 @@ export default function AgentPanel({ track, vaultPath, agents, defaultAgent, ope
     pageRel && { label: "Simulate this page", text: "", run: () => startSim({ track, page: true, topic: `the main idea on the page I have open (${local(pageRel)})` }) },
     pageRel && { label: "Quiz me on this page", text: "", run: () => startQuiz({ track, n: 5, topic: stem(pageRel).replace(/\.[a-z]+$/i, ""), from: `about ${local(pageRel)}${isPdf(pageRel) ? `, on the pages around the one I have open (${vaultPath.replace(/\/$/, "")}/${NOW_FILE} says which page that is)` : ""}, from easy to hard, each one in a different form, some of them multiple choice` }) },
     pageRel && { label: "Explain what I'm looking at", text: `Read ${vaultPath.replace(/\/$/, "")}/${NOW_FILE} to see the page I have open and anything I highlighted, then explain that part simply and point me to where it comes from.` },
-    pageRel && { label: "Explain this page", text: `Explain ${local(pageRel)} simply, then point me to the source pages it comes from.` },
   ].filter(Boolean) as { label: string; text: string; run?: () => void }[];
 
   return (

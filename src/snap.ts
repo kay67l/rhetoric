@@ -55,9 +55,10 @@ export function dropPhotos(start: string) {
   void api.clearSnaps(gone).catch(() => undefined);
 }
 
-/** What is left of a quiz that is no longer open, or of an answer that was checked yesterday. */
+/** What is left of an answer that was checked yesterday, or of a quiz that was left a week ago.
+ *  A quiz that was left half done can be finished later, so its photos stay that long. */
 export function clearOldPhotos(quiz: string | null) {
-  put(Object.fromEntries(Object.entries(photos).filter(([id, p]) => (id.startsWith("quiz|") ? !!quiz && id.startsWith(`quiz|${quiz}|`) : Date.now() - p.at < DAY))));
+  put(Object.fromEntries(Object.entries(photos).filter(([id, p]) => (!!quiz && id.startsWith(`quiz|${quiz}|`)) || Date.now() - p.at < (id.startsWith("quiz|") ? 7 * DAY : DAY))));
   void api.clearSnaps(null, Object.values(photos).flatMap((p) => p.rels)).catch(() => undefined);
 }
 

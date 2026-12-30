@@ -38,11 +38,13 @@ interface Props {
   name?: string;
   /** Ask by itself when the app opens on a new day. */
   daily: boolean;
+  /** A mock exam is on screen. */
+  exam: boolean;
   onName: (name: string) => void;
   onPlanned: () => void;
 }
 
-export default function CheckIn({ tracks, name, daily, onName, onPlanned }: Props) {
+export default function CheckIn({ tracks, name, daily, exam, onName, onPlanned }: Props) {
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [energy, setEnergy] = useState<Energy | null>(null);
@@ -76,9 +78,11 @@ export default function CheckIn({ tracks, name, daily, onName, onPlanned }: Prop
     return () => window.removeEventListener("rhetoric-checkin", f);
   }, []);
   const has = tracks.length > 0;
+  const examRef = useRef(exam);
+  examRef.current = exam;
   useEffect(() => {
     if (!daily || !has || lastCheckIn()?.day === today()) return;
-    return whenArrived(() => showRef.current());
+    return whenArrived(() => !examRef.current && showRef.current()); // it would take the keys of a mock exam that is still going
   }, [daily, has]);
 
   const close = (then?: () => void) => {
@@ -111,7 +115,7 @@ export default function CheckIn({ tracks, name, daily, onName, onPlanned }: Prop
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keys.current = (e) => {
-    const typing = (e.target as HTMLElement).closest("input");
+    const typing = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");
     if (e.key === "Escape") close();
     else if (e.key === "Enter" && energy && !(e.target as HTMLElement).closest("button")) void plan();
     else if (!typing && ["1", "2", "3"].includes(e.key)) setEnergy(LEVELS[Number(e.key) - 1].id);

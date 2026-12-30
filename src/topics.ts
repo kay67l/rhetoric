@@ -1,9 +1,9 @@
 import { api, readJson, writeJson, type Track } from "./api";
-import { loadBanks, realQuestions, type Bank } from "./banks";
-import { POINTS, WORTH, sameTopic, type Level } from "./exams";
+import { filedIn, loadBanks, realQuestions, type Bank } from "./banks";
 import { loadMistakes, loadQuizzes, type Quiz } from "./mistakes";
 import { loadSteps, type Step } from "./path";
 import { practiceDirs, slug, today } from "./practiceFiles";
+import { POINTS, rate, sameTopic, wasTried, type Level } from "./rating";
 import { startQuiz } from "./quizRun";
 import { topicOf } from "./shuffle";
 import { addDays } from "./study";
@@ -147,10 +147,14 @@ async function loadGaps(t: Track, steps: Step[]): Promise<Map<string, Gaps>> {
   return out;
 }
 
-/* ---------- strong, getting there or shaky ---------- */
+/* ---------- strong, getting there or needs work ---------- */
 
 export interface TopicView {
   level: Level;
+  /** 0 to 1, counting questions that were never tried as 0. */
+  strength: number;
+  /** The files its questions are in. */
+  banks: string[];
   /** What it was counted from, in words. */
   facts: string[];
   gaps?: Gaps;
@@ -170,28 +174,32 @@ export async function topicViews(t: Track, all: Track[], steps: Step[]): Promise
     readJson<Finished>(FILE, {}),
     loadGaps(t, steps),
   ]);
+  const filed = filedIn(banks.flatMap(realQuestions));
+  const loose = quizzes.map((z) => ({ ...z, questions: z.questions.filter((q) => !filed(z.rel, q)) }));
   const due = new Map(dueFrom(t, steps, quizzes, finished).map((d) => [d.step.id, d]));
   const out = new Map<string, TopicView>();
   for (const s of steps) {
     const file = s.questions?.replace(/\[\[|\]\]/g, "").replace(/\.md$/i, "").split("/").pop();
-    const bank = banks.find((b) => file && b.rel.replace(/\.md$/i, "").endsWith(`/${file}`)) ?? banks.find((b) => sameTopic(topicOf(b), s.title));
+    const named = banks.find((b) => file && b.rel.replace(/\.md$/i, "").endsWith(`/${file}`));
+    const same = (b: Bank) => slug(topicOf(b)) === slug(s.title) || (!!named && slug(topicOf(b)) === slug(topicOf(named)));
+    const own = named || banks.some(same) ? banks.filter((b) => b === named || same(b)) : banks.filter((b) => sameTopic(topicOf(b), s.title));
+    const inBank = own.flatMap(realQuestions);
     const marks = marksOf(s, steps, quizzes);
-    const recent = marks.slice(-2).flatMap((m) => m.marks); // an old bad quiz doesn't count for ever
-    const judged = bank ? realQuestions(bank).filter((q) => q.status !== "unsolved") : [];
+    const latest = marks.slice(-2).flatMap((m) => m.marks); // an old bad quiz doesn't count for ever
+    const recent = marksOf(s, steps, loose).slice(-2).flatMap((m) => m.marks); // what is in the bank is counted there
     const tries = Object.values(progress[progressKey(t, s)]?.tries ?? {}).filter((x) => x.right !== undefined);
-    const weight = recent.length + judged.length + tries.length / 2;
-    const sum = recent.reduce((a, b) => a + b, 0) + judged.reduce((a, q) => a + WORTH[q.status], 0) + tries.filter((x) => x.right).length / 2;
-    const strength = weight ? sum / weight : 0;
     const g = gaps.get(s.id);
-    const open = (g?.left.length ?? 0) + (g?.wrong.length ?? 0);
+    const { strength, level } = rate({ qs: inBank, answers: recent, guesses: tries.map((x) => !!x.right), left: g?.left.length, wrong: g?.wrong.length });
     const about = new Set(marks.map((m) => m.rel));
-    const wrong = mistakes.filter((m) => !m.verified && (m.q ? !!bank && m.q.bank === bank.rel : !!m.rel && about.has(m.rel))).length;
-    const solved = judged.filter((q) => q.status === "solved" || q.status === "mastered").length;
+    const wrong = mistakes.filter((m) => !m.verified && (m.q ? own.some((b) => b.rel === m.q!.bank) : !!m.rel && about.has(m.rel))).length;
+    const solved = inBank.filter((q) => q.status === "solved" || q.status === "mastered").length;
     out.set(s.id, {
-      level: !weight && !open ? "new" : weight && strength < 0.5 ? "weak" : strength < 0.8 || weight < 3 || open > 2 || g?.wrong.length ? "coming" : "strong",
+      level,
+      strength,
+      banks: own.map((b) => b.rel),
       facts: [
-        recent.length ? `${recent.filter((m) => m === 1).length} of ${plural(recent.length, "answer")} right in your last ${marks.length > 1 ? "two quizzes" : "quiz"}` : "",
-        judged.length && bank ? `${solved} of ${plural(realQuestions(bank).length, "question")} solved` : "",
+        latest.length ? `${latest.filter((m) => m === 1).length} of ${plural(latest.length, "answer")} right in your last ${marks.length > 1 ? "two quizzes" : "quiz"}` : "",
+        inBank.some(wasTried) || (inBank.length && level !== "new") ? `${solved} of ${plural(inBank.length, "question")} solved` : "",
         tries.length ? `${tries.filter((x) => x.right).length} of ${tries.length} ${tries.length === 1 ? "guess" : "guesses"} right in the tutorial` : "",
         wrong ? `${plural(wrong, "mistake")} still open` : "",
       ].filter(Boolean),
@@ -202,5 +210,3 @@ export async function topicViews(t: Track, all: Track[], steps: Step[]): Promise
   }
   return out;
 }
-/** The words on the path. */
-export const TOPIC_LEVEL: Record<Level, string> = { new: "", weak: "Shaky", coming: "Getting there", strong: "Strong" };

@@ -16,7 +16,7 @@ export default function FindQuestions({ track, vaultPath, topic: about, onAsk, o
   const [known, setKnown] = useState<string[]>([]);
   useEffect(() => {
     let alive = true;
-    void Promise.all([topicsOnPath(track), loadBanks(track)]).then(([p, b]) => alive && setKnown([...new Set([...p, ...b.filter((x) => !/\/more-[^/]*$/.test(x.rel)).map(topicOf)])]));
+    void Promise.all([topicsOnPath(track), loadBanks(track)]).then(([p, b]) => alive && setKnown([...new Map([...p, ...b.map(topicOf)].map((x) => [x.toLowerCase(), x])).values()]));
     return () => {
       alive = false;
     };
@@ -34,7 +34,7 @@ export default function FindQuestions({ track, vaultPath, topic: about, onAsk, o
   const go = async () => {
     setBusy(true);
     onAsk(await findPrompt(vaultPath, track, { topic: topic.trim(), n, hard }), track);
-    buddySay("Your agent is looking for questions. They turn up in your question banks.", "think", 9000);
+    buddySay("Your agent is looking for questions. They turn up in your question bank.", "think", 9000);
     onClose();
   };
   return createPortal(
@@ -54,7 +54,7 @@ export default function FindQuestions({ track, vaultPath, topic: about, onAsk, o
           </button>
         </div>
         <p>
-          Your agent looks on the internet, in free textbooks and in past papers for {track.name}. It starts with the kinds of question you have never been asked, and adds them to your question banks without the answers.
+          Your agent looks on the internet, in free textbooks and in past papers for {track.name}. It starts with the kinds of question you have never been asked, and adds them to your question bank without the answers.
         </p>
         <div className="field">
           <label htmlFor="find-topic">Topic</label>

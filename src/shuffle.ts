@@ -1,13 +1,14 @@
 import type { Bank, BankQuestion, Status } from "./banks";
 import { realQuestions } from "./banks";
 
-/** Shuffled practice: questions from several topics in one session, without
- *  saying which topic each one belongs to. Working out which method a question
- *  needs is half of an exam, and practising one topic at a time never asks it. */
+/** Questions from several topics in one quiz, without saying which topic each one
+ *  belongs to. Working out which method a question needs is half of an exam, and
+ *  practising one topic at a time never asks it. */
 
 export const keyOf = (q: BankQuestion) => `${q.bank}#${q.heading}`;
-/** "Matrices", from "MATH 140: Matrices" or "02-matrices". */
-export const topicOf = (b: Bank) => b.title.replace(/^[^:]+:\s*/, "").replace(/^\d+[-_. ]+(?=\D)/, "").trim();
+const MORE = /^more questions on\s+/i;
+/** "Matrices", from "MATH 140: Matrices", "02-matrices" or "More questions on matrices". */
+export const topicOf = (b: Pick<Bank, "title">) => (MORE.test(b.title) ? b.title.replace(MORE, "").replace(/^./, (c) => c.toUpperCase()) : b.title.replace(/^[^:]+:\s*/, "").replace(/^\d+[-_. ]+(?=\D)/, "")).trim();
 
 // What needs work comes first; what was mastered still turns up when a topic has nothing else left.
 const RANK: Record<Status, number> = { review: 0, attempted: 1, unsolved: 2, solved: 3, mastered: 4 };
@@ -22,9 +23,9 @@ function mixed<T>(list: T[], random: () => number): T[] {
 }
 
 /** Pick n questions, as evenly over the topics as they allow, and never two from one topic in a row while there is another. */
-export function shuffle(banks: Bank[], n: number, random = Math.random): BankQuestion[] {
+export function shuffle(banks: Bank[], n: number, random = Math.random, rank = (q: BankQuestion) => RANK[q.status]): BankQuestion[] {
   const waiting = mixed(banks, random)
-    .map((b) => mixed(realQuestions(b), random).sort((x, y) => RANK[x.status] - RANK[y.status]))
+    .map((b) => mixed(realQuestions(b), random).sort((x, y) => rank(x) - rank(y)))
     .filter((l) => l.length);
   const total = Math.min(n, waiting.reduce((s, l) => s + l.length, 0));
   const chosen: BankQuestion[][] = waiting.map(() => []);
@@ -47,37 +48,4 @@ export function shuffle(banks: Bank[], n: number, random = Math.random): BankQue
     last = pile;
   }
   return out;
-}
-
-/** Topics worth mixing: the ones already begun, or all of them if that leaves fewer than two. */
-export function begun(banks: Bank[]): Bank[] {
-  const some = banks.filter((b) => realQuestions(b).length);
-  const started = some.filter((b) => realQuestions(b).some((q) => q.status !== "unsolved" || q.parts.Attempt?.trim()));
-  return started.length >= 2 ? started : some;
-}
-
-/* ---------- a session that can be left and picked up again ---------- */
-
-export interface Shuffled {
-  keys: string[];
-  i: number;
-  /** Questions whose topic was shown. */
-  shown: string[];
-  /** Questions that were tried in this session. */
-  tried: string[];
-}
-const KEY = "rhetoric.shuffled";
-const all = (): Record<string, Shuffled> => {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, Shuffled>;
-  } catch {
-    return {};
-  }
-};
-export const savedShuffle = (track: string): Shuffled | null => all()[track] ?? null;
-export function keepShuffle(track: string, s: Shuffled | null) {
-  const map = all();
-  if (s) map[track] = s;
-  else delete map[track];
-  localStorage.setItem(KEY, JSON.stringify(map));
 }

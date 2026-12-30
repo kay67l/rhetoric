@@ -40,6 +40,21 @@ export const saveReviews = (r: Reviews) => writeJson(REVIEWS, r);
 export const isDue = (c: Card, r: Reviews, day = today()) => !r[c.id] || (r[c.id].due <= day && !r[c.id].rest);
 export const isNew = (c: Card, r: Reviews) => !r[c.id];
 
+/** At most this many new cards in one go, over all the courses in it. */
+export const NEW_AT_ONCE = 20;
+/** The one count of flashcards that are due, for every page that shows it. */
+export function cardsDue(cards: Card[], r: Reviews) {
+  const fresh = cards.filter((c) => isNew(c, r)).length;
+  const again = cards.filter((c) => !isNew(c, r) && isDue(c, r)).length;
+  return { again, fresh, total: again + Math.min(fresh, NEW_AT_ONCE) };
+}
+/** Some new cards from each list in turn, so that every course gets its share. */
+export function someNew(lists: Card[][]): Card[] {
+  const out: Card[] = [];
+  for (let i = 0; out.length < NEW_AT_ONCE && lists.some((l) => l.length > i); i++) for (const l of lists) if (l[i] && out.length < NEW_AT_ONCE) out.push(l[i]);
+  return out;
+}
+
 /** A card missed twice or more comes back in small steps of days, until it was
  *  right this many times in a row. After that it is a card like any other. */
 const STEPS = [1, 2, 4, 8];

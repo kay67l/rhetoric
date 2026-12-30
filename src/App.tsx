@@ -470,6 +470,8 @@ export default function App() {
       stop();
     };
   }, []);
+  const vaultNow = useRef(vault);
+  vaultNow.current = vault;
   const showQuiz = useRef<(q: Quiz, id: string) => void>(() => undefined);
   showQuiz.current = (q, id) => {
     openQuiz(q, id);
@@ -478,7 +480,7 @@ export default function App() {
   useEffect(() => {
     const f = (e: Event) => onQuiz.current((e as CustomEvent<QuizWish>).detail);
     window.addEventListener("rhetoric-quiz", f);
-    const stop = watchQuiz();
+    const stop = watchQuiz(() => vaultNow.current?.tracks ?? []);
     return () => {
       window.removeEventListener("rhetoric-quiz", f);
       stop();
@@ -605,7 +607,7 @@ export default function App() {
       />
     )}
     <div inert={!!calm} className={`app ${navOpen ? "nav-open" : ""} ${board ? "board-mode" : ""} ${stage === "sim" && noPage ? "no-page" : ""}`}>
-      <CheckIn tracks={vault.tracks} name={settings.name} daily={settings.checkin !== false} onName={(name) => setSettings({ ...settings, name })} onPlanned={() => setView("today")} />
+      <CheckIn tracks={vault.tracks} name={settings.name} daily={settings.checkin !== false} exam={sitting} onName={(name) => setSettings({ ...settings, name })} onPlanned={() => setView("today")} />
       <ReviewReminder tracks={vault.tracks} onOpenReview={() => setView("practice")} />
       {bgPic && <div className="app-bg" style={{ backgroundImage: `url("${bgPic}")`, filter: look.bgBlur ? `blur(${look.bgBlur}px)` : undefined }} />}
       <div className="nav-scrim" onClick={() => setNavOpen(false)} />
@@ -714,7 +716,7 @@ export default function App() {
           )}
           {view === "ink" && (
             <div className="page-wrap wide">
-              <Ink refreshKey={refreshKey} onAsk={askAgent} />
+              <Ink tracks={vault.tracks} refreshKey={refreshKey} onAsk={askAgent} />
             </div>
           )}
           {view === "toolkit" && <Toolkit />}
@@ -766,7 +768,7 @@ export default function App() {
             />
           )}
           {view === "meditate" && <MeditatePage settings={settings} onChange={setSettings} />}
-          {view === "settings" && <SettingsView settings={settings} vaultPath={vault.path} onChange={setSettings} />}
+          {view === "settings" && <SettingsView settings={settings} vaultPath={vault.path} onMeditate={() => setView("meditate")} onChange={setSettings} />}
           </SafeArea>
         </div>
         <StatusLine vaultPath={vault.path} track={view === "track" || view === "page" ? track : undefined} openRel={view === "page" ? openRel : null} agentOpen={agentOpen} onAgent={() => setAgentOpen((a) => !a)} />
@@ -801,6 +803,7 @@ export default function App() {
             onBoard={() => setStage("board")}
             onVideo={(topic) => startVideo({ topic, track })}
             onClose={() => (setStage(null), setNoPage(null))}
+            onLabs={() => (setStage(null), setNoPage(null), setView("labs"))}
             onToast={showToast}
           />
         </Suspense>

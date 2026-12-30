@@ -4,6 +4,24 @@ What changed in each version of Rhetoric. The website, the release page and the
 in-app update prompt all take their notes from here, so every new version needs
 a `## x.y.z` section before it is published.
 
+## 0.17.0
+
+- **Quizzes and question banks are one thing now.** Every question lives in your question bank, and a quiz is a handful of them for one sitting. What you get wrong goes back into the bank to try again. Right once is "Solved", right again on a later day is "Mastered", so you always see how much of a topic you know.
+- **The Question bank page.** It replaces the Quizzes tab, in each course and for all your courses together. Your questions are sorted by topic, each with a bar for how far you are. Open a topic to answer any question by typing, by hand or with a photo of your paper.
+- **A quiz that starts at once.** "Quiz me" with "From my bank" takes 5, 10 or 20 questions: first the ones you missed or never tried, from easy to hard. It needs no agent until you want it marked. "New questions" asks your agent for fresh ones, and they stay in your bank.
+- **Your past quizzes are in the bank too.** The first time you open it, Rhetoric adds the questions from your earlier quizzes and mock exams, with your answers and marks. Your quiz files stay as they are. A question you delete stays away.
+- Leave a quiz half done and your answers are kept.
+- **What is due is counted once.** A wrong question no longer counts again as a mistake, and the number of flashcards due is the same on every page, with at most 20 new cards at a time.
+- **One rating per topic**, the same on the Path and on the exam page. It also counts the questions you haven't tried yet, so some topics will look lower than before.
+- The Ink page in the sidebar shows the pages of all your courses.
+- A topic on the Path has one quiz button and one flashcards button.
+- All simulations are in Labs, where you can also delete your own.
+- Your maps are in the Mind tab of a course.
+- Five skills that have since become buttons are no longer in Discover: practice-session, hint-ladder, feynman-check, error-review and exam-prep. If you added one, it stays.
+- One Explain button beside a page instead of two. You choose when to meditate on the Meditate page.
+- Fixed: opening Rhetoric on a new day in the middle of a mock exam put the daily check-in behind the exam, where it swallowed the digits 1, 2 and 3.
+- Fixed: the review plan of one course also showed mistakes from other courses. The Brain, Graph and My maps buttons are back in their place above the brain.
+
 ## 0.16.0
 
 - **Snap your answer from paper.** Work a question out on paper, then press "Snap it from paper" in a quiz, a mock exam or a question bank. Scan the code once with your phone, press the green button there, and the photo lands in the answer box on your laptop. The page doesn't save it to your phone's photos. On your laptop it is deleted when you finish the quiz.

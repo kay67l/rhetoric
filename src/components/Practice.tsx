@@ -2,25 +2,19 @@ import { SOLVE_ON_BOARD, openBoard } from "../board";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, CheckCircle2, ChevronLeft, ChevronRight, FileText, Layers, Layers2, RotateCcw } from "lucide-react";
 import { api, type Card, type Track } from "../api";
-import { grade, isDue, isNew, keepsMissing, loadReviews, preview, saveReviews, today, type Grade, type Reviews, type ReviewState } from "../study";
+import { grade, isDue, isNew, keepsMissing, loadReviews, NEW_AT_ONCE, preview, saveReviews, someNew, today, type Grade, type Reviews, type ReviewState } from "../study";
 import Md from "./Md";
 import { setViewing } from "../viewing";
-import { practiceDirs } from "../practiceFiles";
+import { practiceDirs, slug } from "../practiceFiles";
 import { buddySay } from "../buddy";
-import { StatusBar } from "./QuestionBanks";
-import { loadBanks, realQuestions, type BankQuestion } from "../banks";
 import { HARDER, STUCK, easyGroups, follow, isStuck, loadRepairs, loadUpgrades, saveRepair, saveUpgrades, settle, type Repairs, type Upgrade } from "../cardCare";
 import { CareRows, HarderQuestion, MyLink, RepairCard } from "./CardCare";
 
 interface Props {
   tracks: Track[];
-  title?: string;
-  /** Shown inside a Track page instead of as its own page. */
-  embedded?: boolean;
   refreshKey: number;
   onOpen: (rel: string) => void;
   onAsk: (prompt: string, track?: Track) => void;
-  onTrack?: (id: string) => void;
   /** Only cards about this topic (words in the question or file name). */
   topic?: string | null;
   onClearTopic?: () => void;
@@ -33,11 +27,11 @@ interface Props {
 
 const words = (t: string) => t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !["with", "from", "into", "and", "the", "form", "theorem"].includes(w));
 export const aboutTopic = (c: Card, topic: string) => {
+  if (c.rel.endsWith(`/${slug(topic)}.md`)) return true;
   const hay = `${c.rel} ${c.question}`.toLowerCase();
   return words(topic).some((w) => hay.includes(w.replace(/s$/, "")));
 };
 
-const NEW_PER_DAY = 20;
 const GRADES: Grade[] = ["again", "hard", "good", "easy"];
 
 /** One turn of a card in a session. Turns stay in the deck once answered, so
@@ -50,13 +44,8 @@ interface Turn {
   behind?: string; // it came back because this harder question was missed
 }
 
-export default function Practice({ tracks, title, embedded, refreshKey, onOpen, onAsk, onTrack, topic, onClearTopic, autoStart, pick, onMistakes }: Props) {
-  const [bankQs, setBankQs] = useState<Record<string, BankQuestion[]>>({});
-  useEffect(() => {
-    if (embedded) return;
-    Promise.all(tracks.map(async (t) => [t.id, (await loadBanks(t)).flatMap(realQuestions)] as const)).then((e) => setBankQs(Object.fromEntries(e)));
-  }, [tracks, embedded, refreshKey]);
-  const wrap = embedded ? "" : "page-wrap";
+/** The flashcards. */
+export default function Practice({ tracks, refreshKey, onOpen, onAsk, topic, onClearTopic, autoStart, pick, onMistakes }: Props) {
   const [cards, setCards] = useState<Record<string, Card[]>>({});
   const [reviews, setReviews] = useState<Reviews>({});
   const [deck, setDeck] = useState<Turn[] | null>(null);
@@ -135,7 +124,7 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
   };
 
   const start = (which: typeof stats) => {
-    const q = which.flatMap((s) => [...s.due, ...s.fresh.slice(0, NEW_PER_DAY)]);
+    const q = [...which.flatMap((s) => s.due), ...someNew(which.map((s) => s.fresh))];
     // Mix tracks: first the cards that keep being missed, then the others that are due, then new ones.
     const turn = (c: Card) => (isNew(c, reviews) ? 2 : keepsMissing(reviews[c.id]) ? 0 : 1);
     begin(q.map((c) => ({ c, o: turn(c) + Math.random() * 0.99 })).sort((a, b) => a.o - b.o).map((x) => x.c));
@@ -228,7 +217,7 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
   );
   if (repairing)
     return (
-      <div className={wrap} style={{ maxWidth: 760, margin: "0 auto" }}>
+      <div style={{ maxWidth: 760, margin: "0 auto" }}>
         <RepairCard
           key={repairing.id}
           card={repairing}
@@ -253,7 +242,7 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
     if (!turn) {
       const missed = new Set(deck.filter((t) => t.grade === "again" && t.before?.missed !== today()).map((t) => t.card.id)).size;
       return (
-        <div className={`${wrap} center-col`}>
+        <div className="center-col">
           <CheckCircle2 size={44} color="var(--good)" />
           <h2>Session done</h2>
           <p className="saved">{done} {done === 1 ? "answer" : "answers"} recorded. Cards you knew come back later; ones you missed come back sooner.</p>
@@ -298,7 +287,7 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
     const stand = upgrades.find((u) => u.ready && u.rel === c.rel);
     const covers = stand ? everyCard.filter((x) => stand.from.includes(x.id)) : [];
     return (
-      <div className={wrap} style={{ maxWidth: 760, margin: "0 auto", ["--track" as string]: t?.colour }}>
+      <div style={{ maxWidth: 760, margin: "0 auto", ["--track" as string]: t?.colour }}>
         <div className="review-top">
           <span className="dot" style={{ background: t?.colour }} /> {t?.name}
           <span className="spacer" />
@@ -384,14 +373,13 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
     );
   }
 
-  const totalDue = stats.reduce((n, s) => n + s.due.length + Math.min(s.fresh.length, NEW_PER_DAY), 0);
+  const totalDue = stats.reduce((n, s) => n + s.due.length, 0) + Math.min(NEW_AT_ONCE, stats.reduce((n, s) => n + s.fresh.length, 0));
   const totalCards = stats.reduce((n, s) => n + s.list.length, 0);
 
   return (
-    <div className={wrap}>
+    <div>
       <div className="hero">
         <div>
-          {!embedded && <h1>{title ?? "Practice"}</h1>}
           <p>
             {totalCards} cards · {totalDue} to review today
           </p>
@@ -408,34 +396,6 @@ export default function Practice({ tracks, title, embedded, refreshKey, onOpen, 
             Show all cards
           </button>
         </p>
-      )}
-      {!embedded && Object.values(bankQs).some((q) => q.length) && (
-        <>
-          <div className="section-title" style={{ marginTop: 0 }}>Question banks</div>
-          <div className="list" style={{ marginBottom: 8 }}>
-            {tracks
-              .filter((t) => bankQs[t.id]?.length)
-              .map((t) => {
-                const qs = bankQs[t.id];
-                const open = qs.filter((q) => q.status === "unsolved" || q.status === "review" || q.status === "attempted").length;
-                return (
-                  <div key={t.id} className="list-row" style={{ cursor: "default" }}>
-                    <span className="dot" style={{ background: t.colour }} />
-                    <span style={{ fontWeight: 600 }}>{t.name}</span>
-                    <div className="spacer" />
-                    <StatusBar qs={qs} />
-                    <span className="meta" style={{ marginLeft: 0, minWidth: 150, textAlign: "right" }}>
-                      {qs.length} questions · {open} open
-                    </span>
-                    <button className="btn small" onClick={() => onTrack?.(t.id)}>
-                      Practise
-                    </button>
-                  </div>
-                );
-              })}
-          </div>
-          <div className="section-title">Flashcards</div>
-        </>
       )}
       <CareRows stuck={stuck} easy={groups.reduce((n, g) => n + g.length, 0)} writing={upgrades.filter((u) => !u.ready && everyCard.some((c) => u.from.includes(c.id))).length} onRepair={() => setRepairing(stuck[0])} onHarder={() => setHarder(true)} />
       {harderDialog}

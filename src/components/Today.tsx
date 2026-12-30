@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, CheckCircle2, Circle, FolderPlus, Plus, FileText, GraduationCap, Layers, Sparkles, Target } from "lucide-react";
 import { api, type Card, type FileRef, type Track, type VaultInfo } from "../api";
-import { daysUntil, isDue, isNew, loadReviews, loadSchedule, saveSchedule, today, type Reviews, type ScheduleItem } from "../study";
+import { cardsDue, daysUntil, loadReviews, loadSchedule, saveSchedule, today, type Reviews, type ScheduleItem } from "../study";
 import { countStatuses, loadBanks, realQuestions, type BankQuestion } from "../banks";
 import { greeting } from "../greet";
 import { useDraft } from "../planner";
@@ -52,24 +52,24 @@ export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, 
     loadSchedule().then(setItems);
     loadPlans().then(setPlans);
     loadReviews().then(setReviews);
-    Promise.all(vault.tracks.map(loadBanks)).then((b) => setBankQs(b.flat().flatMap(realQuestions)));
     api.recent("", 8).then(setRecent).catch(() => setRecent([]));
     api.cards(vault.tracks.map((t) => t.rel)).then(setCards).catch(() => setCards([]));
     Promise.all(
       vault.tracks.map(async (t) => {
         const qs = (await loadBanks(t).catch(() => [])).flatMap(realQuestions);
-        if (!qs.length) return null;
         const c = countStatuses(qs);
-        return [t.id, { total: qs.length, learning: c.solved + c.attempted + c.review, done: c.mastered }] as const;
+        return { t, qs, stat: { total: qs.length, learning: c.solved + c.attempted + c.review, done: c.mastered } };
       }),
-    ).then((r) => setSkills(Object.fromEntries(r.filter(Boolean) as [string, SkillStat][])));
+    ).then((r) => {
+      setBankQs(r.flatMap((x) => x.qs));
+      setSkills(Object.fromEntries(r.filter((x) => x.qs.length).map((x) => [x.t.id, x.stat])));
+    });
   }, [vault, refreshKey]);
 
   const day = today();
   const todays = items.filter((i) => i.date === day).sort((a, b) => (a.start ?? "99").localeCompare(b.start ?? "99"));
   const exams = items.filter((i) => i.kind === "exam" && daysUntil(i.date) >= 0).sort((a, b) => a.date.localeCompare(b.date));
-  const due = useMemo(() => cards.filter((c) => isDue(c, reviews) && !isNew(c, reviews)).length, [cards, reviews]);
-  const fresh = useMemo(() => cards.filter((c) => isNew(c, reviews)).length, [cards, reviews]);
+  const flash = useMemo(() => cardsDue(cards, reviews), [cards, reviews]);
   const trackById = (id?: string) => vault.tracks.find((t) => t.id === id);
 
   const toggle = async (it: ScheduleItem) => {
@@ -166,16 +166,16 @@ export default function Today({ vault, refreshKey, onTrack, onOpen, onPractice, 
                   <div className="big-num"><Count n={c.unsolved + c.review + c.attempted} /></div>
                   <p>
                     open questions in your banks: {c.unsolved} unsolved, {c.attempted} attempted, {c.review} to review. {c.mastered} of {bankQs.length} mastered.
-                    {cards.length > 0 && ` Plus ${due + Math.min(fresh, 20)} flashcards due.`}
+                    {cards.length > 0 && ` Plus ${flash.total} flashcards due.`}
                   </p>
                 </>
               );
             })()
           ) : (
             <>
-              <div className="big-num"><Count n={due + Math.min(fresh, 20)} /></div>
+              <div className="big-num"><Count n={flash.total} /></div>
               <p>
-                {due} cards due and {fresh} new across {cards.length} cards.
+                {flash.again} cards due again and {flash.fresh} new across {cards.length} cards.
               </p>
             </>
           )}

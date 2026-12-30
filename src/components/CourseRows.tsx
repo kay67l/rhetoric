@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { api, type Track } from "../api";
 import { loadBanks, realQuestions, type BankQuestion } from "../banks";
 import { loadMissedCards, loadMistakeReviews, loadMistakes, loadQuizzes, mistakeNext } from "../mistakes";
-import { isDue, isNew, loadReviews } from "../study";
-import { StatusBar } from "./QuestionBanks";
+import { cardsDue, isNew, loadReviews } from "../study";
+import { StatusBar } from "./StatusBar";
 
 interface Row {
   t: Track;
-  due: number;
+  due: number; // seen before and due again
+  fresh: number;
   known: number;
   qs: BankQuestion[];
   quizzes: number;
@@ -28,7 +29,8 @@ async function rowOf(t: Track, all: Track[]): Promise<Row> {
   const marks = quizzes.flatMap((q) => q.questions).flatMap((q) => (q.verdict ? [q.verdict === "right" ? 1 : q.verdict === "partly" ? 0.5 : 0] : []));
   return {
     t,
-    due: cards.filter((c) => isDue(c, reviews)).length,
+    due: cardsDue(cards, reviews).again,
+    fresh: cardsDue(cards, reviews).fresh,
     known: cards.filter((c) => !isNew(c, reviews)).length,
     qs: banks.flatMap(realQuestions),
     quizzes: quizzes.filter((q) => q.questions.some((x) => x.verdict)).length,
@@ -57,7 +59,8 @@ export default function CourseRows({ tracks, all, refreshKey, picked, onPick, on
         {rows.map((r) => {
           const mastered = r.qs.filter((q) => q.status === "mastered").length;
           const facts = [
-            r.due ? `${many(r.due, "flashcard")} due` : r.known ? "flashcards up to date" : "",
+            r.due ? `${many(r.due, "flashcard")} due again` : r.known ? "flashcards up to date" : "",
+            r.fresh ? many(r.fresh, "new flashcard") : "",
             r.qs.length ? `${mastered} of ${many(r.qs.length, "question")} mastered` : "",
             r.quizzes ? `${many(r.quizzes, "quiz", "quizzes")}${r.right === null ? "" : `, ${Math.round(r.right * 100)}% right`}` : "",
             r.mistakes ? `${many(r.mistakes, "mistake")} to fix` : "",

@@ -1,5 +1,4 @@
 import { openCheckIn } from "./CheckIn";
-import { AskWhen } from "./Meditation";
 import type { Settings, Theme } from "../settings";
 import { openLink } from "./Skills";
 import { AGENT_HELP, DEFAULT_AGENTS } from "../settings";
@@ -114,7 +113,7 @@ function UpdateSettings({ settings, onChange }: { settings: Settings; onChange: 
   );
 }
 
-export default function SettingsView({ settings, vaultPath, onChange }: { settings: Settings; vaultPath: string; onChange: (s: Settings) => void }) {
+export default function SettingsView({ settings, vaultPath, onMeditate, onChange }: { settings: Settings; vaultPath: string; onMeditate: () => void; onChange: (s: Settings) => void }) {
   const setTheme = (theme: Theme) => {
     if (theme === "board" || theme === "blackboard") followThemeFace();
     onChange({ ...settings, theme });
@@ -143,9 +142,12 @@ export default function SettingsView({ settings, vaultPath, onChange }: { settin
       </label>
 
       <div className="section-title">Meditate before Rhetoric opens</div>
-      <AskWhen settings={settings} onChange={onChange} />
-      <p className="saved" style={{ marginTop: 8 }}>
-        You choose how long. The app stays shut until the time is up.
+      <p className="saved">
+        Every time, once a day or never: you choose that on the{" "}
+        <button className="linkish" onClick={onMeditate}>
+          Meditate page
+        </button>
+        .
       </p>
 
       <div className="section-title">Theory and practice</div>
